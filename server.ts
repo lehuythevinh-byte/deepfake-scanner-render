@@ -681,6 +681,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
     throw cooldownError;
   }
   const failures: string[] = [];
+  let lastProviderError: any = null;
   for (const provider of ordered) {
     const startedAt = performance.now();
     try {
@@ -697,6 +698,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
       noteAiOutcome(true, undefined, { provider: result.provider, model: result.model });
       return result;
     } catch (error: any) {
+      lastProviderError = error;
       const status = getAiErrorStatus(error);
       const reason = shortAiError(error);
       failures.push(`${provider}:${status || error?.code || 'error'}`);
@@ -728,7 +730,13 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
     }
   }
   const failure = new Error(`AI_ALL_PROVIDERS_FAILED:${failures.join(',')}`);
-  (failure as any).status = 503;
+  // Preserve the final upstream status (especially Gemini 429) for an accurate API response.
+  (failure as any).status = getAiErrorStatus(lastProviderError) ?? 503;
+  (failure as any).code = lastProviderError?.code || 'AI_ALL_PROVIDERS_FAILED';
+  if (Number(lastProviderError?.retryAfterMs) > 0) {
+    (failure as any).retryAfterMs = Number(lastProviderError.retryAfterMs);
+  }
+  if (lastProviderError?.diagnostic) (failure as any).diagnostic = lastProviderError.diagnostic;
   noteAiOutcome(false, failure);
   throw failure;
 }
