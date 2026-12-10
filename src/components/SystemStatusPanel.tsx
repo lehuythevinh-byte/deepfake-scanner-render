@@ -34,9 +34,9 @@ export const SystemStatusPanel: React.FC = () => {
 
   const rows: { name: string; level: Level; note: string }[] = data ? [
     {
-      name: 'AI đa nhà cung cấp', level: data.ai,
-      note: data.ai === 'not_configured' ? 'Chưa có API key; hệ thống chỉ có thể dùng quy tắc dự phòng.'
-        : data.ai === 'unknown' ? `Chưa có lượt gọi AI thành công kể từ lần khởi động gần nhất. Đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
+      name: 'Gemini API', level: data.ai,
+      note: data.ai === 'not_configured' ? 'Chưa có GEMINI_API_KEY; lượt quét AI sẽ báo lỗi thay vì dùng quy tắc thay thế.'
+        : data.ai === 'unknown' ? `Chưa có lượt gọi Gemini API thành công kể từ lần khởi động gần nhất. Đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
         : data.ai === 'unavailable' ? `Lần lỗi gần nhất: ${fmt(data.aiLastFailureAt)}${data.aiLastFailureStatus ? ` (mã ${data.aiLastFailureStatus})` : ''}. Nhà cung cấp đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
         : `Lần thành công gần nhất: ${fmt(data.aiLastSuccessAt)}${data.aiProvider ? ` · ${data.aiProvider}` : ''}${data.aiModel ? ` · ${data.aiModel}` : ''}. Dự phòng: ${(data.aiAvailableProviders || []).join(', ')}.`,
     },
@@ -49,7 +49,7 @@ export const SystemStatusPanel: React.FC = () => {
       <div className="p-4 sm:p-5 border-b border-[#243956] flex items-center justify-between gap-3">
         <div>
           <h2 id="system-status-heading" className="font-bold text-white text-lg flex items-center gap-2"><Activity className="w-5 h-5 text-[#55DDF2]" /> Tình trạng hệ thống</h2>
-          <p className="text-xs text-slate-400 mt-1">Chỉ quản trị viên xem được. Trạng thái AI lấy từ lần gọi nhà cung cấp thực tế gần nhất; hệ thống tự chuyển dự phòng khi cần.</p>
+          <p className="text-xs text-slate-400 mt-1">Chỉ quản trị viên xem được. Trạng thái Gemini lấy từ lần gọi API gần nhất; khi API lỗi, hệ thống trả lỗi và không tạo kết quả quy tắc thay thế.</p>
         </div>
         <button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-200 hover:bg-[#172941] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới</button>
       </div>
