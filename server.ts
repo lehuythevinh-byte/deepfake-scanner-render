@@ -681,6 +681,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
     throw cooldownError;
   }
   const failures: string[] = [];
+  let lastProviderError: any = null;
   for (const provider of ordered) {
     const startedAt = performance.now();
     try {
@@ -697,6 +698,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
       noteAiOutcome(true, undefined, { provider: result.provider, model: result.model });
       return result;
     } catch (error: any) {
+      lastProviderError = error;
       const status = getAiErrorStatus(error);
       const reason = shortAiError(error);
       failures.push(`${provider}:${status || error?.code || 'error'}`);
@@ -728,7 +730,13 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
     }
   }
   const failure = new Error(`AI_ALL_PROVIDERS_FAILED:${failures.join(',')}`);
-  (failure as any).status = 503;
+  // Preserve the final upstream status (especially Gemini 429) for an accurate API response.
+  (failure as any).status = getAiErrorStatus(lastProviderError) ?? 503;
+  (failure as any).code = lastProviderError?.code || 'AI_ALL_PROVIDERS_FAILED';
+  if (Number(lastProviderError?.retryAfterMs) > 0) {
+    (failure as any).retryAfterMs = Number(lastProviderError.retryAfterMs);
+  }
+  if (lastProviderError?.diagnostic) (failure as any).diagnostic = lastProviderError.diagnostic;
   noteAiOutcome(false, failure);
   throw failure;
 }
@@ -2385,7 +2393,7 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
   let geminiPrimaryMs: number | null = null;
   let geminiFallbackMs: number | null = null;
   let usedModel = 'unavailable';
-  let usedProvider: AiProvider | 'heuristic' = 'heuristic';
+  let usedProvider: AiProvider = 'gemini';
   const { 
     scanMode = 'image', 
     imageBase64, 
@@ -2750,199 +2758,50 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     });
   } catch (error: any) {
     const totalMs = Math.round(performance.now() - requestStartedAt);
+    const upstreamStatus = getAiErrorStatus(error);
+    const errorText = String(error?.message || error?.code || '');
+    const retryAfterMs = Number(error?.retryAfterMs) > 0 ? Number(error.retryAfterMs) : undefined;
+    const quotaExceeded = upstreamStatus === 429;
+    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
+    const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
+    const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
+    const httpStatus = quotaExceeded ? 429
+      : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
+    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+      : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
+      : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
+      : coolingDown ? 'GEMINI_API_COOLDOWN'
+      : 'GEMINI_API_UNAVAILABLE';
+    const publicMessage = quotaExceeded
+      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả quy tắc thay thế. Hãy kiểm tra quota trong Google AI Studio rồi thử lại.'
+      : notConfigured
+      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ. Không thể thực hiện giám định AI.'
+      : authOrBillingError
+      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra GEMINI_API_KEY và project trong Google AI Studio.'
+      : coolingDown || upstreamStatus === 503
+      ? 'Gemini API hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
+      : 'Gemini API không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
     noteAiOutcome(false, error);
-    console.warn('[ScanTiming] using heuristic fallback', JSON.stringify({
+    if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+    console.error('[ScanTiming] Gemini API request failed', JSON.stringify({
       scanMode,
-      engine: 'heuristic',
+      upstreamStatus: upstreamStatus ?? null,
+      code: String(error?.code || errorText || 'AI_ANALYSIS_FAILED').slice(0, 80),
       totalMs,
       primaryMs: geminiPrimaryMs,
       fallbackMs: geminiFallbackMs,
-      status: getAiErrorStatus(error) ?? null,
-      message: shortAiError(error),
     }));
-    console.warn('[Scan] Heuristic fallback is active; it does not inspect image pixels or verify URL destinations.');
-    recordScanAudit(req, scanMode, 'heuristic', usedModel || null, totalMs);
-
-    // Heuristic multi-layered analysis fallback when all AI providers are busy or unavailable.
-    const textCorpus = [
-      contextualNotes,
-      postData?.postCaption,
-      postData?.accountName,
-      postData?.handle,
-      postData?.profileBio,
-      postData?.postLink,
-      postData?.relatedComments,
-      messageData?.messageText,
-      messageData?.senderName,
-      messageData?.extractedLinks,
-    ].filter((value) => typeof value === 'string' && value.trim()).join(' ').toLowerCase();
-
-    // Conservative text-only heuristics. They do not inspect pixels or verify URLs.
-    const hasMoneyOrBank = /(?:chuyển\s*(?:khoản|tiền)|số\s*tài\s*khoản|\bstk\b|thẻ\s*cào|phí\s*(?:nhận|ship|vận\s*chuyển|đặt\s*cọc)|nạp\s*tiền|gửi\s*tiền|mượn\s*tiền|đóng\s*(?:tiền|phí)|ngân\s*hàng.{0,30}(?:chuyển|mã\s*xác\s*thực|đăng\s*nhập))/i.test(textCorpus);
-    const hasOtpOrPassword = /(?:\botp\b|mã\s*(?:xác\s*thực|xác\s*nhận|đăng\s*nhập)|mật\s*khẩu|đọc\s*(?:cho|giúp).*\d?\s*số|6\s*số|bình\s*chọn.{0,40}(?:mã|link|liên\s*kết|đăng\s*nhập))/i.test(textCorpus);
-    const hasBlackmailOrPhoto = /(?:tống\s*tiền|ảnh\s*nhạy\s*cảm|video\s*nhạy\s*cảm|phát\s*tán|ghép\s*ảnh|cắt\s*ghép|lột\s*đồ|nudify|blackmail|bôi\s*nhọ|đe\s*dọa\s*đăng)/i.test(textCorpus);
-    const hasUrgency = /(?:gấp|ngay\s*lập\s*tức|khẩn\s*cấp|tai\s*nạn|va\s*quẹt|không\s*kịp|trong\s*\d+\s*phút)/i.test(textCorpus);
-    const hasPrize = /(?:trúng\s*thưởng|phí\s*(?:ship|vận\s*chuyển|nhận\s*thưởng)|đóng\s*phí\s*để\s*nhận|nhận\s*quà\s*miễn\s*phí)/i.test(textCorpus);
-    const hasPhishingLink = /(?:https?:\/\/|bit\.ly|tinyurl|t\.co|cutt\.ly|rb\.gy|rebrand\.ly)/i.test(textCorpus)
-      && /(?:đăng\s*nhập|login|mật\s*khẩu|password|otp|mã\s*xác\s*thực|bình\s*chọn|tài\s*khoản\s*bị\s*khóa|xác\s*minh\s*tài\s*khoản|verify)/i.test(textCorpus);
-    const hasShockingNews = /(?:tin\s*nóng|kinh\s*hoàng|chấn\s*động|trước\s*khi\s*bị\s*xóa|nghỉ\s*học\s*khẩn)/i.test(textCorpus)
-      && !/(?:vietnamplus|vietnam\.vn|tuoitre\.vn|thanhnien\.vn|vtv\.vn)/i.test(textCorpus);
-    const hasDeepfakeAd = /(?:deepfake|giả\s*giọng|giả\s*mạo).{0,60}(?:quảng\s*cáo|đầu\s*tư|kiếm\s*tiền|bác\s*sĩ|người\s*nổi\s*tiếng)/i.test(textCorpus);
-
-    const matchedScenarios: string[] = [];
-    if (hasMoneyOrBank && hasUrgency) matchedScenarios.push('Yêu cầu tiền gấp kết hợp dấu hiệu mạo danh');
-    if (hasOtpOrPassword) matchedScenarios.push('Yêu cầu mã xác thực hoặc thông tin đăng nhập');
-    if (hasBlackmailOrPhoto) matchedScenarios.push('Đe dọa phát tán hình ảnh hoặc tống tiền');
-    if (hasPrize) matchedScenarios.push('Lời mời nhận thưởng có dấu hiệu bất thường');
-    if (hasPhishingLink) matchedScenarios.push('Liên kết đi kèm yêu cầu xác minh/đăng nhập');
-    if (hasShockingNews) matchedScenarios.push('Nội dung gây sốc chưa có nguồn xác nhận');
-    if (hasDeepfakeAd) matchedScenarios.push('Nội dung quảng bá liên quan giả mạo/deepfake');
-    // Urgency alone is common in ordinary messages; only flag this scenario when paired with a concrete risk signal.
-    if (hasUrgency && (hasMoneyOrBank || hasOtpOrPassword || hasPrize || hasPhishingLink || hasBlackmailOrPhoto)) {
-      matchedScenarios.push('Áp lực thời gian kết hợp với dấu hiệu rủi ro khác');
-    }
-
-    const isSuspicious = hasMoneyOrBank || hasOtpOrPassword || hasBlackmailOrPhoto || hasPrize || hasPhishingLink || hasShockingNews || hasDeepfakeAd;
-    const hasImpersonationSignal = (scanMode === 'message_scam' || scanMode === 'social_post') && (hasMoneyOrBank || hasOtpOrPassword || hasUrgency || hasPrize || hasPhishingLink || hasDeepfakeAd || hasBlackmailOrPhoto);
-
-    const quotes: string[] = [];
-    if (messageData?.messageText) {
-      if (hasMoneyOrBank) quotes.push('Đoạn yêu cầu: "' + messageData.messageText.slice(0, 100) + '"');
-      if (hasOtpOrPassword) quotes.push('Lời gạ gẫm lấy mã OTP: "' + messageData.messageText.slice(0, 80) + '"');
-    } else if (postData?.postCaption) {
-      quotes.push('Trích xuất từ bài đăng: "' + postData.postCaption.slice(0, 100) + '"');
-    }
-
-    const fallbackThreatResult = {
-      scanMode,
-      isHeuristicNotice: true,
-      overallStatus: isSuspicious ? 'suspicious' : 'inconclusive',
-      overallStatusLabel: isSuspicious
-        ? 'Có dấu hiệu rủi ro trong văn bản — cần kiểm chứng'
-        : 'Chưa đủ dữ liệu để kết luận',
-      summary: isSuspicious
-        ? 'Một số từ khóa hoặc dấu hiệu trong văn bản có thể liên quan đến lừa đảo, thúc ép hành động hoặc xâm phạm quyền riêng tư. Đây là kết quả sàng lọc theo quy tắc, không phải kết luận chắc chắn; hãy đối chiếu nội dung và nguồn độc lập.'
-        : 'Chế độ dự phòng chưa thể xác minh tính thật/giả của ảnh, tài khoản hay liên kết. Chưa phát hiện tín hiệu văn bản đủ mạnh theo bộ quy tắc hiện có, nhưng điều đó không chứng minh nội dung an toàn.',
-      matchedScenarioCodes: matchedScenarios,
-      imageAuthenticity: {
-        status: 'inconclusive',
-        statusLabel: 'Chưa thực hiện được giám định hình ảnh bằng AI',
-        confidenceLevel: 'low',
-        observations: [],
-        technicalNote: 'Chế độ dự phòng chỉ rà soát một số tín hiệu trong văn bản; không kiểm tra pixel, ánh sáng, mắt, khuôn mặt hay dấu vết chỉnh sửa. Không diễn giải mục này thành kết luận ảnh thật hoặc giả.',
+    return res.status(httpStatus).json({
+      success: false,
+      error: publicError,
+      message: publicMessage,
+      ...(retryAfterMs ? { retryAfterMs } : {}),
+      analysisMeta: {
+        engine: 'gemini',
+        model: usedModel === 'unavailable' ? GEMINI_MODEL : usedModel,
+        failed: true,
+        totalMs,
       },
-      scamRisks: {
-        detected: hasBlackmailOrPhoto || hasMoneyOrBank || hasPrize || hasOtpOrPassword || hasPhishingLink,
-        riskLevel: hasBlackmailOrPhoto || hasOtpOrPassword || (hasMoneyOrBank && hasUrgency) ? 'high' : (hasMoneyOrBank || hasPrize || hasPhishingLink ? 'medium' : 'low'),
-        title: hasBlackmailOrPhoto ? 'Nguy cơ tống tiền hoặc xâm phạm quyền riêng tư' : hasOtpOrPassword || hasPhishingLink ? 'Nguy cơ đánh cắp tài khoản (Phishing/OTP)' : hasMoneyOrBank || hasPrize ? 'Nguy cơ lừa đảo tài chính hoặc trúng thưởng giả' : 'Chưa thấy dấu hiệu yêu cầu tiền bạc rõ ràng',
-        deceptiveTactics: [
-          ...(hasUrgency ? ['Có ngôn ngữ thúc ép hành động nhanh hoặc tạo cảm giác khẩn cấp.'] : []),
-          ...(hasMoneyOrBank ? ['Có đề cập chuyển tiền, tài khoản hoặc phí. Hãy xác minh yêu cầu qua kênh độc lập.'] : []),
-          ...(hasOtpOrPassword ? ['Có cụm từ liên quan mã xác thực, mật khẩu hoặc đăng nhập. Không chia sẻ OTP.'] : []),
-          ...(hasPrize ? ['Có dấu hiệu lời mời nhận thưởng/nhận quà cần được kiểm tra.'] : []),
-          ...(hasPhishingLink ? ['Có liên kết đi kèm ngôn ngữ đăng nhập/xác minh; chưa truy cập hoặc xác thực liên kết.'] : []),
-          ...(hasBlackmailOrPhoto ? ['Có cụm từ liên quan đe dọa, tống tiền hoặc phát tán hình ảnh.'] : []),
-        ],
-        exactQuotes: quotes.length > 0 ? quotes : ['Không có trích dẫn văn bản khả dụng trong chế độ dự phòng.'],
-        explanation: 'Đây là rà soát từ khóa trong văn bản, không phải kết luận tự động. Cần đọc bằng chứng được trích dẫn và xác minh qua nguồn độc lập.',
-      },
-      impersonationRisks: {
-        detected: hasImpersonationSignal,
-        riskLevel: 'medium',
-        suspiciousIndicators: hasImpersonationSignal ? [
-          'Có một số dấu hiệu văn bản cần được kiểm chứng độc lập; chúng chưa xác minh danh tính người gửi.',
-          'Nội dung có thể khai thác lòng tin, nhưng bộ quy tắc không thể xác nhận ai thực sự đứng sau tài khoản.',
-        ] : [],
-        accountVerificationNeeds: hasImpersonationSignal ? [
-          'Gọi điện thoại trực tiếp qua số SIM đã lưu sẵn trong danh bạ, không gọi lại qua chính tài khoản đang bị nghi ngờ.',
-          'Kiểm tra tài khoản qua kênh chính thức và lịch sử hoạt động trước khi thực hiện yêu cầu.',
-        ] : [],
-        explanation: hasImpersonationSignal ? 'Cần xác minh danh tính qua kênh độc lập; tên hiển thị và ảnh đại diện không đủ để chứng minh danh tính.' : 'Chưa có dấu hiệu văn bản cụ thể đủ để gắn cờ mạo danh trong chế độ dự phòng.',
-      },
-      youthRisks: {
-        detected: hasBlackmailOrPhoto || hasMoneyOrBank || hasOtpOrPassword,
-        riskLevel: hasBlackmailOrPhoto ? 'high' : 'medium',
-        riskTypes: hasBlackmailOrPhoto
-          ? ['blackmail', 'privacy_breach', 'psychological_pressure']
-          : hasMoneyOrBank || hasPrize || hasPhishingLink || hasOtpOrPassword
-          ? ['financial_loss', 'psychological_pressure']
-          : ['misinformation'],
-        studentGuidance: hasBlackmailOrPhoto
-          ? 'EM TUYỆT ĐỐI KHÔNG CÓ LỖI! Không nộp tiền, không mua thẻ cào. Chụp màn hình lưu bằng chứng và báo ngay cho cha mẹ hoặc gọi Tổng đài 111.'
-          : 'Học sinh THCS cần giữ kín mã OTP, mật khẩu và luôn xin ý kiến cha mẹ trước các yêu cầu chuyển khoản.',
-        emergencyNotice: hasBlackmailOrPhoto ? 'Tổng đài Quốc gia Bảo vệ Trẻ em 111 hoạt động miễn phí 24/7.' : undefined,
-      },
-      sourcesAndEvidence: {
-        extractedOcrText: postData?.postCaption || messageData?.messageText || contextualNotes || 'Không có OCR tự động trong chế độ dự phòng.',
-        analyzedLinks: (postData?.postLink || messageData?.extractedLinks) ? [
-          {
-            url: postData?.postLink || messageData?.extractedLinks || '',
-            warning: /(?:bit\.ly|tinyurl|t\.co|cutt\.ly|rb\.gy|rebrand\.ly|faceb00k|paypa[l1])/i.test(String(postData?.postLink || messageData?.extractedLinks || ''))
-              ? 'Có đặc điểm thường gặp ở liên kết rút gọn hoặc tên miền dễ gây nhầm lẫn. Chưa truy cập và chưa xác minh đích đến.'
-              : 'Hệ thống chưa truy cập hay xác minh đích đến của liên kết. Kiểm tra chính xác tên miền bằng kênh độc lập và không nhập thông tin nhạy cảm.',
-            isDeceptiveOrShortened: /(?:bit\.ly|tinyurl|t\.co|cutt\.ly|rb\.gy|rebrand\.ly|faceb00k|paypa[l1])/i.test(String(postData?.postLink || messageData?.extractedLinks || '')),
-          }
-        ] : [],
-        unverifiedGaps: [
-          'Chưa thể xác minh danh tính thật của người sở hữu tài khoản nếu chỉ nhìn ảnh chụp màn hình.',
-          'Chưa thể khẳng định chắc chắn đoạn hội thoại không bị cắt bớt ngữ cảnh xung quanh.',
-        ],
-      },
-      actionGuidance: {
-        step1Stop: 'DỪNG LẠI 30 GIÂY: Tuyệt đối không bấm vào link lạ, không chuyển tiền, không đọc mã OTP.',
-        step2Verify: [
-          'Gọi điện thoại trực tiếp bằng số SIM di động trong danh bạ cho người thân hoặc bạn bè.',
-          'Đối chiếu trên báo chí chính thống (VTV, Tuổi Trẻ, Thanh Niên) nếu là tin tức thời sự.',
-        ],
-        step3Protect: [
-          'Không chia sẻ mật khẩu, mã OTP cho bất kỳ ai kể cả người tự xưng là thầy cô hay bạn thân.',
-          'Khóa trang cá nhân ở chế độ riêng tư và bật bảo mật 2 lớp (2FA).',
-        ],
-        step4GetHelp: [
-          'Chụp lại màn hình toàn bộ tin nhắn, tài khoản và đường link để lưu bằng chứng.',
-          'Chia sẻ ngay với bố mẹ, thầy cô hoặc gọi Tổng đài 111 (miễn phí 24/7).',
-        ],
-      },
-      scientificDisclaimer: 'Đây là kết quả dự phòng dựa trên quy tắc văn bản, không phải giám định hình ảnh hay xác minh liên kết. Kết quả chỉ hỗ trợ giáo dục an toàn số, không có giá trị kết luận pháp lý; luôn xác minh qua kênh độc lập.',
-    };
-
-    const fallbackReportId = `REP-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`;
-    const analyzedIso = new Date().toISOString();
-
-    (fallbackThreatResult as any).reportId = fallbackReportId;
-    (fallbackThreatResult as any).analyzedAt = analyzedIso;
-    (fallbackThreatResult as any).taskState = 'completed';
-    (fallbackThreatResult as any).engineUsed = 'heuristic';
-    (fallbackThreatResult as any).modelUsed = usedModel || null;
-    (fallbackThreatResult as any).processingDurationMs = totalMs;
-    (fallbackThreatResult as any).limitations = [
-      'Hệ thống đang hoạt động ở chế độ quy tắc đối chiếu văn bản dự phòng (Heuristic mode).',
-      'Chế độ này không quét cấu trúc pixel hình ảnh hay nội dung máy chủ web thực tế.',
-      'Dành cho mục đích giáo dục kỹ năng phòng vệ và quy trình ứng phó khẩn cấp học đường.',
-    ];
-    (fallbackThreatResult as any).verificationGuidance = [
-      'Không vội vàng chuyển tiền hay gửi mã OTP trong bất kỳ tình huống nào.',
-      'Gọi điện thoại SIM trực tiếp kiểm chứng với bạn bè, người thân hoặc thầy cô.',
-    ];
-
-    recordScanAudit(req, scanMode, 'heuristic', usedModel || null, totalMs, {
-      reportId: fallbackReportId,
-      status: 'completed',
-      riskLevel: fallbackThreatResult.overallStatus,
-      summaryLabel: fallbackThreatResult.summary,
-      fileName: fileName || 'content_sample',
-    });
-
-    res.json({
-      success: true,
-      reportId: fallbackReportId,
-      data: fallbackThreatResult,
-      analyzedAt: analyzedIso,
-      fileName: fileName || 'content_sample',
-      scanMode,
-      taskState: 'completed',
-      isHeuristicNotice: true,
-      analysisMeta: { engine: 'heuristic', reason: shortAiError(error), primaryMs: geminiPrimaryMs, fallbackMs: geminiFallbackMs, totalMs },
     });
   }
 });
@@ -3318,20 +3177,41 @@ Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này kh
       aiModel: generated.model,
     });
   } catch (error: any) {
+    const upstreamStatus = getAiErrorStatus(error);
+    const errorText = String(error?.message || error?.code || '');
+    const retryAfterMs = Number(error?.retryAfterMs) > 0 ? Number(error.retryAfterMs) : undefined;
+    const quotaExceeded = upstreamStatus === 429;
+    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
+    const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
+    const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
+    const httpStatus = quotaExceeded ? 429
+      : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
+    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+      : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
+      : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
+      : coolingDown ? 'GEMINI_API_COOLDOWN'
+      : 'GEMINI_API_UNAVAILABLE';
+    const publicMessage = quotaExceeded
+      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). SafeBot không tạo câu trả lời kịch bản thay thế.'
+      : notConfigured
+      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ nên SafeBot chưa thể gọi AI.'
+      : authOrBillingError
+      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra cấu hình API trên máy chủ.'
+      : coolingDown || upstreamStatus === 503
+      ? 'Gemini API hiện tạm thời không khả dụng. SafeBot chưa nhận được phản hồi AI; hãy thử lại sau.'
+      : 'Không nhận được phản hồi hợp lệ từ Gemini API. SafeBot không tự chuyển sang câu trả lời soạn sẵn.';
     noteAiOutcome(false, error);
-    console.warn('[ChatTiming] using prepared guidance', JSON.stringify({ totalMs: Math.round(performance.now() - chatStartedAt), status: getAiErrorStatus(error) ?? null, message: shortAiError(error) }));
-    console.warn('[Chat] Fallback guidance activated:', error?.message || error);
-
-    // If all configured AI providers are unavailable, return safe prepared guidance.
-    const fallbackAnswers = [
-      "Mình chưa trả lời được lúc này, bạn thử lại sau ít phút nhé.",
-      "Trong lúc chờ: dừng lại, không chuyển tiền hay gửi mã OTP, rồi gọi trực tiếp cho người thân để xác minh. Nếu bị đe dọa hoặc tống tiền, hãy nói ngay với người lớn tin cậy hoặc gọi 111 (miễn phí 24/7).",
-    ].join('\n\n');
-
-    res.json({
-      success: true,
-      reply: fallbackAnswers,
-      isFallbackNotice: true,
+    if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
+    console.warn('[ChatTiming] Gemini API request failed', JSON.stringify({
+      upstreamStatus: upstreamStatus ?? null,
+      code: String(error?.code || errorText || 'AI_CHAT_FAILED').slice(0, 80),
+      totalMs: Math.round(performance.now() - chatStartedAt),
+    }));
+    return res.status(httpStatus).json({
+      success: false,
+      error: publicError,
+      message: publicMessage,
+      ...(retryAfterMs ? { retryAfterMs } : {}),
     });
   }
 });

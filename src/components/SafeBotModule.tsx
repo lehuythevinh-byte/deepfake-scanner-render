@@ -19,50 +19,6 @@ interface SafeBotModuleProps {
   aiConfigured: boolean | null;
 }
 
-// Pre-scripted knowledge base for offline fallback
-const SCRIPTED_KNOWLEDGE_BASE: Record<string, string> = {
-  money_scam: `Chào em! Nếu em nhận được tin nhắn hoặc cuộc gọi giọng nói giống người thân giục chuyển tiền gấp, hãy áp dụng ngay quy trình 4 bước sau:
-
-1. DỪNG LẠI NGAY: Tuyệt đối KHÔNG chuyển tiền, không nạp thẻ cào, không bấm link gửi kèm. Kẻ lừa đảo luôn cố tạo tình huống nguy cấp (tai nạn, viện phí, phạt tiền) để em mất bình tĩnh.
-2. GỌI ĐIỆN THOẠI TRỰC TIẾP QUA SỐ SIM: Dùng điện thoại gọi thẳng vào số di động của người đó trong danh bạ. Nếu không liên lạc được, gọi ngay cho bố/mẹ hoặc người thân khác trong nhà để xác minh.
-3. HỎI CÂU HỎI BÍ MẬT: Đặt câu hỏi chỉ người trong gia đình mới biết (ví dụ: món ăn sáng nay, tên thú cưng, sinh nhật bà...).
-4. BÁO CÁO: Chụp lại màn hình số tài khoản đối tượng yêu cầu chuyển tiền và tin nhắn để báo cho người lớn và cơ quan công an nếu cần.`,
-
-  blackmail_nudify: `Chào em! Thầy/cô hiểu em đang rất lo lắng và sợ hãi. Hãy hít thở sâu và ghi nhớ điều quan trọng nhất:
-EM HOÀN TOÀN KHÔNG CÓ LỖI! Bức ảnh đó là sản phẩm cắt ghép giả tạo do kẻ xấu thực hiện nhằm tống tiền hoặc uy hiếp em.
-
-Các bước hành động khẩn cấp:
-1. TUYỆT ĐỐI KHÔNG NỘP TIỀN: Không mua thẻ cào hay chuyển khoản. Kẻ tống tiền sẽ không dừng lại mà sẽ tiếp tục vòi thêm tiền.
-2. LƯU BẰNG CHỨNG: Chụp ảnh màn hình toàn bộ tin nhắn, tài khoản đe dọa và đường link (URL).
-3. NÓI VỚI NGƯỜI LỚN ĐÁNG TIN CẬY: Hãy chia sẻ ngay với cha mẹ hoặc thầy cô chủ nhiệm. Người lớn sẽ đứng ra bảo vệ và làm việc với cơ quan chức năng để xử lý kẻ xấu.
-4. GỌI TỔNG ĐÀI 111 (Miễn phí 24/7): Đây là Tổng đài Quốc gia Bảo vệ Trẻ em. Các chuyên gia sẽ tư vấn tâm lý, bảo mật danh tính và can thiệp pháp lý cho em ngay lập tức.`,
-
-  verify_video: `Để kiểm chứng một video nghi vấn là Deepfake trên mạng xã hội, em hãy áp dụng các mẹo kỹ thuật và phương pháp tư duy sau:
-
-1. Quan sát thị giác kỹ lưỡng:
-- Mắt: Chớp mắt có tự nhiên không? Hai đồng tử có phản chiếu cùng một nguồn sáng không?
-- Miệng và răng: Cử động môi có bị trượt khỏi âm thanh phát ra không? Răng có bị mờ thành dải trắng không?
-- Đường viền cằm: Khi người đó quay đầu, viền cằm có bị biến dạng hay nhấp nháy không?
-2. Kiểm tra nguồn gốc (Lateral Reading):
-- Ai là người đăng video đầu tiên? Có trang báo chí chính thống nào (VTV, Tuổi Trẻ, Báo Thanh Niên...) đưa tin không?
-- Sử dụng tính năng AI Scanner trên website này để rà soát dấu vết nén tạo sinh.
-3. Nguyên tắc số 1: "Nhìn thấy không đồng nghĩa với Sự thật". Đừng vội chia sẻ khi chưa có xác nhận từ người có thẩm quyền!`,
-
-  otp_hack: `Chào em! Nếu có bạn thân hoặc ai đó nhắn tin bảo: "Đọc cho tao 6 số vừa gửi về máy mày" hoặc nhờ bình chọn cuộc thi, em hãy nhớ:
-
-1. ĐÓ LÀ BẪY ĐÁNH CẮP TÀI KHOẢN (HACK NICK): 6 số đó là mã OTP đăng nhập hoặc đổi mật khẩu Zalo, Facebook, Google của chính em! Nếu đọc cho họ, tài khoản của em sẽ bị cướp ngay lập tức.
-2. TÀI KHOẢN BẠN CỦA EM ĐÃ BỊ HACK HOẶC GIẢ MẠO: Kẻ xấu dùng nick đó để đi lừa tất cả mọi người trong danh sách bạn bè.
-3. HÀNH ĐỘNG CẦN LÀM:
-- Từ chối gửi mã.
-- Gọi điện thoại trực tiếp ngoài đời hoặc gặp mặt để báo cho bạn mình biết tài khoản của bạn đang bị kẻ xấu lợi dụng.`,
-
-  helpline_111: `Tổng đài Quốc gia Bảo vệ Trẻ em 111 là gì?
-- Đây là đường dây nóng công lập miễn phí 24/7 do Cục Trẻ em (Bộ LĐTBXH) quản lý.
-- Đối tượng hỗ trợ: Tất cả trẻ em và học sinh dưới 16 tuổi tại Việt Nam, cũng như phụ huynh và thầy cô giáo.
-- Các vấn đề được giải quyết: Bạo lực học đường, xâm hại, bắt nạt trực tuyến, tống tiền bằng hình ảnh cắt ghép, khủng hoảng tâm lý.
-- Cam kết: Bảo mật 100% danh tính học sinh, có sự tham gia của luật sư và chuyên gia tâm lý để can thiệp bảo vệ em an toàn.`,
-};
-
 export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiConfigured }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -128,40 +84,21 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         };
         setMessages((prev) => [...prev, botReply]);
       } else {
-        // Fallback to offline script if AI not configured or error
-        let fallbackReply = 'Thầy/cô và SafeBot khuyên em luôn giữ bình tĩnh. Hãy áp dụng quy trình 4 bước: DỪNG LẠI (không chuyển tiền/không gửi mã) → KIỂM CHỨNG (gọi điện thoại trực tiếp) → BẢO VỆ (đổi mật khẩu) → BÁO CÁO (nói với bố mẹ hoặc gọi Tổng đài 111).';
-
-        const lowerText = text.toLowerCase();
-        if (lowerText.includes('tiền') || lowerText.includes('giọng') || lowerText.includes('chuyển khoản')) {
-          fallbackReply = SCRIPTED_KNOWLEDGE_BASE.money_scam;
-        } else if (lowerText.includes('ghép') || lowerText.includes('ảnh') || lowerText.includes('tống tiền') || lowerText.includes('bắt nạt')) {
-          fallbackReply = SCRIPTED_KNOWLEDGE_BASE.blackmail_nudify;
-        } else if (lowerText.includes('otp') || lowerText.includes('mã') || lowerText.includes('hack')) {
-          fallbackReply = SCRIPTED_KNOWLEDGE_BASE.otp_hack;
-        } else if (lowerText.includes('111') || lowerText.includes('tổng đài') || lowerText.includes('giúp')) {
-          fallbackReply = SCRIPTED_KNOWLEDGE_BASE.helpline_111;
-        } else if (lowerText.includes('video') || lowerText.includes('nhận diện') || lowerText.includes('deepfake')) {
-          fallbackReply = SCRIPTED_KNOWLEDGE_BASE.verify_video;
-        }
-
         const botReply: ChatMessage = {
           id: String(Date.now() + 1),
           role: 'assistant',
-          content: fallbackReply,
+          content: data.message || 'Gemini API chưa trả về câu trả lời. Hãy kiểm tra trạng thái API rồi thử lại.',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          isFallback: true,
         };
         setMessages((prev) => [...prev, botReply]);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Chat error:', err);
-      // Offline fallback
       const botReply: ChatMessage = {
         id: String(Date.now() + 1),
         role: 'assistant',
-        content: SCRIPTED_KNOWLEDGE_BASE.money_scam,
+        content: err?.message || 'Không kết nối được Gemini API. SafeBot chưa tạo câu trả lời cho yêu cầu này.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isFallback: true,
       };
       setMessages((prev) => [...prev, botReply]);
     } finally {
@@ -205,15 +142,9 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         </button>
       </div>
 
-      {/* Scripted mode notice if AI is not connected */}
       {aiConfigured === false && (
-        <div className="p-3.5 rounded-xl bg-blue-950/40 border border-blue-900/60 text-xs text-slate-300 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#55DDF2] shrink-0" />
-            <span>
-              <strong>Chế độ hướng dẫn an toàn số theo kịch bản chuyên gia:</strong> Các câu trả lời được biên soạn chuẩn mực theo cẩm nang Bộ GD&ĐT và Cục Trẻ em.
-            </span>
-          </div>
+        <div role="alert" className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-800/60 text-xs text-amber-100">
+          <strong>Gemini API chưa được cấu hình.</strong> SafeBot sẽ không dùng câu trả lời soạn sẵn thay cho AI. Hãy cấu hình GEMINI_API_KEY trên máy chủ để bật trợ lý.
         </div>
       )}
 
