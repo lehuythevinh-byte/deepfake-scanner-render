@@ -38,7 +38,7 @@ export const SystemStatusPanel: React.FC = () => {
       note: data.ai === 'not_configured' ? 'Chưa có GEMINI_API_KEY; lượt quét AI sẽ báo lỗi thay vì dùng quy tắc thay thế.'
         : data.ai === 'unknown' ? `Chưa có lượt gọi Gemini API thành công kể từ lần khởi động gần nhất. Đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
         : data.ai === 'unavailable' ? `Lần lỗi gần nhất: ${fmt(data.aiLastFailureAt)}${data.aiLastFailureStatus ? ` (mã ${data.aiLastFailureStatus})` : ''}. Nhà cung cấp đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
-        : `Lần thành công gần nhất: ${fmt(data.aiLastSuccessAt)}${data.aiProvider ? ` · ${data.aiProvider}` : ''}${data.aiModel ? ` · ${data.aiModel}` : ''}. Dự phòng: ${(data.aiAvailableProviders || []).join(', ')}.`,
+        : `Lần thành công gần nhất: ${fmt(data.aiLastSuccessAt)}${data.aiProvider ? ` · ${data.aiProvider}` : ''}${data.aiModel ? ` · ${data.aiModel}` : ''}. Provider được phép: ${(data.aiAvailableProviders || []).join(', ')}.`,
     },
     { name: 'Cơ sở dữ liệu', level: data.database, note: data.database === 'active' ? 'Truy vấn kiểm tra thành công.' : 'Không truy vấn được cơ sở dữ liệu.' },
     { name: 'Website', level: data.website, note: 'Máy chủ đang phản hồi yêu cầu này.' },
