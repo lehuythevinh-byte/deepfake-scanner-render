@@ -491,7 +491,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice) } as ThreatScanResult);
     } catch (err: any) {
       console.error('Scan request error:', err);
-      setScanError('Chưa kết nối được máy chủ. Bạn kiểm tra mạng rồi thử lại nhé.');
+      setScanError(err?.message || 'Chưa kết nối được máy chủ Gemini API. Bạn kiểm tra mạng rồi thử lại nhé.');
     } finally {
       clearInterval(timerInterval);
       if (progressInterval) clearInterval(progressInterval);
@@ -916,7 +916,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Privacy pledge */}
             <p className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
               <Lock className="w-3 h-3 text-[#41866C]" />
-              <span>Bảo mật: Nội dung được gửi đến một nhà cung cấp AI đã cấu hình; nếu gặp lỗi/quá tải, máy chủ có thể chuyển tuần tự sang nhà cung cấp dự phòng. Không gửi mật khẩu, OTP hoặc dữ liệu riêng tư.</span>
+              <span>Bảo mật: Nội dung được gửi đến Gemini API đã cấu hình. Nếu API lỗi hoặc hết quota, hệ thống sẽ báo lỗi và không tạo kết quả quy tắc thay thế. Không gửi mật khẩu, OTP hoặc dữ liệu riêng tư.</span>
             </p>
           </div>
         </div>
@@ -1021,9 +1021,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               <div className="p-3 rounded-xl bg-[#101C32]/80 border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#55DDF2]" />
-                  <span>Động cơ AI: <strong className="text-white">Tự động chọn Gemini / OpenAI / DeepSeek</strong> theo tình trạng dịch vụ</span>
+                  <span>Động cơ AI: <strong className="text-white">Gemini API</strong></span>
                 </div>
-                <span className="text-[10px] text-emerald-400 font-mono">Tự chuyển dự phòng khi cần</span>
+                <span className="text-[10px] text-emerald-400 font-mono">Chỉ hiển thị kết quả AI hợp lệ</span>
               </div>
             </div>
           ) : threatResult ? (
