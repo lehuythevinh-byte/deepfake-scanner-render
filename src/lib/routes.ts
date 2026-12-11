@@ -13,6 +13,7 @@ export const TAB_PATHS: Record<ActiveTab, string> = {
   academy: '/academy',
   app: '/app',
   scanner: '/app/scanner',
+  'message-checker': '/message-checker',
   'link-scanner': '/app/link-scanner',
   safebot: '/app/safebot',
   history: '/app/history',
@@ -41,7 +42,7 @@ const PATH_TO_TAB: Record<string, ActiveTab> = (() => {
 })();
 
 export const PUBLIC_TABS: ReadonlySet<ActiveTab> = new Set<ActiveTab>([
-  'home', 'landing', 'features', 'how-it-works', 'safety-guide', 'login', 'register', 'emergency', 'academy', 'scanner', 'simulator',
+  'home', 'landing', 'features', 'how-it-works', 'safety-guide', 'login', 'register', 'emergency', 'academy', 'scanner', 'message-checker', 'simulator',
 ]);
 
 // Tabs that belong to the signed-in application shell (internal navigation).
