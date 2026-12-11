@@ -2,9 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ActiveTab, AuthUser } from './types';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { LandingPage } from './components/LandingPage';
+import { StudentHomePage } from './components/StudentHomePage';
 import { UserDashboard } from './components/UserDashboard';
-import { ScannerModule } from './components/ScannerModule';
+import { StudentScannerModule } from './components/StudentScannerModule';
 import { LinkScannerModule } from './components/LinkScannerModule';
 import { EvidenceLabModule } from './components/EvidenceLabModule';
 import { AcademyModule } from './components/AcademyModule';
@@ -201,9 +201,8 @@ export default function App() {
         ) : (<>
         {/* Landing and overview routes */}
         {(activeTab === 'home' || activeTab === 'landing' || activeTab === 'features' || activeTab === 'how-it-works' || activeTab === 'safety-guide') && (
-          <LandingPage
+          <StudentHomePage
             onTabChange={handleTabChange}
-            currentUser={currentUser}
             aiConfigured={aiConfigured}
             siteConfig={siteConfig}
           />
@@ -221,7 +220,7 @@ export default function App() {
 
         {/* Threat Scanner (Image & Video frame sampling) */}
         {activeTab === 'scanner' && (
-          <ScannerModule onTabChange={handleTabChange} />
+          <StudentScannerModule onTabChange={handleTabChange} aiConfigured={aiConfigured} />
         )}
 
         {/* Link Safety Scanner */}
