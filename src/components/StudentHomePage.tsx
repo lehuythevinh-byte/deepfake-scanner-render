@@ -2,8 +2,7 @@ import React from 'react';
 import { ActiveTab } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  ArrowRight, BookOpen, CheckCircle2, GraduationCap, Image, PlayCircle,
-  ScanSearch, ShieldAlert, ShieldCheck, Users, Video
+  ArrowRight, BookOpen, CheckCircle2, PlayCircle, ScanSearch, ShieldAlert, ShieldCheck
 } from 'lucide-react';
 
 interface StudentHomePageProps {
