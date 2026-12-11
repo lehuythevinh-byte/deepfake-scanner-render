@@ -5,6 +5,7 @@ import { Footer } from './components/Footer';
 import { StudentHomePage } from './components/StudentHomePage';
 import { UserDashboard } from './components/UserDashboard';
 import { StudentScannerModule } from './components/StudentScannerModule';
+import { MessageCheckerModule } from './components/MessageCheckerModule';
 import { LinkScannerModule } from './components/LinkScannerModule';
 import { EvidenceLabModule } from './components/EvidenceLabModule';
 import { AcademyModule } from './components/AcademyModule';
@@ -221,6 +222,11 @@ export default function App() {
         {/* Threat Scanner (Image & Video frame sampling) */}
         {activeTab === 'scanner' && (
           <StudentScannerModule onTabChange={handleTabChange} aiConfigured={aiConfigured} />
+        )}
+
+        {/* Local-only suspicious-message checker; message text never leaves the browser. */}
+        {activeTab === 'message-checker' && (
+          <MessageCheckerModule onTabChange={handleTabChange} />
         )}
 
         {/* Link Safety Scanner */}
