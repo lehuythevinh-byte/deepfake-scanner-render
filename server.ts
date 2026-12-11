@@ -2406,8 +2406,9 @@ app.post('/api/scan', scanRateLimiter, async (req, res) => {
     messageData 
   } = req.body || {};
 
-  if (typeof scanMode !== 'string' || !ALLOWED_SCAN_MODES.has(scanMode)) {
-    return res.status(400).json({ error: 'INVALID_SCAN_MODE', message: 'Chế độ phân tích không hợp lệ.' });
+  // The public student experience is deliberately limited to image and sampled video-frame analysis.
+  if (typeof scanMode !== 'string' || !['image', 'video_frame'].includes(scanMode)) {
+    return res.status(400).json({ error: 'INVALID_SCAN_MODE', message: 'Máy quét học sinh hiện chỉ hỗ trợ ảnh và khung hình video.' });
   }
 
   if (imageBase64 !== undefined && imageBase64 !== null && typeof imageBase64 !== 'string') {
