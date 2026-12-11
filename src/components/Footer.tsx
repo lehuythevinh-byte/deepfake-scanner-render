@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActiveTab } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
-import { BookOpen, PhoneCall, ScanSearch, Shield, ShieldAlert } from 'lucide-react';
+import { BookOpen, MessageSquareText, PhoneCall, ScanSearch, Shield, ShieldAlert } from 'lucide-react';
 
 interface FooterProps {
   onTabChange: (tab: ActiveTab) => void;
@@ -34,6 +34,7 @@ export const Footer: React.FC<FooterProps> = ({
           <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-200">Truy cập nhanh</h2>
           <div className="mt-3 flex flex-col items-start gap-2 text-xs">
             <button type="button" onClick={() => onTabChange('scanner')} className="inline-flex items-center gap-2 hover:text-white"><ScanSearch className="h-4 w-4" /> Kiểm tra ảnh và video</button>
+            <button type="button" onClick={() => onTabChange('message-checker')} className="inline-flex items-center gap-2 hover:text-white"><MessageSquareText className="h-4 w-4" /> Kiểm tra tin nhắn</button>
             <button type="button" onClick={() => onTabChange('academy')} className="inline-flex items-center gap-2 hover:text-white"><BookOpen className="h-4 w-4" /> Kiến thức deepfake</button>
             <button type="button" onClick={() => onTabChange('emergency')} className="inline-flex items-center gap-2 hover:text-white"><PhoneCall className="h-4 w-4" /> Hướng dẫn tìm trợ giúp</button>
           </div>
