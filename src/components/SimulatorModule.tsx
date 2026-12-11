@@ -37,6 +37,12 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
     setSelectedChoiceId(choice.id);
     if (choice.isSafe) {
       setCompletedScenarios((prev) => ({ ...prev, [scenario.id]: true }));
+    } else {
+      setCompletedScenarios((prev) => {
+        const next = { ...prev };
+        delete next[scenario.id];
+        return next;
+      });
     }
   };
 
