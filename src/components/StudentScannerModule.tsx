@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActiveTab, ThreatScanResult } from '../types';
 import { compressImage } from '../utils/imageCompressor';
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, FileImage, FileVideo, Info,
+  AlertTriangle, ArrowLeft, CheckCircle2, Clock, FileImage, FileVideo, Info,
   LoaderCircle, RotateCcw, ScanSearch, ShieldAlert, ShieldCheck, Upload, X
 } from 'lucide-react';
 
@@ -38,13 +38,32 @@ function getStatus(status: ThreatScanResult['overallStatus']) {
   };
 }
 
-function extractVideoFrame(file: File): Promise<File> {
+interface VideoFrameSample {
+  file: File;
+  timestampSeconds: number;
+}
+
+function formatTimestamp(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+function extractVideoFrames(file: File): Promise<VideoFrameSample[]> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     const objectUrl = URL.createObjectURL(file);
     let finished = false;
+    let nextIndex = 0;
+    let sampleTimes: number[] = [];
+    const frames: VideoFrameSample[] = [];
+    const timeoutId = window.setTimeout(() => fail('Đọc video quá lâu. Hãy thử một tệp MP4 hoặc WebM ngắn hơn.'), 20000);
+
     const cleanup = () => {
+      window.clearTimeout(timeoutId);
       URL.revokeObjectURL(objectUrl);
+      video.onloadedmetadata = null;
+      video.onseeked = null;
+      video.onerror = null;
       video.removeAttribute('src');
       video.load();
     };
@@ -54,6 +73,7 @@ function extractVideoFrame(file: File): Promise<File> {
       cleanup();
       reject(new Error(message));
     };
+
     video.preload = 'metadata';
     video.muted = true;
     video.playsInline = true;
@@ -62,9 +82,18 @@ function extractVideoFrame(file: File): Promise<File> {
         fail('Video không có thông tin khung hình hợp lệ.');
         return;
       }
-      video.currentTime = Math.min(video.duration / 2, 8);
+      const maxTime = Math.max(0, video.duration - 0.05);
+      sampleTimes = [0.15, 0.5, 0.85]
+        .map((ratio) => Math.min(maxTime, Math.max(0, video.duration * ratio)))
+        .map((time) => Math.round(time * 1000) / 1000)
+        .filter((time, index, values) => values.findIndex((value) => Math.abs(value - time) < 0.04) === index);
+      if (!sampleTimes.length) {
+        fail('Không tìm được thời điểm phù hợp để lấy khung hình.');
+        return;
+      }
+      video.currentTime = sampleTimes[0];
     };
-    video.onerror = () => fail('Không đọc được video. Hãy thử tệp MP4 hoặc WebM khác.');
+
     video.onseeked = () => {
       if (finished) return;
       const sourceWidth = video.videoWidth;
@@ -79,17 +108,29 @@ function extractVideoFrame(file: File): Promise<File> {
         return;
       }
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const timestampSeconds = sampleTimes[nextIndex];
       canvas.toBlob((blob) => {
+        if (finished) return;
         if (!blob) {
           fail('Không thể trích xuất khung hình từ video.');
           return;
         }
-        finished = true;
-        const frame = new File([blob], 'video-frame.jpg', { type: 'image/jpeg', lastModified: Date.now() });
-        cleanup();
-        resolve(frame);
-      }, 'image/jpeg', 0.86);
+        frames.push({
+          file: new File([blob], `video-frame-${nextIndex + 1}.jpg`, { type: 'image/jpeg', lastModified: Date.now() }),
+          timestampSeconds,
+        });
+        nextIndex += 1;
+        if (nextIndex >= sampleTimes.length) {
+          finished = true;
+          cleanup();
+          resolve(frames);
+        } else {
+          video.currentTime = sampleTimes[nextIndex];
+        }
+      }, 'image/jpeg', 0.84);
     };
+
+    video.onerror = () => fail('Không đọc được video. Hãy thử tệp MP4 hoặc WebM khác.');
     video.src = objectUrl;
     video.load();
   });
@@ -98,6 +139,8 @@ function extractVideoFrame(file: File): Promise<File> {
 export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTabChange, aiConfigured }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFrames, setSelectedFrames] = useState<VideoFrameSample[]>([]);
+  const [videoFramePreviews, setVideoFramePreviews] = useState<Array<{ timestampSeconds: number; url: string }>>([]);
   const [previewUrl, setPreviewUrl] = useState('');
   const [originalFileName, setOriginalFileName] = useState('');
   const [scanMode, setScanMode] = useState<ScanFileMode>('image');
@@ -113,8 +156,16 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
     };
   }, [previewUrl]);
 
+  useEffect(() => {
+    return () => {
+      videoFramePreviews.forEach((sample) => URL.revokeObjectURL(sample.url));
+    };
+  }, [videoFramePreviews]);
+
   const clearSelection = () => {
     setSelectedFile(null);
+    setSelectedFrames([]);
+    setVideoFramePreviews([]);
     setOriginalFileName('');
     setScanMode('image');
     setVideoSampled(false);
@@ -129,6 +180,10 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
     if (!file) return;
     setError('');
     setResult(null);
+    setSelectedFile(null);
+    setSelectedFrames([]);
+    setVideoFramePreviews([]);
+    setPreviewUrl('');
 
     if (file.size > 40 * 1024 * 1024) {
       setError('Tệp quá lớn. Hãy chọn ảnh hoặc video có dung lượng dưới 40 MB.');
@@ -145,13 +200,26 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
     }
 
     try {
-      const analysisFile = isVideo ? await extractVideoFrame(file) : file;
-      const nextUrl = URL.createObjectURL(analysisFile);
-      setPreviewUrl(nextUrl);
-      setSelectedFile(analysisFile);
-      setOriginalFileName(file.name);
-      setScanMode(isVideo ? 'video_frame' : 'image');
-      setVideoSampled(isVideo);
+      if (isVideo) {
+        const frames = await extractVideoFrames(file);
+        const previews = frames.map((sample) => ({
+          timestampSeconds: sample.timestampSeconds,
+          url: URL.createObjectURL(sample.file),
+        }));
+        setSelectedFrames(frames);
+        setVideoFramePreviews(previews);
+        setSelectedFile(frames[0]?.file || null);
+        setOriginalFileName(file.name);
+        setScanMode('video_frame');
+        setVideoSampled(true);
+      } else {
+        const nextUrl = URL.createObjectURL(file);
+        setPreviewUrl(nextUrl);
+        setSelectedFile(file);
+        setOriginalFileName(file.name);
+        setScanMode('image');
+        setVideoSampled(false);
+      }
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không thể đọc tệp này.');
@@ -164,10 +232,28 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
     setError('');
     setResult(null);
     try {
-      const compressed = await compressImage(selectedFile, 1280, 0.82);
+      let mediaPayload: Record<string, unknown>;
+      if (videoSampled) {
+        if (selectedFrames.length < 2 || selectedFrames.length > 3) {
+          throw new Error('Video chưa có đủ khung hình mẫu. Hãy chọn lại video khác.');
+        }
+        const compressedFrames = await Promise.all(selectedFrames.map(async (sample) => {
+          const compressed = await compressImage(sample.file, 1280, 0.8);
+          return {
+            imageBase64: compressed.base64,
+            mimeType: compressed.mimeType,
+            timestampSeconds: sample.timestampSeconds,
+          };
+        }));
+        mediaPayload = { imageFrames: compressedFrames };
+      } else {
+        const compressed = await compressImage(selectedFile, 1280, 0.82);
+        mediaPayload = { imageBase64: compressed.base64, mimeType: compressed.mimeType };
+      }
+
       const contextParts = [
         notes.trim(),
-        videoSampled ? 'Đầu vào là video nhưng hệ thống chỉ trích xuất và phân tích một khung hình ở gần giữa video. Không phân tích toàn bộ video hoặc âm thanh.' : '',
+        videoSampled ? 'Đây là video được lấy mẫu tối đa 3 khung hình ở các thời điểm khác nhau. Chỉ đánh giá các ảnh mẫu; không phân tích toàn bộ chuyển động hoặc âm thanh.' : '',
       ].filter(Boolean);
       const response = await fetch('/api/scan', {
         method: 'POST',
@@ -175,8 +261,7 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scanMode,
-          imageBase64: compressed.base64,
-          mimeType: compressed.mimeType,
+          ...mediaPayload,
           fileName: originalFileName || selectedFile.name,
           contextualNotes: contextParts.join('\n'),
         }),
@@ -238,7 +323,18 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
               </button>
             ) : (
               <div className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-[#0b1729]">
-                {previewUrl && <img src={previewUrl} alt="Khung hình được chọn để phân tích" className="max-h-64 w-full bg-black object-contain" />}
+                {videoSampled ? (
+                  <div className="grid grid-cols-3 gap-2 bg-black p-2">
+                    {videoFramePreviews.map((sample, index) => (
+                      <div key={sample.timestampSeconds} className="min-w-0">
+                        <img src={sample.url} alt={`Khung hình mẫu ${index + 1}`} className="aspect-video w-full rounded bg-[#101c30] object-contain" />
+                        <p className="mt-1 flex items-center justify-center gap-1 text-[10px] text-cyan-100"><Clock className="h-3 w-3" /> {formatTimestamp(sample.timestampSeconds)}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : previewUrl ? (
+                  <img src={previewUrl} alt="Ảnh được chọn để phân tích" className="max-h-64 w-full bg-black object-contain" />
+                ) : null}
                 <div className="flex items-start justify-between gap-3 p-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -246,7 +342,7 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
                       <span className="truncate">{originalFileName}</span>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                      {videoSampled ? 'Đã lấy 1 khung hình gần giữa video để kiểm tra.' : 'Ảnh sẽ được gửi đi phân tích sau khi em nhấn nút bên dưới.'}
+                      {videoSampled ? `Đã lấy ${selectedFrames.length} khung hình mẫu ở các thời điểm khác nhau; chưa phân tích toàn bộ video.` : 'Ảnh sẽ được gửi đi phân tích sau khi em nhấn nút bên dưới.'}
                     </p>
                   </div>
                   <button type="button" onClick={clearSelection} aria-label="Bỏ tệp đã chọn" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white">
@@ -302,7 +398,7 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
 
             <div className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-slate-400">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-200" />
-              <p>Video chỉ được lấy một khung hình để kiểm tra. Công cụ hiện không phân tích toàn bộ chuyển động hoặc âm thanh trong video.</p>
+              <p>Video được lấy tối đa 3 khung hình ở các thời điểm khác nhau và gửi chung trong một lượt phân tích. Công cụ chưa phân tích toàn bộ chuyển động hoặc âm thanh.</p>
             </div>
           </section>
 
@@ -326,7 +422,7 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
               <div className="flex min-h-[290px] flex-col items-center justify-center text-center" role="status" aria-live="polite">
                 <LoaderCircle className="h-10 w-10 animate-spin text-cyan-200" />
                 <h3 className="mt-5 text-lg font-bold">AI đang phân tích nội dung</h3>
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-400">Quá trình có thể mất một chút thời gian. Không đóng trang trong lúc kiểm tra.</p>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-400">{videoSampled ? 'AI đang đối chiếu các khung hình mẫu; kết quả chỉ áp dụng trong phạm vi đã lấy mẫu.' : 'AI đang xem xét ảnh và tìm những dấu hiệu có thể quan sát được.'} Không đóng trang trong lúc kiểm tra.</p>
               </div>
             )}
 
@@ -355,7 +451,19 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
                     <ul className="mt-3 space-y-2">
                       {result.imageAuthenticity.observations.slice(0, 6).map((item, index) => (
                         <li key={index} className="rounded-lg border border-white/10 bg-[#0b1729] p-3 text-sm leading-relaxed text-slate-300">
-                          <span className="font-semibold text-white">{item.category}: </span>{item.observation}
+                          <div className="mb-1 flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-white">{item.category}</span>
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${item.severity === 'high' ? 'bg-rose-300/15 text-rose-200' : item.severity === 'medium' ? 'bg-amber-300/15 text-amber-100' : 'bg-slate-500/20 text-slate-300'}`}>{item.severity === 'high' ? 'Cần chú ý' : item.severity === 'medium' ? 'Mức vừa' : 'Mức thấp'}</span>
+                            {videoSampled && Number.isInteger(item.frameIndex) && (
+                              <span className="rounded bg-cyan-300/10 px-1.5 py-0.5 text-[10px] text-cyan-100">
+                                Khung hình {Number(item.frameIndex) + 1}{(() => {
+                                  const sample = result.videoFrameSamples?.find((entry) => entry.frameIndex === item.frameIndex);
+                                  return sample && sample.timestampSeconds !== null ? ` · ${formatTimestamp(sample.timestampSeconds)}` : '';
+                                })()}
+                              </span>
+                            )}
+                          </div>
+                          <p>{item.observation}</p>
                         </li>
                       ))}
                     </ul>
@@ -374,6 +482,42 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
                     </ul>
                   </div>
                 )}
+
+                {(result.sourcesAndEvidence?.unverifiedGaps?.length || result.sourcesAndEvidence?.analyzedLinks?.length) ? (
+                  <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4">
+                    <h3 className="font-bold text-amber-100">Điều chưa thể xác minh</h3>
+                    {result.sourcesAndEvidence?.unverifiedGaps?.length ? (
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-slate-300">
+                        {result.sourcesAndEvidence.unverifiedGaps.slice(0, 5).map((gap, index) => <li key={index}>{gap}</li>)}
+                      </ul>
+                    ) : <p className="mt-2 text-sm text-slate-300">AI chưa ghi nhận khoảng trống xác minh cụ thể; điều này không có nghĩa nguồn đã được xác thực.</p>}
+                    {result.sourcesAndEvidence?.analyzedLinks?.length ? (
+                      <div className="mt-3 border-t border-amber-200/10 pt-3">
+                        <p className="text-xs font-bold text-slate-200">Đường dẫn nhìn thấy trong nội dung</p>
+                        {result.sourcesAndEvidence.analyzedLinks.slice(0, 3).map((link, index) => (
+                          <div key={index} className="mt-2 break-all text-xs text-slate-300">
+                            <span className="font-semibold">{link.url}</span>
+                            <p className="mt-1 text-slate-400">{link.warning}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {videoSampled && result.videoFrameSamples?.length ? (
+                  <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-4">
+                    <h3 className="font-bold text-cyan-100">Phạm vi video đã kiểm tra</h3>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {result.videoFrameSamples.map((sample) => (
+                        <span key={sample.frameIndex} className="rounded-lg bg-[#0b1729] px-2.5 py-1.5 text-xs text-slate-200">
+                          Khung {sample.frameIndex + 1}{sample.timestampSeconds !== null ? ` · ${formatTimestamp(sample.timestampSeconds)}` : ''}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">Các mốc trên là ảnh mẫu, không đại diện cho mọi thời điểm trong video. Âm thanh và chuyển động liên tục chưa được phân tích.</p>
+                  </div>
+                ) : null}
 
                 <div>
                   <h3 className="font-bold">Em nên làm gì tiếp theo?</h3>
