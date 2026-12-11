@@ -202,6 +202,9 @@ export const StudentScannerModule: React.FC<StudentScannerModuleProps> = ({ onTa
     try {
       if (isVideo) {
         const frames = await extractVideoFrames(file);
+        if (frames.length < 2) {
+          throw new Error('Video quá ngắn hoặc không có đủ thời điểm khác nhau để lấy mẫu. Hãy chọn video dài hơn và thử lại.');
+        }
         const previews = frames.map((sample) => ({
           timestampSeconds: sample.timestampSeconds,
           url: URL.createObjectURL(sample.file),
