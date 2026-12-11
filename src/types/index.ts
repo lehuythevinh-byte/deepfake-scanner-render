@@ -6,6 +6,7 @@ export type ActiveTab =
   | 'safety-guide'
   | 'app'
   | 'scanner'
+  | 'message-checker'
   | 'link-scanner'
   | 'history'
   | 'evidence-lab'
