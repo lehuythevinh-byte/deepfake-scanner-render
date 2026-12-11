@@ -149,7 +149,7 @@ function getConfiguredAiProviders(): AiProvider[] {
   return validOrder;
 }
 
-function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri'>): string {
+function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri' | 'imageDataUris'>): string {
   if (provider === 'gemini') return GEMINI_MODEL;
   if (provider === 'openrouter') return (options?.imageDataUri || (options?.imageDataUris?.length || 0) > 0) ? OPENROUTER_IMAGE_MODEL : OPENROUTER_TEXT_MODEL;
   if (provider === 'openai') return options?.webSearch ? OPENAI_WEB_SEARCH_MODEL : OPENAI_MODEL;
@@ -2464,7 +2464,7 @@ app.post('/api/scan', sameOriginOnly, scanRateLimiter, async (req, res) => {
       return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Một ảnh vượt quá giới hạn 20MB.' });
     }
     totalImageBytes += estimatedBytes;
-    if (totalImageBytes > MAX_VIDEO_FRAME_TOTAL_BYTES) {
+    if (scanMode === 'video_frame' && Array.isArray(imageFrames) && totalImageBytes > MAX_VIDEO_FRAME_TOTAL_BYTES) {
       return res.status(413).json({ error: 'VIDEO_FRAMES_TOO_LARGE', message: 'Tổng dung lượng các khung hình vượt quá giới hạn 15MB.' });
     }
     const timestamp = sample.timestampSeconds;
