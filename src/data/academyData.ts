@@ -302,8 +302,8 @@ export const ACADEMY_ARTICLES: AcademyArticle[] = [
     summary: 'Danh sách các kênh cứu hộ, đường dây nóng quốc gia và tổ chức bảo vệ quyền trẻ em hoàn toàn miễn phí tại Việt Nam.',
     keyTakeaways: [
       'Tổng đài 111: Tổng đài Quốc gia Bảo vệ Trẻ em (Gọi miễn phí 24/7).',
-      'Đầu số 156 / 5656: Kênh tiếp nhận phản ánh cuộc gọi, tin nhắn rác và lừa đảo trực tuyến của Bộ TT&TT.',
-      'Cơ quan Công an / Cảnh sát 113: Tiếp nhận tố giác tội phạm đe dọa, tống tiền.',
+      'Đầu số 156 / 5656: Kênh tiếp nhận phản ánh tin nhắn, cuộc gọi rác và có dấu hiệu lừa đảo; xem hướng dẫn tại nospam.vncert.vn.',
+      'Cảnh sát 113: Gọi khi có tình huống khẩn cấp đe dọa an toàn ngoài đời thực; nhờ người lớn hỗ trợ trình báo khi cần.',
       'Phòng Tư vấn Tâm lý Học đường tại trường THCS.',
     ],
     actionItems: [
@@ -313,7 +313,7 @@ export const ACADEMY_ARTICLES: AcademyArticle[] = [
     sections: [
       {
         heading: 'Tổng đài 111 hoạt động như thế nào?',
-        content: 'Tổng đài 111 là dịch vụ công lập do Cục Trẻ em quản lý. Các cô chú tư vấn viên được đào tạo chuyên môn về tâm lý và pháp luật, bảo mật 100% danh tính của học sinh, sẵn sàng can thiệp khẩn cấp khi các em bị bạo lực mạng, tống tiền hoặc xâm hại danh dự.',
+        content: 'Tổng đài 111 là Tổng đài Quốc gia Bảo vệ Trẻ em, hoạt động miễn phí 24/7. Tổng đài tiếp nhận thông tin, tư vấn và phối hợp với cơ quan, tổ chức liên quan khi trẻ em có nguy cơ bị xâm hại hoặc cần bảo vệ. Không nên hứa rằng mọi thông tin đều được giữ bí mật tuyệt đối trong mọi tình huống.',
       },
       {
         heading: 'Khi nào cần liên hệ công an?',
@@ -321,8 +321,8 @@ export const ACADEMY_ARTICLES: AcademyArticle[] = [
       },
     ],
     references: [
-      'Cổng thông tin điện tử Cục Trẻ em - Bộ LĐTBXH (tongdai111.vn).',
-      'Cổng thông tin Không gian mạng Quốc gia (khonggianmang.vn).',
+      'Tổng đài Quốc gia Bảo vệ Trẻ em: https://tongdai111.vn/ (xem cơ quan quản lý được nêu trên trang giới thiệu chính thức).',
+      'Hệ thống phòng, chống tin nhắn rác và cuộc gọi rác: https://nospam.vncert.vn/.',
     ],
   },
 ];
