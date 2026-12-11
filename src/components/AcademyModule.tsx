@@ -12,7 +12,9 @@ import {
   FileText, 
   ExternalLink,
   Shield,
-  Tag
+  Tag,
+  ShieldCheck,
+  Search as SearchIcon
 } from 'lucide-react';
 
 interface AcademyModuleProps {
@@ -30,6 +32,13 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
     { id: 'youth_risks', label: '2. Rủi ro học sinh THCS' },
     { id: 'detection_prevention', label: '3. Nhận biết & Phòng tránh' },
     { id: 'incident_response', label: '4. Hướng dẫn xử lý sự cố' },
+  ];
+
+  const learningPath = [
+    { id: 'foundations', title: 'Hiểu bản chất', description: 'Deepfake là gì và AI có thể tạo nội dung ra sao?', icon: BookOpen },
+    { id: 'youth_risks', title: 'Nhận diện rủi ro', description: 'Mạo danh, lừa đảo và những ảnh hưởng tới học sinh.', icon: Shield },
+    { id: 'detection_prevention', title: 'Kiểm chứng', description: 'Tìm nguồn gốc, đối chiếu thông tin và kiểm tra dấu hiệu.', icon: SearchIcon },
+    { id: 'incident_response', title: 'Biết cách xử lý', description: 'Bảo vệ thông tin và tìm trợ giúp khi có sự cố.', icon: ShieldCheck },
   ];
 
   const filteredArticles = ACADEMY_ARTICLES.filter((article) => {
@@ -53,6 +62,39 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
           Hệ thống bài học, cẩm nang phòng tránh rủi ro và các chỉ dẫn khoa học được thiết kế ngắn gọn, trực quan, phù hợp với lứa tuổi trung học cơ sở và phụ huynh.
         </p>
       </div>
+
+      {/* Guided learning path */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-white">Lộ trình học 4 chặng</h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">Học theo thứ tự: hiểu bản chất → nhận diện rủi ro → kiểm chứng → xử lý an toàn.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {learningPath.map((step, index) => {
+            const StepIcon = step.icon;
+            const articleCount = ACADEMY_ARTICLES.filter((article) => article.category === step.id).length;
+            const active = selectedCategory === step.id;
+            return (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => { setSelectedCategory(step.id); setSearchQuery(''); }}
+                aria-pressed={active}
+                className={'rounded-xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ' + (active ? 'border-cyan-300/50 bg-cyan-300/10' : 'border-[#1f3554] bg-[#172941]/60 hover:border-cyan-300/30 hover:bg-[#172941]')}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-300/10 text-cyan-200"><StepIcon className="h-4 w-4" /></span>
+                  <span className="text-[10px] font-mono text-slate-500">CHẶNG 0{index + 1}</span>
+                </div>
+                <h3 className="mt-3 text-sm font-bold text-white">{step.title}</h3>
+                <p className="mt-1 min-h-10 text-[11px] leading-relaxed text-slate-400">{step.description}</p>
+                <p className="mt-3 text-[10px] font-semibold text-cyan-200">{articleCount} bài học · Mở chặng này</p>
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }} className="text-xs font-semibold text-cyan-200 hover:underline">Xem toàn bộ thư viện bài học</button>
+      </section>
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
