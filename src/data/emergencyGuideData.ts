@@ -9,6 +9,7 @@ export interface EmergencyGuideItem {
     name: string;
     contact: string;
     note: string;
+    url?: string;
   }[];
 }
 
@@ -64,12 +65,14 @@ export const EMERGENCY_GUIDES: EmergencyGuideItem[] = [
       {
         name: 'Tổng đài tiếp nhận phản ánh tin nhắn/cuộc gọi rác và có dấu hiệu lừa đảo',
         contact: 'Gọi 156 hoặc gửi SMS đến 156/5656',
-        note: 'Có thể phản ánh theo hướng dẫn tại nospam.vncert.vn; nhờ người lớn hỗ trợ nếu chưa biết cách.',
+        note: 'Có thể phản ánh theo hướng dẫn tại website chính thức; nhờ người lớn hỗ trợ nếu chưa biết cách.',
+        url: 'https://nospam.vncert.vn/',
       },
       {
         name: 'Tổng đài Quốc gia Bảo vệ Trẻ em',
         contact: '111 (miễn phí 24/7)',
         note: 'Tiếp nhận thông tin và tư vấn, hỗ trợ bảo vệ trẻ em.',
+        url: 'https://tongdai111.vn/',
       },
     ],
   },
@@ -95,6 +98,7 @@ export const EMERGENCY_GUIDES: EmergencyGuideItem[] = [
         name: 'Tổng đài Quốc gia Bảo vệ Trẻ em (Cục Bà mẹ và Trẻ em - Bộ Y tế)',
         contact: '111 (miễn phí 24/7)',
         note: 'Tiếp nhận thông tin, tư vấn và phối hợp hỗ trợ khi trẻ em có nguy cơ bị xâm hại hoặc cần bảo vệ.',
+        url: 'https://tongdai111.vn/',
       },
       {
         name: 'Phòng Tư vấn Tâm lý Học đường',
@@ -130,6 +134,7 @@ export const EMERGENCY_GUIDES: EmergencyGuideItem[] = [
         name: 'Tổng đài Quốc gia Bảo vệ Trẻ em',
         contact: '111 (miễn phí 24/7)',
         note: 'Tư vấn, tiếp nhận thông tin và kết nối hỗ trợ bảo vệ trẻ em.',
+        url: 'https://tongdai111.vn/',
       },
     ],
   },
