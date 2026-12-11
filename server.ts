@@ -2389,7 +2389,7 @@ Chỉ trích dẫn bằng chứng thực có trong nội dung, không bịa câu
 
 // Multi-Layered Social Threat Scanner endpoint
 // Student scanner is available without an account; IP-based rate limiting still protects the AI endpoint.
-app.post('/api/scan', scanRateLimiter, async (req, res) => {
+app.post('/api/scan', sameOriginOnly, scanRateLimiter, async (req, res) => {
   const requestStartedAt = performance.now();
   let geminiPrimaryMs: number | null = null;
   let geminiFallbackMs: number | null = null;
