@@ -2,7 +2,7 @@ import React from 'react';
 import { ActiveTab } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  ArrowRight, BookOpen, CheckCircle2, PlayCircle, ScanSearch, ShieldAlert, ShieldCheck
+  ArrowRight, BookOpen, CheckCircle2, MessageSquareText, PlayCircle, ScanSearch, ShieldAlert, ShieldCheck
 } from 'lucide-react';
 
 interface StudentHomePageProps {
@@ -24,6 +24,13 @@ const shortcuts: Array<{
     title: 'Kiểm tra ảnh và video',
     description: 'Tải nội dung đáng ngờ lên để AI tìm các dấu hiệu cần kiểm chứng.',
     action: 'Mở máy quét',
+  },
+  {
+    tab: 'message-checker',
+    icon: MessageSquareText,
+    title: 'Kiểm tra tin nhắn',
+    description: 'Rà soát yêu cầu OTP, chuyển tiền, thúc ép và dấu hiệu mạo danh ngay trên thiết bị.',
+    action: 'Kiểm tra nội dung',
   },
   {
     tab: 'academy',
@@ -110,11 +117,11 @@ export const StudentHomePage: React.FC<StudentHomePageProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
           <div>
             <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">BẮT ĐẦU TỪ ĐÂU?</p>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-bold">Bốn việc thiết thực</h2>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-bold">Năm việc thiết thực</h2>
             <p className="mt-2 max-w-2xl text-sm text-slate-400">Không cần học kỹ thuật phức tạp. Chọn đúng việc em đang cần.</p>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {shortcuts.map((item, index) => {
             const Icon = item.icon;
             return (
