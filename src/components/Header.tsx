@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  BookOpen, LogIn, LogOut, Menu, PlayCircle, ScanSearch, Shield,
+  BookOpen, LogIn, LogOut, Menu, MessageSquareText, PlayCircle, ScanSearch, Shield,
   ShieldCheck, X
 } from 'lucide-react';
 
@@ -17,7 +17,8 @@ interface HeaderProps {
 }
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: React.ElementType }> = [
-  { id: 'scanner', label: 'Kiểm tra', icon: ScanSearch },
+  { id: 'scanner', label: 'Ảnh / video', icon: ScanSearch },
+  { id: 'message-checker', label: 'Tin nhắn', icon: MessageSquareText },
   { id: 'academy', label: 'Kiến thức', icon: BookOpen },
   { id: 'simulator', label: 'Thực hành', icon: PlayCircle },
   { id: 'emergency', label: 'Trợ giúp', icon: ShieldCheck },
