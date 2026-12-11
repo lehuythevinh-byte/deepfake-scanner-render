@@ -65,6 +65,8 @@ export interface ForensicObservation {
   category: string;
   observation: string;
   severity: 'low' | 'medium' | 'high';
+  /** Zero-based index of the sampled video frame supporting this observation. */
+  frameIndex?: number;
 }
 
 export interface ImageAuthenticitySection {
@@ -140,6 +142,10 @@ export interface ThreatScanResult {
   scientificDisclaimer: string;
   limitations?: string[];
   verificationGuidance?: string[];
+  videoFrameSamples?: Array<{
+    frameIndex: number;
+    timestampSeconds: number | null;
+  }>;
 }
 
 // Backward-compatible alias for existing components
