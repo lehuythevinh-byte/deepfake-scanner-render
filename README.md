@@ -5,8 +5,10 @@ Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô
 ## Trải nghiệm chính dành cho học sinh THCS
 - Trang chủ gọn với bốn lối đi rõ ràng: Kiểm tra, Kiến thức, Thực hành và Trợ giúp.
 - Máy quét chính hỗ trợ ảnh JPG/PNG/WEBP và video MP4/WEBM.
-- Video được xử lý ngay trên trình duyệt để trích xuất **một khung hình gần giữa video**; hệ thống không tuyên bố phân tích toàn bộ chuyển động hoặc âm thanh.
+- Video được xử lý ngay trên trình duyệt để trích xuất tối đa **3 khung hình mẫu ở các thời điểm khác nhau**; các ảnh được gửi chung trong một lượt phân tích AI để đối chiếu. Hệ thống không tuyên bố đã phân tích toàn bộ chuyển động hoặc âm thanh.
+- Mỗi quan sát thị giác có thể được gắn với khung hình cụ thể; các mốc thời gian hiển thị là phạm vi lấy mẫu, không đại diện cho mọi thời điểm của video.
 - Kết quả dùng ba trạng thái dễ hiểu: có dấu hiệu cần kiểm tra, chưa thấy dấu hiệu rõ ràng, hoặc chưa đủ thông tin.
+- Kết quả tách dấu hiệu quan sát được, mức độ chú ý, khoảng trống chưa xác minh và hướng dẫn đối chiếu nguồn; không xem điểm AI là xác suất hay bằng chứng kết luận.
 - Phần kết quả giải thích dấu hiệu quan sát được và hướng dẫn bốn bước: Dừng lại, Kiểm chứng, Bảo vệ, Tìm trợ giúp.
 - Học sinh có thể sử dụng máy quét cơ bản mà không cần tạo tài khoản. API quét có giới hạn lượt theo địa chỉ IP.
 - Không lưu nội dung ảnh/video tải lên vào lịch sử cơ sở dữ liệu của khách; khi nhấn kiểm tra, tệp được gửi tới nhà cung cấp AI đã cấu hình để phân tích.
