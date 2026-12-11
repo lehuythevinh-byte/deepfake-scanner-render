@@ -95,7 +95,11 @@ export const StudentHomePage: React.FC<StudentHomePageProps> = ({
                 Tìm hiểu deepfake
               </button>
             </div>
-            <p className="mt-5 text-xs leading-relaxed text-slate-400">
+            <div className="mt-5 inline-flex items-center gap-2 text-xs text-slate-400" role="status">
+              <span className={'h-2 w-2 rounded-full ' + (aiConfigured === true ? 'bg-emerald-400' : aiConfigured === false ? 'bg-amber-400' : 'bg-slate-500')} />
+              {aiConfigured === true ? 'Dịch vụ AI đã được cấu hình.' : aiConfigured === false ? 'Dịch vụ AI chưa sẵn sàng; hãy báo cho giáo viên quản lý.' : 'Đang kiểm tra kết nối tới dịch vụ AI…'}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
               Công cụ hỗ trợ cảnh báo, không thể khẳng định một nội dung là thật hay giả chỉ bằng một lần quét.
             </p>
           </div>
