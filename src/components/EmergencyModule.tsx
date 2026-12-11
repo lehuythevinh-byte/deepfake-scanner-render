@@ -33,7 +33,7 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Nếu Điều Đó Xảy Ra Với Bạn, Hãy Làm Gì?</h1>
         <p className="text-xs sm:text-sm text-slate-200 max-w-3xl leading-relaxed">
-          Hãy giữ bình tĩnh! Em không hề đơn độc. Khi gặp phải các tình huống bị mạo danh, đe dọa hay tống tiền bằng hình ảnh cắt ghép Deepfake, hãy tuân theo các chỉ dẫn dưới đây để bảo vệ an toàn tối đa cho bản thân.
+          Em không cần tự xử lý một mình. Khi gặp mạo danh, đe dọa hoặc nội dung giả gây hại, hãy tìm người lớn đáng tin cậy và làm theo các bước dưới đây để được hỗ trợ an toàn.
         </p>
 
         {/* Hotlines summary buttons */}
@@ -50,7 +50,15 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
             className="px-4 py-2 rounded-xl bg-[#172941] text-amber-300 border border-amber-500/40 font-bold text-xs flex items-center gap-2 hover:bg-[#1f3554] transition-all"
           >
             <PhoneCall className="w-4 h-4" />
-            <span>Gọi 156 (Phản ánh Cuộc gọi lừa đảo)</span>
+            <span>Gọi 156 (Phản ánh cuộc gọi/tin nhắn rác, có dấu hiệu lừa đảo)</span>
+          </a>
+        </div>
+        <div className="flex flex-wrap gap-4 text-[11px] text-slate-300">
+          <a href="https://tongdai111.vn/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white hover:underline">
+            Tìm hiểu Tổng đài 111 <ExternalLink className="h-3 w-3" />
+          </a>
+          <a href="https://nospam.vncert.vn/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white hover:underline">
+            Website phản ánh 156/5656 <ExternalLink className="h-3 w-3" />
           </a>
         </div>
       </div>
@@ -140,6 +148,11 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
                 <p className="font-bold text-white text-xs">{channel.name}</p>
                 <p className="text-sm font-mono font-extrabold text-[#55DDF2]">{channel.contact}</p>
                 <p className="text-[11px] text-slate-400">{channel.note}</p>
+              {channel.url && (
+                <a href={channel.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-cyan-200 hover:underline">
+                  Mở kênh chính thức <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
               </div>
             ))}
           </div>
@@ -149,20 +162,20 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
         <div className="p-5 rounded-2xl bg-[#101C32] border border-slate-700 space-y-3">
           <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
             <Camera className="w-4 h-4 text-[#55DDF2]" />
-            <span>Hướng dẫn lưu giữ bằng chứng pháp lý an toàn:</span>
+            <span>Lưu thông tin để nhờ người lớn hỗ trợ:</span>
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-300">
             <div className="p-3 rounded-lg bg-[#172941] border border-slate-800">
               <span className="font-bold text-white block mb-1">1. Chụp ảnh màn hình đầy đủ</span>
-              <p className="text-[11px] text-slate-400">Giữ nguyên ngày giờ, pin điện thoại, tên tài khoản người gửi và toàn bộ đoạn chat.</p>
+              <p className="text-[11px] text-slate-400">Giữ thời điểm, tên tài khoản và phần tin nhắn liên quan. Không lưu hoặc phát tán lại nội dung hình ảnh gây hại.</p>
             </div>
             <div className="p-3 rounded-lg bg-[#172941] border border-slate-800">
               <span className="font-bold text-white block mb-1">2. Sao chép đường link URL</span>
-              <p className="text-[11px] text-slate-400">Sao chép liên kết trang cá nhân (profile link) của đối tượng để tránh việc họ đổi tên hoặc chặn.</p>
+              <p className="text-[11px] text-slate-400">Nhờ người lớn lưu đường dẫn và tên tài khoản để báo cáo; không tự liên hệ hoặc khiêu khích người đang đe dọa.</p>
             </div>
             <div className="p-3 rounded-lg bg-[#172941] border border-slate-800">
-              <span className="font-bold text-white block mb-1">3. Lưu số tài khoản ngân hàng</span>
-              <p className="text-[11px] text-slate-400">Nếu đối tượng gửi số tài khoản đòi tiền, hãy ghi lại tên ngân hàng, số tài khoản và tên chủ thẻ.</p>
+              <span className="font-bold text-white block mb-1">3. Ghi nhận yêu cầu đáng ngờ</span>
+              <p className="text-[11px] text-slate-400">Nhờ người lớn lưu thông tin thanh toán mà đối tượng gửi; không đăng công khai hoặc tự ý chuyển tiếp.</p>
             </div>
           </div>
         </div>
