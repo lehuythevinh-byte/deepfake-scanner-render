@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActiveTab } from '../types';
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Info,
-  Link2, LockKeyhole, MessageSquareText, RotateCcw, ShieldAlert, ShieldCheck
+  LockKeyhole, MessageSquareText, RotateCcw, ShieldAlert, ShieldCheck
 } from 'lucide-react';
 
 interface MessageCheckerModuleProps {
@@ -63,14 +63,17 @@ const SIGNAL_RULES: MessageSignal[] = [
 
 const LINK_PATTERN = /(?:https?:\/\/|www\.)[^\s<>()]+/gi;
 
-function isNegatedRequest(message: string, matchIndex: number): boolean {
-  const prefix = message.slice(Math.max(0, matchIndex - 36), matchIndex).toLocaleLowerCase('vi');
-  return /(?:không|đừng|chớ|tuyệt đối không)\s+(?:bao giờ\s+)?(?:gửi|cung cấp|đọc|nhập|chia sẻ|tiết lộ|cho biết)\s*$/i.test(prefix);
+function isNegatedAction(message: string, match: RegExpExecArray): boolean {
+  const start = match.index ?? 0;
+  const context = message
+    .slice(Math.max(0, start - 32), Math.min(message.length, start + match[0].length))
+    .toLocaleLowerCase('vi');
+  return /(?:không|đừng|chớ|tuyệt đối không)\s+(?:(?:nên|cần|được|bao giờ|vội|yêu cầu)\s+)*(?:gửi|cung cấp|đọc|nhập|chia sẻ|tiết lộ|cho biết|chuyển|nạp|thanh toán|đóng|mua|bấm|nhấp|mở|truy cập)(?:\s+vào)?/i.test(context);
 }
 
 function collectMatches(message: string, pattern: RegExp): string[] {
   return Array.from(message.matchAll(pattern))
-    .filter((match) => !isNegatedRequest(message, match.index ?? 0))
+    .filter((match) => !isNegatedAction(message, match))
     .map((match) => (match[0] || '').trim())
     .filter(Boolean)
     .filter((value, index, values) => values.findIndex((item) => item.toLocaleLowerCase('vi') === value.toLocaleLowerCase('vi')) === index)
