@@ -3,7 +3,8 @@
 Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô-đun tạo báo cáo riêng.
 
 ## Trải nghiệm chính dành cho học sinh THCS
-- Trang chủ gọn với bốn lối đi rõ ràng: Kiểm tra, Kiến thức, Thực hành và Trợ giúp.
+- Trang chủ học sinh có năm lối đi: kiểm tra ảnh/video, kiểm tra tin nhắn, kiến thức, thực hành và trợ giúp.
+- Message Checker tại `/message-checker` rà soát một số dấu hiệu trong tin nhắn ngay trên trình duyệt (OTP/mật khẩu, yêu cầu tiền, thúc ép, giữ bí mật, mạo danh và liên kết). Văn bản không được gửi lên máy chủ hoặc AI, không lưu vào lịch sử và không đưa ra kết luận chắc chắn.
 - Máy quét chính hỗ trợ ảnh JPG/PNG/WEBP và video MP4/WEBM.
 - Video được xử lý ngay trên trình duyệt để trích xuất tối đa **3 khung hình mẫu ở các thời điểm khác nhau**; các ảnh được gửi chung trong một lượt phân tích AI để đối chiếu. Hệ thống không tuyên bố đã phân tích toàn bộ chuyển động hoặc âm thanh.
 - Mỗi quan sát thị giác có thể được gắn với khung hình cụ thể; các mốc thời gian hiển thị là phạm vi lấy mẫu, không đại diện cho mọi thời điểm của video.
