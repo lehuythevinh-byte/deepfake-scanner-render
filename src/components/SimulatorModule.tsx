@@ -74,7 +74,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
             <Award className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-white">Kỹ năng an toàn đã đạt</p>
+            <p className="text-xs font-bold text-white">Tình huống đã xử lý an toàn</p>
             <p className="text-[11px] text-slate-300">
               <span className="text-[#55DDF2] font-bold">{completedCount}</span> / {totalCount} Tình huống
             </p>
@@ -135,7 +135,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
 
             {/* Context Story Card */}
             <div className="p-4 bg-[#172941]/60 rounded-2xl my-3 text-xs text-slate-200 leading-relaxed border border-[#1f3554]">
-              <span className="text-[10px] uppercase font-bold text-[#55DDF2] block mb-1">BỐI CẢNH THỰC TẾ:</span>
+              <span className="text-[10px] uppercase font-bold text-[#55DDF2] block mb-1">BỐI CẢNH GIẢ LẬP:</span>
               {scenario.context}
             </div>
 
@@ -169,7 +169,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
           </div>
 
           <p className="text-[11px] text-slate-400 text-center italic">
-            * Kịch bản tình huống được xây dựng từ các vụ việc lừa đảo công nghệ cao thực tế tại Việt Nam.
+            * Đây là tình huống giả lập để luyện kỹ năng; tên, tài khoản, số tiền và diễn biến không phải hồ sơ của người thật hay vụ việc cụ thể.
           </p>
         </div>
 
@@ -231,7 +231,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
                   <>
                     <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                     <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider font-mono">
-                      QUYẾT ĐỊNH XUẤT SẮC & AN TOÀN
+                      LỰA CHỌN AN TOÀN HƠN
                     </span>
                   </>
                 ) : (
