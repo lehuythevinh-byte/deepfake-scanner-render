@@ -552,13 +552,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             cancelSelection();
           }}
           className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
-            scanMode === 'image'
+            (scanMode === 'image' || scanMode === 'video_frame')
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
           }`}
         >
           <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            scanMode === 'image' ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
+            (scanMode === 'image' || scanMode === 'video_frame') ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
           }`}>
             <ImageIcon className="w-5 h-5" />
           </div>
@@ -635,7 +635,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           <div className="p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
               <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : scanMode === 'social_post' ? 'Bài đăng MXH' : 'Tin nhắn chat'}</span>
+                <span>1. Dữ liệu đầu vào: {scanMode === 'video_frame' ? 'Video cần kiểm tra (khung hình mẫu)' : scanMode === 'image' ? 'Ảnh cần kiểm tra' : scanMode === 'social_post' ? 'Bài đăng MXH' : 'Tin nhắn chat'}</span>
               </h2>
               <span className="text-[10px] text-slate-400">Tối đa 20MB</span>
             </div>
