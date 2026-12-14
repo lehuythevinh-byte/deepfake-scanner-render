@@ -112,7 +112,7 @@ export const LinkScannerModule: React.FC<LinkScannerModuleProps> = ({ onTabChang
             Máy Quét Liên Kết & Cảnh Báo Lừa Đảo Trực Tuyến
           </h1>
           <p className="mt-2 text-sm md:text-base text-slate-300 max-w-3xl leading-relaxed">
-            Phân tích tĩnh an toàn tuyệt đối (Zero-SSRF) các dấu hiệu mạo danh thương hiệu, tấn công ký tự đồng hình (Punycode), rút gọn link giấu mặt, địa chỉ IP thô và tham số nhạy cảm.
+            Phân tích cấu trúc liên kết mà không truy cập máy chủ đích: kiểm tra tên miền mạo danh, ký tự đồng hình (Punycode), link rút gọn, địa chỉ IP và tham số nhạy cảm. Kết quả không thể xác nhận tuyệt đối một trang là an toàn.
           </p>
         </div>
       </div>
