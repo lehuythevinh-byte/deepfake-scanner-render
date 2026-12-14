@@ -31,7 +31,7 @@ function validJpeg(width = 2, height = 2) {
 function validWebp(width = 2, height = 2) {
   const chunkHeader = Buffer.alloc(8);
   chunkHeader.write('VP8L', 0, 'ascii');
-  chunkHeader.writeUInt32LE(5, 4);
+  chunkHeader.writeUInt32LE(6, 4);
   const w = width - 1, h = height - 1;
   const packed = Buffer.from([
     0x2f,
@@ -78,6 +78,16 @@ test('WebP extended canvas metadata without an image payload is rejected', () =>
 test('declared MIME cannot disguise another image format', () => {
   const result = validateImageBuffer(validPng(), 'image/jpeg');
   assert.equal(result.valid, false); assert.ok(result.errors.includes('IMAGE_MIME_MISMATCH'));
+});
+test('empty PNG image data and JPEG scan headers without image bytes are rejected', () => {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const emptyDataPng = Buffer.concat([signature, pngChunk('IHDR', ihdr), pngChunk('IDAT', Buffer.alloc(0)), pngChunk('IEND', Buffer.alloc(0))]);
+  const jpeg = validJpeg();
+  const jpegWithoutScanData = Buffer.concat([jpeg.subarray(0, -3), Buffer.from([0xff, 0xd9])]);
+  assert.equal(validateImageBuffer(emptyDataPng, 'image/png').valid, false);
+  assert.ok(validateImageBuffer(jpegWithoutScanData, 'image/jpeg').errors.includes('JPEG_SCAN_DATA_MISSING'));
 });
 test('PNG CRC tampering and truncated JPEG are rejected', () => {
   const png = validPng(); png[png.length - 8] ^= 1;
