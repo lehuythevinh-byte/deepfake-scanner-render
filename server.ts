@@ -3199,7 +3199,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     data: {
       reportId: linkReportId,
       taskState: 'completed',
-      url: rawUrl,
+      url: fullHref,
       normalizedUrl: fullHref,
       protocol: protocol.replace(':', ''),
       hostname,
