@@ -1,6 +1,6 @@
 # Production Readiness Fixes — 14/12/2026
 
-This change set addresses three observed production issues. It does not deploy the separate Core Algorithms V4 ZIP or change the Render production branch.
+This change set addresses observed migration, Threat Intelligence, scanner feedback, and media-handling issues. It remains an open pull request and does not change the Render production branch.
 
 ## 1. Survey tables missing in PostgreSQL
 
@@ -45,11 +45,37 @@ A non-empty feed-level source list does not automatically verify every scenario.
 
 This improves transparency and timeout handling. It does not guarantee a faster upstream model response; observed model latency depends on payload size, provider capacity, quota, and network conditions. Provider-side latency must be measured again after deployment.
 
-## 4. Core Algorithms V4 deployment status
+## 4. Media validation and adaptive video sampling
 
-The separate `Deepfake-Scanner-Core-Algorithms-V4.zip` is not included in this PR. This PR does not claim that those algorithm changes are on production. Keep the Render service on its existing `main` branch until the V4 source has been ported, built, tested, reviewed, and merged separately.
+### Image structure validation
+- Added server-side structural checks for JPEG, PNG, and WebP instead of trusting the declared MIME type alone.
+- PNG validation checks chunk bounds, IHDR dimensions, CRC values, IDAT, and IEND.
+- JPEG validation checks SOI, segment lengths, a supported SOF frame, SOS, and EOI.
+- WebP validation checks RIFF size, WEBP header, chunk bounds, actual VP8/VP8L image payload, and dimensions.
+- Images are limited to 8,192 pixels on either axis and 40 million total pixels.
+- Invalid, truncated, mismatched, or oversized media is rejected before sending it to an AI provider.
+
+### Adaptive video sampling
+- The browser examines up to 18 timestamps and computes a lightweight frame descriptor using a 16-bin luminance histogram, luminance deviation, and edge energy.
+- A deterministic diversity selector chooses up to six non-duplicate frames.
+- The selected frames are composed into one labelled contact sheet and sent through one AI request, rather than making a separate provider request for each frame.
+- Metadata loading and seeking have 4.5-second limits; the extraction pass has a 30-second overall deadline and supports cancellation when the user changes the file.
+- The server validates the sample timestamps and includes them in the analysis evidence and report.
+- The report explicitly states that sampled frames do not represent full-video or audio analysis.
+
+These media safeguards are an independent implementation based on the documented feature requirements. They are not represented as a byte-for-byte port of the separate V4 archive. No independent deepfake classifier or external accuracy benchmark was added, so no accuracy percentage is claimed.
+
+## 5. Production status and remaining verification
+
+- PR #15 is still open and not merged. Render production remains on `main`; this work is not live yet.
+- The database migrations have not been executed against the production PostgreSQL instance. After merge/deploy, verify startup migration logs and the survey tables.
+- Browser-level playback, real uploaded-media cases, and end-to-end interaction must be checked in the deployed environment.
+- AI provider latency has not been reduced by these changes; only progress feedback and timeout handling were improved.
+- Audio-only files are not part of the current Scanner upload workflow.
 
 ## Validation
-- Node unit/regression tests cover migration order, skipping, rollback, and per-scenario source provenance.
-- GitHub Actions additionally runs TypeScript check and Vite production build.
-- Production PostgreSQL migration execution, live AI latency, and browser interaction can only be verified after deployment.
+
+- GitHub Actions run #40: all 21 Node tests passed.
+- TypeScript check passed.
+- Vite production build passed.
+- CI verifies code and test fixtures; it does not prove production database migrations, provider availability, browser video decoding, or real-world deepfake classification accuracy.
