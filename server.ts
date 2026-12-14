@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { runMigrations } from './scripts/migrate.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
+import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -2441,13 +2442,16 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     mediaType = 'image', 
     contextualNotes = '',
     postData,
-    messageData 
+    messageData,
+    videoFrameSamples: rawVideoFrameSamples,
+    videoDurationSeconds: rawVideoDurationSeconds,
   } = req.body || {};
 
   if (typeof scanMode !== 'string' || !ALLOWED_SCAN_MODES.has(scanMode)) {
     return res.status(400).json({ error: 'INVALID_SCAN_MODE', message: 'Chế độ phân tích không hợp lệ.' });
   }
 
+  let validatedImageBytes: Buffer | null = null;
   if (imageBase64 !== undefined && imageBase64 !== null && typeof imageBase64 !== 'string') {
     return res.status(400).json({ error: 'INVALID_IMAGE', message: 'Dữ liệu ảnh không đúng định dạng.' });
   }
@@ -2467,7 +2471,54 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const padding = cleanBase64.endsWith('==') ? 2 : cleanBase64.endsWith('=') ? 1 : 0;
     const estimatedBytes = Math.floor(cleanBase64.length * 3 / 4) - padding;
     if (estimatedBytes > MAX_IMAGE_BYTES) {
-      return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh vượt quá giới hạn 20MB.' });
+      return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh sau khi nén vượt quá giới hạn 20MB.' });
+    }
+    validatedImageBytes = Buffer.from(cleanBase64, 'base64');
+    if (validatedImageBytes.length !== estimatedBytes) {
+      return res.status(400).json({ error: 'INVALID_IMAGE_DATA', message: 'Dữ liệu ảnh không thể giải mã chính xác.' });
+    }
+    const imageValidation = validateImageBuffer(validatedImageBytes, mimeType, { maxBytes: MAX_IMAGE_BYTES, maxDimension: 8192, maxPixels: 40000000 });
+    if (!imageValidation.valid) {
+      const tooLarge = imageValidation.errors.includes('IMAGE_TOO_LARGE') || imageValidation.errors.includes('IMAGE_DIMENSIONS_UNSAFE');
+      return res.status(tooLarge ? 413 : 415).json({
+        error: tooLarge ? 'IMAGE_DIMENSIONS_UNSAFE' : 'INVALID_IMAGE_STRUCTURE',
+        message: tooLarge
+          ? 'Ảnh vượt giới hạn kích thước hoặc số điểm ảnh an toàn. Hãy giảm kích thước rồi thử lại.'
+          : 'Tệp không có cấu trúc ảnh PNG, JPEG hoặc WebP hợp lệ. Hãy chọn lại ảnh gốc.',
+        details: imageValidation.errors,
+      });
+    }
+  }
+
+  let videoFrameSamples: Array<{ frameIndex: number; timestampSeconds: number }> = [];
+  let videoDurationSeconds: number | null = null;
+  if (scanMode === 'video_frame') {
+    if (!Array.isArray(rawVideoFrameSamples) || rawVideoFrameSamples.length < 1 || rawVideoFrameSamples.length > 6) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Video cần từ 1 đến 6 khung hình mẫu hợp lệ.' });
+    }
+    const duration = Number(rawVideoDurationSeconds);
+    if (!Number.isFinite(duration) || duration <= 0 || duration > 1800) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DURATION', message: 'Thời lượng video không hợp lệ.' });
+    }
+    const seenFrames = new Set<number>();
+    for (const sample of rawVideoFrameSamples) {
+      const frameIndex = Number(sample?.frameIndex);
+      const timestampSeconds = Number(sample?.timestampSeconds);
+      if (!Number.isInteger(frameIndex) || frameIndex < 0 || frameIndex > 5
+        || seenFrames.has(frameIndex) || !Number.isFinite(timestampSeconds)
+        || timestampSeconds < 0 || timestampSeconds > duration + 0.5) {
+        return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Dữ liệu thời điểm của khung hình video không hợp lệ.' });
+      }
+      seenFrames.add(frameIndex);
+      videoFrameSamples.push({ frameIndex, timestampSeconds: Number(timestampSeconds.toFixed(3)) });
+    }
+    videoFrameSamples.sort((a, b) => a.frameIndex - b.frameIndex);
+    if (videoFrameSamples.some((sample, index) => sample.frameIndex !== index)) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Thứ tự khung hình video không hợp lệ.' });
+    }
+    videoDurationSeconds = Number(duration.toFixed(3));
+    if (!validatedImageBytes) {
+      return res.status(400).json({ error: 'VIDEO_CONTACT_SHEET_REQUIRED', message: 'Không tìm thấy ảnh tổng hợp các khung hình video.' });
     }
   }
 
@@ -2505,12 +2556,16 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       modeGuidance = `Chế độ phân tích: BÀI ĐĂNG MẠNG XÃ HỘI (Social Post Scanner). Rà soát dấu hiệu mạo danh người nổi tiếng/tổ chức, quảng cáo lừa đảo, dùng ảnh/video Deepfake tạo lòng tin, ngôn ngữ gây sợ hãi hoặc câu tương tác giật gân, bôi nhọ bạn bè.`;
     } else if (scanMode === 'message_scam') {
       modeGuidance = `Chế độ phân tích: TIN NHẮN & CUỘC GỌI ĐÁNG NGỜ (Message & Scam Scanner). Phân tích mở mọi kiểu thao túng: giả bối cảnh đáng tin, chuỗi liên hệ nhiều bước, chuyển kênh, giả giọng/hình ảnh, tín hiệu kỹ thuật bất thường, khai thác cảm xúc và các biến thể mới chưa có trong mẫu cũ. Không chỉ tìm từ khóa; trích dẫn đúng bằng chứng có trong nội dung.`;
+    } else if (scanMode === 'video_frame') {
+      modeGuidance = `Chế độ phân tích: VIDEO FRAME SCANNER. Ảnh đính kèm là một contact sheet gồm các khung hình mẫu được lấy ở nhiều thời điểm khác nhau của cùng một video; mỗi ô có nhãn Khung N và thời điểm giây. Hãy đối chiếu các khung hình theo thứ tự thời gian, nhận xét dấu hiệu nhất quán hoặc bất thường chỉ khi quan sát trực tiếp được. Khi một nhận xét chỉ áp dụng cho một ô, ghi rõ số khung hình (ví dụ Khung 2). Không suy diễn chuyển động liên tục giữa các mẫu, không nói đã phân tích toàn bộ video, không kết luận danh tính hoặc xác thực tuyệt đối. Metadata thời điểm do hệ thống cung cấp chỉ mô tả vị trí lấy mẫu, không phải bằng chứng video thật hay giả.`;
     } else {
       modeGuidance = `Chế độ phân tích: HÌNH ẢNH & THỊ GIÁC (Image Scanner). Nếu có ảnh, đánh giá các dấu hiệu quan sát được như tính nhất quán ánh sáng, ranh giới khuôn mặt, kết cấu và chữ trong ảnh. Không khẳng định một dấu hiệu đơn lẻ đủ chứng minh ảnh giả.`;
     }
 
     const analysisEvidence = {
       scanMode,
+      videoDurationSeconds: scanMode === 'video_frame' ? videoDurationSeconds : undefined,
+      videoFrameSamples: scanMode === 'video_frame' ? videoFrameSamples : undefined,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
       postData: scanMode === 'social_post' ? {
         platform: postData?.platform || 'Chưa chỉ định',
@@ -2607,6 +2662,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
                       category: { type: Type.STRING },
                       observation: { type: Type.STRING },
                       severity: { type: Type.STRING },
+                      frameIndex: { type: Type.INTEGER },
                     },
                     required: ['category', 'observation', 'severity'],
                   },
@@ -2757,10 +2813,15 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     parsedData.engineUsed = usedProvider;
     parsedData.modelUsed = usedModel;
     parsedData.processingDurationMs = totalMs;
+    if (scanMode === 'video_frame') {
+      parsedData.videoFrameSamples = videoFrameSamples;
+      parsedData.videoDurationSeconds = videoDurationSeconds;
+    }
     parsedData.limitations = [
       `Phân tích đa tầng từ ${usedProvider} (${usedModel}) dựa trên các bất thường có thể quan sát được trong dữ liệu gửi lên.`,
       'Kết quả "Chưa phát hiện bất thường rõ rệt" không phải là một bảo đảm tuyệt đối rằng nội dung là thật 100%.',
       'Hệ thống phục vụ nghiên cứu và nâng cao nhận thức an toàn số học đường, không có giá trị kết luận pháp lý hay giám định tư pháp.',
+      ...(scanMode === 'video_frame' ? ['Video chỉ được đại diện bằng ' + videoFrameSamples.length + ' khung hình đã chọn trong tổng thời lượng ' + videoDurationSeconds + ' giây; hệ thống không phân tích toàn bộ luồng hình ảnh, chuyển động hoặc âm thanh.'] : []),
     ];
     parsedData.verificationGuidance = [
       'Gọi điện thoại thoại thường (SIM) đến số người thân để kiểm chứng nếu liên quan đến tiền bạc.',
