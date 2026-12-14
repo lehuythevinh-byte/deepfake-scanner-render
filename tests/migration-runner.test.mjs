@@ -24,10 +24,13 @@ class FakeClient {
     if (/pg_advisory_xact_lock/i.test(query)) {
       if (!this.inTransaction) throw new Error('transaction-scoped advisory lock used outside a transaction');
       this.locked = true;
+      this.releaseLock = await this.pool.acquireTransactionLock();
     }
     if (/COMMIT|ROLLBACK/i.test(query)) {
       this.inTransaction = false;
       this.locked = false;
+      this.releaseLock?.();
+      this.releaseLock = null;
     }
     if (/SELECT version FROM schema_migrations WHERE version/i.test(query)) {
       const exists = this.pool.applied.has(String(params[0]));
@@ -50,6 +53,15 @@ class FakePool {
     this.applied = new Set(options.applied || []);
     this.failOn = options.failOn || '';
     this.clients = [];
+    this.lockTail = Promise.resolve();
+  }
+
+  async acquireTransactionLock() {
+    const previous = this.lockTail;
+    let release;
+    this.lockTail = new Promise((resolve) => { release = resolve; });
+    await previous;
+    return release;
   }
 
   async connect() {
@@ -97,4 +109,15 @@ test('failed migration is rolled back and is not recorded as applied', async () 
   assert.ok(failedClient.calls.some((sql) => /pg_advisory_xact_lock/i.test(sql)));
   assert.ok(failedClient.released && !failedClient.locked && !failedClient.inTransaction);
   assert.equal(pool.applied.has('002_survey_feedback'), false);
+});
+
+test('concurrent application starts serialize migrations and do not apply a version twice', async () => {
+  const pool = new FakePool();
+  const [first, second] = await Promise.all([runMigrations(pool), runMigrations(pool)]);
+  const files = (await readdir(migrationDir))
+    .filter((file) => /^\d+_.*\.sql$/i.test(file));
+  assert.equal(first.applied.length + second.applied.length, files.length);
+  assert.equal(first.skipped.length + second.skipped.length, files.length);
+  assert.equal(pool.applied.size, files.length);
+  assert.ok(pool.clients.every((client) => client.released && !client.locked && !client.inTransaction));
 });
