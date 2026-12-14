@@ -2646,7 +2646,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       responseSchema: {
           type: Type.OBJECT,
           properties: {
-            scanMode: { type: Type.STRING },
+            scanMode: { type: Type.STRING, enum: ['image', 'social_post', 'message_scam', 'video_frame', 'link'] },
             overallStatus: { type: Type.STRING, enum: ['suspicious', 'inconclusive', 'no_obvious_anomalies', 'insufficient_data'] },
             overallStatusLabel: { type: Type.STRING },
             summary: { type: Type.STRING },
@@ -2699,7 +2699,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 suspiciousIndicators: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
@@ -2716,7 +2716,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 riskTypes: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING, enum: ['bullying', 'blackmail', 'privacy_breach', 'financial_loss', 'psychological_pressure', 'misinformation'] },
