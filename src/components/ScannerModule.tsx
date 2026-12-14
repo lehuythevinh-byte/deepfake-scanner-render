@@ -566,7 +566,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ A</span>
             </div>
-            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Image Scanner</p>
+            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">{scanMode === 'video_frame' ? 'Video Frame Scanner' : 'Image Scanner'}</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
               Soi dấu vết AI tạo sinh, hoán đổi khuôn mặt (Face Swap), tính nhất quán quang học và đọc chữ (OCR).
             </p>
