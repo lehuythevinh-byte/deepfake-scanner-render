@@ -6,6 +6,7 @@ import {
   findUrlIntentKeywords,
   hasSensitiveQueryParameter,
   urlContainsCredentials,
+  sanitizeUrlForDisplay,
 } from '../server/services/urlAnalysisCore.mjs';
 
 test('hostname normalization removes case and a trailing root dot', () => {
@@ -41,4 +42,13 @@ test('sensitive query detection decodes and compares parameter names, not parame
 test('credential-bearing URLs are detected for an explicit warning', () => {
   assert.equal(urlContainsCredentials(new URL('https://student:secret@example.com/login')), true);
   assert.equal(urlContainsCredentials(new URL('https://example.com/login')), false);
+});
+
+test('display URLs remove embedded credentials and redact sensitive query values', () => {
+  const url = new URL('https://student:secret@example.com/login?otp=123456&page=2');
+  const display = sanitizeUrlForDisplay(url, ['otp', 'token']);
+  assert.equal(display.includes('student'), false);
+  assert.equal(display.includes('secret'), false);
+  assert.equal(display.includes('123456'), false);
+  assert.ok(display.includes('page=2'));
 });
