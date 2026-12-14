@@ -30,7 +30,8 @@ test('intent keyword matching respects token boundaries across host, path and qu
   assert.deepEqual(findUrlIntentKeywords('login.example', '/', '', keys), ['login']);
   assert.deepEqual(findUrlIntentKeywords('example.com', '/account/login.html', '', keys), ['login']);
   assert.deepEqual(findUrlIntentKeywords('example.com', '/compass-guide', '', keys), []);
-  assert.deepEqual(findUrlIntentKeywords('example.com', '/', '?next=otp', keys), ['otp']);
+  assert.deepEqual(findUrlIntentKeywords('example.com', '/', '?next=otp', keys), []);
+  assert.deepEqual(findUrlIntentKeywords('example.com', '/', '?otp=123456', keys), ['otp']);
 });
 
 test('sensitive query detection decodes and compares parameter names, not parameter values', () => {
