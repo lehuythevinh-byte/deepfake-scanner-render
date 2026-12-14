@@ -7,6 +7,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { runMigrations } from './scripts/migrate.mjs';
+import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -2256,15 +2257,8 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
 
       // A global feed source is not enough: each reported/emerging scenario must
       // cite at least one exact URL returned by the provider for that scenario.
-      const sourceUrls = (Array.isArray(item?.sourceUrls) ? item.sourceUrls : [])
-        .map((value: unknown) => String(value).trim())
-        .filter((url: string) => allowedSourceUrls.has(url))
-        .slice(0, 4);
-      const requestedEvidenceType = String(item?.evidenceType || '');
-      const evidenceType = sourceUrls.length > 0
-        && ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(requestedEvidenceType)
-        ? requestedEvidenceType as DynamicThreatScenario['evidenceType']
-        : 'proactive_scenario';
+      const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
+      const { evidenceType, sourceUrls } = provenance;
       const signs = (Array.isArray(item?.signs) ? item.signs : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
       const safetySteps = (Array.isArray(item?.safetySteps) ? item.safetySteps : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 4);
       normalizedScenarios.push({
