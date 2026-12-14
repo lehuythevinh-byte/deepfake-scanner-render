@@ -20,10 +20,18 @@ class FakeClient {
     const query = String(sql);
     this.calls.push(query);
     if (this.pool.failOn && query.includes(this.pool.failOn)) throw new Error('synthetic migration failure');
-    if (/pg_advisory_lock/i.test(query)) this.locked = true;
-    if (/pg_advisory_unlock/i.test(query)) this.locked = false;
-    if (/SELECT version FROM schema_migrations/i.test(query)) {
-      return { rows: [...this.pool.applied].map((version) => ({ version })), rowCount: this.pool.applied.size };
+    if (/BEGIN/i.test(query)) this.inTransaction = true;
+    if (/pg_advisory_xact_lock/i.test(query)) {
+      if (!this.inTransaction) throw new Error('transaction-scoped advisory lock used outside a transaction');
+      this.locked = true;
+    }
+    if (/COMMIT|ROLLBACK/i.test(query)) {
+      this.inTransaction = false;
+      this.locked = false;
+    }
+    if (/SELECT version FROM schema_migrations WHERE version/i.test(query)) {
+      const exists = this.pool.applied.has(String(params[0]));
+      return { rows: exists ? [{ version: String(params[0]) }] : [], rowCount: exists ? 1 : 0 };
     }
     if (/INSERT INTO schema_migrations/i.test(query)) {
       this.pool.applied.add(String(params[0]));
@@ -62,8 +70,8 @@ test('migration runner applies numbered migrations in order', async () => {
   assert.equal(pool.applied.size, files.length);
   assert.equal(pool.clients.length, 1);
   assert.ok(pool.clients.every((client) => client.released && !client.locked));
-  assert.ok(pool.clients[0].calls.some((sql) => /pg_advisory_lock/i.test(sql)));
-  assert.ok(pool.clients[0].calls.some((sql) => /pg_advisory_unlock/i.test(sql)));
+  assert.ok(pool.clients[0].calls.some((sql) => /pg_advisory_xact_lock/i.test(sql)));
+  assert.equal(pool.clients[0].calls.filter((sql) => /pg_advisory_xact_lock/i.test(sql)).length, files.length + 1);
 });
 
 test('migration runner skips versions already recorded', async () => {
@@ -86,7 +94,7 @@ test('failed migration is rolled back and is not recorded as applied', async () 
   const failedClient = pool.clients.at(-1);
   assert.ok(failedClient);
   assert.ok(failedClient.calls.includes('ROLLBACK'));
-  assert.ok(failedClient.calls.some((sql) => /pg_advisory_unlock/i.test(sql)));
-  assert.ok(failedClient.released && !failedClient.locked);
+  assert.ok(failedClient.calls.some((sql) => /pg_advisory_xact_lock/i.test(sql)));
+  assert.ok(failedClient.released && !failedClient.locked && !failedClient.inTransaction);
   assert.equal(pool.applied.has('002_survey_feedback'), false);
 });
