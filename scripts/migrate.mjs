@@ -41,45 +41,54 @@ export function buildMigrationPoolConfig(connectionString) {
 export async function runMigrations(pool) {
   if (!pool) return { applied: [], skipped: [] };
 
-  // A session-level advisory lock prevents two Render instances from running
-  // the same DDL simultaneously during a rolling deploy or overlapping restart.
+  // Transaction-scoped advisory locks also work with transaction-mode poolers.
   const client = await pool.connect();
   const lockKey = '71240820261214';
-  let lockAcquired = false;
-  try {
-    await client.query('SELECT pg_advisory_lock($1::bigint)', [lockKey]);
-    lockAcquired = true;
+  const applyLock = async () => client.query('SELECT pg_advisory_xact_lock($1::bigint)', [lockKey]);
 
-    await client.query(
-      'CREATE TABLE IF NOT EXISTS schema_migrations (' +
-      'id BIGSERIAL PRIMARY KEY, ' +
-      'version VARCHAR(160) NOT NULL UNIQUE, ' +
-      'name TEXT NOT NULL, ' +
-      'duration_ms INTEGER NOT NULL DEFAULT 0, ' +
-      'applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())'
-    );
+  try {
+    await client.query('BEGIN');
+    try {
+      await applyLock();
+      await client.query(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (' +
+        'id BIGSERIAL PRIMARY KEY, ' +
+        'version VARCHAR(160) NOT NULL UNIQUE, ' +
+        'name TEXT NOT NULL, ' +
+        'duration_ms INTEGER NOT NULL DEFAULT 0, ' +
+        'applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())'
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
 
     const entries = await fs.readdir(MIGRATIONS_DIR);
     const sqlFiles = entries
       .filter((file) => /^\d+_.*\.sql$/i.test(file))
       .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 
-    const appliedRows = await client.query('SELECT version FROM schema_migrations');
-    const alreadyApplied = new Set(appliedRows.rows.map((row) => String(row.version)));
     const applied = [];
     const skipped = [];
 
     for (const fileName of sqlFiles) {
       const version = fileName.replace(/\.sql$/i, '');
-      if (alreadyApplied.has(version)) {
-        skipped.push(fileName);
-        continue;
-      }
-
       const sqlText = await fs.readFile(path.join(MIGRATIONS_DIR, fileName), 'utf8');
       const startedAt = performance.now();
       try {
         await client.query('BEGIN');
+        await applyLock();
+        const existing = await client.query(
+          'SELECT version FROM schema_migrations WHERE version = $1',
+          [version],
+        );
+        if (existing.rows.length > 0) {
+          await client.query('COMMIT');
+          skipped.push(fileName);
+          continue;
+        }
+
         await client.query(sqlText);
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
         await client.query(
@@ -89,7 +98,6 @@ export async function runMigrations(pool) {
         );
         await client.query('COMMIT');
         applied.push({ fileName, version, durationMs });
-        alreadyApplied.add(version);
         console.info('[Postgres] Applied migration ' + fileName + ' (' + durationMs + 'ms)');
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
@@ -100,11 +108,6 @@ export async function runMigrations(pool) {
 
     return { applied, skipped };
   } finally {
-    if (lockAcquired) {
-      await client.query('SELECT pg_advisory_unlock($1::bigint)', [lockKey]).catch((error) => {
-        console.error('[Postgres] Could not release migration advisory lock:', String(error?.message || error).slice(0, 160));
-      });
-    }
     client.release();
   }
 }
