@@ -137,6 +137,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   // AI Speed optimization & 5-step progression states
   const [currentProgressStep, setCurrentProgressStep] = useState<number>(1);
   const [progressPercent, setProgressPercent] = useState<number>(0);
+  const [isAwaitingAi, setIsAwaitingAi] = useState<boolean>(false);
   const [scanDurationSeconds, setScanDurationSeconds] = useState<number>(0);
   const [lastScanDuration, setLastScanDuration] = useState<number | null>(null);
   const [compressionStats, setCompressionStats] = useState<CompressionResult | null>(null);
@@ -433,13 +434,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep('Bước 3/5: AI đang phân tích kịch bản mở, gồm cả biến thể mới...');
+      setIsAwaitingAi(true);
+      setProcessingStep('AI đang phân tích dữ liệu. Thời gian phụ thuộc loại tệp, dung lượng và tình trạng nhà cung cấp.');
 
-      // Incremental progress ticker while awaiting AI server response
-      progressInterval = setInterval(() => {
-        setProgressPercent((prev) => (prev < 86 ? prev + 3 : prev));
-      }, 220);
-
+      // Do not fabricate a percentage while the model is processing. Show an
+      // indeterminate progress bar and the elapsed timer until the response returns.
       const response = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -467,6 +466,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       });
 
       if (progressInterval) clearInterval(progressInterval);
+      setIsAwaitingAi(false);
 
       const result = await response.json();
 
@@ -495,6 +495,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     } finally {
       clearInterval(timerInterval);
       if (progressInterval) clearInterval(progressInterval);
+      setIsAwaitingAi(false);
       setIsScanning(false);
     }
   };
@@ -949,19 +950,26 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 <div className="flex justify-between items-center text-xs font-mono">
                   <span className="text-slate-300 flex items-center gap-1.5">
                     <Gauge className="w-3.5 h-3.5 text-[#55DDF2]" />
-                    <span>Tiến độ thực tế:</span>
+                    <span>{isAwaitingAi ? 'Đang chờ mô hình AI:' : 'Tiến độ các bước:'}</span>
                   </span>
-                  <span className="text-[#55DDF2] font-bold">{Math.round(progressPercent)}%</span>
+                  <span className="text-[#55DDF2] font-bold">
+                    {isAwaitingAi ? `Đã xử lý ${scanDurationSeconds.toFixed(1)}s` : `${Math.round(progressPercent)}%`}
+                  </span>
                 </div>
                 <div className="w-full bg-[#101C32] rounded-full h-2.5 overflow-hidden border border-slate-700/70">
-                  <div 
-                    className="bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] h-2.5 rounded-full transition-all duration-300 shadow-[0_0_12px_rgba(85,221,242,0.6)]"
-                    style={{ width: `${Math.min(100, Math.max(5, progressPercent))}%` }}
-                  />
+                  {isAwaitingAi ? (
+                    <div className="scanner-indeterminate-bar h-2.5 w-1/3 rounded-full bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] shadow-[0_0_12px_rgba(85,221,242,0.6)]" />
+                  ) : (
+                    <div
+                      className="bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] h-2.5 rounded-full transition-all duration-300 shadow-[0_0_12px_rgba(85,221,242,0.6)]"
+                      style={{ width: `${Math.min(100, Math.max(5, progressPercent))}%` }}
+                    />
+                  )}
                 </div>
-                <p className="text-[11px] text-[#A9D8F0] font-mono italic truncate">
+                <p className="text-[11px] text-[#A9D8F0] font-mono italic">
                   {processingStep || 'Đang chuẩn bị luồng dữ liệu...'}
                 </p>
+                {isAwaitingAi && <p role="status" aria-live="polite" className="text-[10px] leading-relaxed text-slate-400">Thanh chuyển động cho biết yêu cầu vẫn đang chờ phản hồi; thời gian hiển thị là thời gian đã trôi qua, không phải phần trăm phân tích hoàn thành.</p>}
               </div>
 
               {/* 5-Stage Stepper List */}
