@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  normalizeAnalysisHostname,
+  hostnameHasBrandToken,
+  findUrlIntentKeywords,
+  hasSensitiveQueryParameter,
+  urlContainsCredentials,
+} from '../server/services/urlAnalysisCore.mjs';
+
+test('hostname normalization removes case and a trailing root dot', () => {
+  assert.equal(normalizeAnalysisHostname('WWW.Vietcombank.com.vn.'), 'www.vietcombank.com.vn');
+});
+
+test('brand token matching recognizes hyphen-delimited spoofing labels', () => {
+  assert.equal(hostnameHasBrandToken('vcb-digibank-login.xyz', 'vcb'), true);
+  assert.equal(hostnameHasBrandToken('secure-vietcombank-login.example', 'vietcombank'), true);
+});
+
+test('brand token matching avoids accidental substring matches', () => {
+  assert.equal(hostnameHasBrandToken('acbsolutions.example', 'acb'), false);
+  assert.equal(hostnameHasBrandToken('notfacebook.example', 'facebook'), false);
+  assert.equal(hostnameHasBrandToken('safe-example.com', 'fb'), false);
+});
+
+test('intent keyword matching respects token boundaries across host, path and query', () => {
+  const keys = ['login', 'pass', 'otp', 'free-gift'];
+  assert.deepEqual(findUrlIntentKeywords('login.example', '/', '', keys), ['login']);
+  assert.deepEqual(findUrlIntentKeywords('example.com', '/account/login.html', '', keys), ['login']);
+  assert.deepEqual(findUrlIntentKeywords('example.com', '/compass-guide', '', keys), []);
+  assert.deepEqual(findUrlIntentKeywords('example.com', '/', '?next=otp', keys), ['otp']);
+});
+
+test('sensitive query detection decodes and compares parameter names, not parameter values', () => {
+  const keys = ['password', 'token', 'otp', 'access_token'];
+  assert.equal(hasSensitiveQueryParameter('?%4F%54%50=123456', keys), true);
+  assert.equal(hasSensitiveQueryParameter('?message=your-otp-is-123456', keys), false);
+  assert.equal(hasSensitiveQueryParameter('?page=1', keys), false);
+});
+
+test('credential-bearing URLs are detected for an explicit warning', () => {
+  assert.equal(urlContainsCredentials(new URL('https://student:secret@example.com/login')), true);
+  assert.equal(urlContainsCredentials(new URL('https://example.com/login')), false);
+});
