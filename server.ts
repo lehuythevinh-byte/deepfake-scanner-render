@@ -2257,7 +2257,8 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       // A global feed source is not enough: each reported/emerging scenario must
       // cite at least one exact URL returned by the provider for that scenario.
       const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
-      const { evidenceType, sourceUrls } = provenance;
+      const evidenceType: DynamicThreatScenario['evidenceType'] = provenance.evidenceType as DynamicThreatScenario['evidenceType'];
+      const sourceUrls: string[] = provenance.sourceUrls;
       const signs = (Array.isArray(item?.signs) ? item.signs : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
       const safetySteps = (Array.isArray(item?.safetySteps) ? item.safetySteps : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 4);
       normalizedScenarios.push({
