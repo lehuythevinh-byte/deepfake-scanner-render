@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeFrameDescriptor, frameDescriptorDistance, selectDiverseFrames } from '../src/utils/adaptiveVideoSamplingCore.mjs';
+import { computeFrameDescriptor, frameDescriptorDistance, selectDiverseFrames, computeSampleTimestamps } from '../src/utils/adaptiveVideoSamplingCore.mjs';
 
 function solidPixels(width, height, value) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -47,4 +47,15 @@ test('selection is bounded to six candidates and empty input is safe', () => {
 test('invalid pixel dimensions and undersized buffers are rejected', () => {
   assert.throws(() => computeFrameDescriptor(new Uint8Array(4), 0, 1), /valid dimensions/);
   assert.throws(() => computeFrameDescriptor(new Uint8Array(4), 2, 2), /smaller/);
+});
+
+test('video sample timestamps stay inside the decodable duration', () => {
+  const timestamps = computeSampleTimestamps(12, 6);
+  assert.equal(timestamps.length, 6);
+  assert.equal(timestamps[0], 0);
+  assert.ok(timestamps.at(-1) < 12);
+  assert.ok(timestamps.every((value, index) => index === 0 || value > timestamps[index - 1]));
+  const shortClip = computeSampleTimestamps(0.08, 2);
+  assert.ok(shortClip.every((value) => value >= 0 && value < 0.08));
+  assert.throws(() => computeSampleTimestamps(0, 2), /positive and finite/);
 });
