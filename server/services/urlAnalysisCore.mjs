@@ -19,10 +19,13 @@ export function hostnameHasBrandToken(hostname, brandKey) {
 }
 
 export function findUrlIntentKeywords(hostname, pathname, search, keywords) {
+  const queryNames = [];
+  const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  for (const key of params.keys()) queryNames.push(key.toLowerCase());
   const normalizedText = [
     normalizeAnalysisHostname(hostname),
     String(pathname || '').toLowerCase(),
-    String(search || '').toLowerCase(),
+    queryNames.join('/'),
   ].join('/');
   return (Array.isArray(keywords) ? keywords : []).filter((keyword) => {
     const value = String(keyword || '').trim().toLowerCase();
