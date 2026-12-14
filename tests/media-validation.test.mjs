@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateImageBuffer } from '../server/services/mediaValidationCore.mjs';
+
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n += 1) {
+  let value = n;
+  for (let k = 0; k < 8; k += 1) value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
+  CRC_TABLE[n] = value >>> 0;
+}
+function crc32(data) {
+  let crc = 0xffffffff;
+  for (const byte of data) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const typeBytes = Buffer.from(type, 'ascii'), length = Buffer.alloc(4), checksum = Buffer.alloc(4);
+  length.writeUInt32BE(data.length); checksum.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])));
+  return Buffer.concat([length, typeBytes, data, checksum]);
+}
+function validPng(width = 2, height = 2) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([signature, pngChunk('IHDR', ihdr), pngChunk('IDAT', Buffer.from([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01])), pngChunk('IEND', Buffer.alloc(0))]);
+}
+function validJpeg(width = 2, height = 2) {
+  const sof = Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, (height >> 8) & 255, height & 255, (width >> 8) & 255, width & 255, 0x01, 0x01, 0x11, 0x00]);
+  const sos = Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x11, 0xff, 0xd9]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), sof, sos]);
+}
+function validWebp(width = 2, height = 2) {
+  const vp8x = Buffer.alloc(10);
+  vp8x[4] = (width - 1) & 255; vp8x[5] = ((width - 1) >> 8) & 255; vp8x[6] = ((width - 1) >> 16) & 255;
+  vp8x[7] = (height - 1) & 255; vp8x[8] = ((height - 1) >> 8) & 255; vp8x[9] = ((height - 1) >> 16) & 255;
+  const chunkHeader = Buffer.alloc(8); chunkHeader.write('VP8X', 0, 'ascii'); chunkHeader.writeUInt32LE(vp8x.length, 4);
+  const body = Buffer.concat([Buffer.from('WEBP'), chunkHeader, vp8x]), header = Buffer.alloc(8);
+  header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
+test('valid PNG with CRCs is accepted', () => {
+  const result = validateImageBuffer(validPng(), 'image/png');
+  assert.equal(result.valid, true); assert.equal(result.width, 2); assert.equal(result.height, 2);
+});
+test('valid JPEG structure is accepted', () => {
+  const result = validateImageBuffer(validJpeg(), 'image/jpeg');
+  assert.equal(result.valid, true); assert.equal(result.format, 'jpeg');
+});
+test('valid WebP RIFF structure is accepted', () => {
+  const result = validateImageBuffer(validWebp(), 'image/webp');
+  assert.equal(result.valid, true); assert.equal(result.format, 'webp');
+});
+test('declared MIME cannot disguise another image format', () => {
+  const result = validateImageBuffer(validPng(), 'image/jpeg');
+  assert.equal(result.valid, false); assert.ok(result.errors.includes('IMAGE_MIME_MISMATCH'));
+});
+test('PNG CRC tampering and truncated JPEG are rejected', () => {
+  const png = validPng(); png[png.length - 8] ^= 1;
+  assert.equal(validateImageBuffer(png, 'image/png').valid, false);
+  assert.equal(validateImageBuffer(validJpeg().subarray(0, -2), 'image/jpeg').valid, false);
+});
+test('unsafe image dimensions are rejected', () => {
+  assert.equal(validateImageBuffer(validPng(9000, 2), 'image/png').valid, false);
+  assert.equal(validateImageBuffer(validJpeg(8192, 8192), 'image/jpeg').valid, false);
+});
+test('unknown and empty media buffers are rejected', () => {
+  assert.equal(validateImageBuffer(Buffer.alloc(0), 'image/png').valid, false);
+  assert.equal(validateImageBuffer(Buffer.from('not an image'), 'image/png').valid, false);
+});
