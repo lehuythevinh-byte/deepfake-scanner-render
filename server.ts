@@ -9,6 +9,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { runMigrations } from './scripts/migrate.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
+import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -2795,14 +2796,17 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     usedModel = generated.model;
     usedProvider = generated.provider;
 
-    let parsedData: any = {};
-    const rawText = (response.text || '{}').trim();
+    const rawText = (response.text || '').trim();
+    let rawParsed: unknown;
     try {
-      const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '');
-      parsedData = JSON.parse(cleanJson);
+      const cleanJson = rawText.replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`\s*$/i, '');
+      rawParsed = JSON.parse(cleanJson);
     } catch {
-      parsedData = JSON.parse(rawText || '{}');
+      throw new Error('AI_RESPONSE_JSON_INVALID');
     }
+    // Validate the complete response before it reaches React components. A partial
+    // provider response must not create a misleading result or crash the report UI.
+    const parsedData: any = normalizeThreatScanResult(rawParsed, scanMode, videoFrameSamples);
 
     const totalMs = Math.round(performance.now() - requestStartedAt);
     const reportId = `REP-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -2866,17 +2870,21 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
     const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
     const timedOut = /AI_PROVIDER_TIMEOUT|TimeoutError|AbortError/i.test(errorText);
+    const invalidAiOutput = /AI_RESPONSE_(?:SCHEMA|JSON)_INVALID/.test(errorText);
     const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
     const httpStatus = quotaExceeded ? 429
       : timedOut ? 504
       : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
-    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+    const publicError = invalidAiOutput ? 'AI_RESPONSE_INVALID'
+      : quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
       : timedOut ? 'AI_PROVIDER_TIMEOUT'
       : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
       : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
       : coolingDown ? 'GEMINI_API_COOLDOWN'
       : 'GEMINI_API_UNAVAILABLE';
-    const publicMessage = quotaExceeded
+    const publicMessage = invalidAiOutput
+      ? 'AI trả về báo cáo thiếu hoặc sai cấu trúc nên hệ thống đã từ chối kết quả đó. Chưa có kết luận nào được lưu; hãy thử quét lại sau.'
+      : quotaExceeded
       ? 'Nhà cung cấp AI đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả thay thế. Hãy thử lại sau khi hạn mức được khôi phục.'
       : timedOut
       ? 'Nhà cung cấp AI phản hồi quá thời gian cho phép. Tệp không được kết luận; hãy thử lại với ảnh/video ngắn hơn hoặc ít khung hình hơn.'
