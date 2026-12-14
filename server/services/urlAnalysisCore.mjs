@@ -1,0 +1,46 @@
+function escapeRegex(value) {
+  return String(value).replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
+}
+
+export function normalizeAnalysisHostname(hostname) {
+  return String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+}
+
+export function hostnameHasBrandToken(hostname, brandKey) {
+  const host = normalizeAnalysisHostname(hostname);
+  const key = String(brandKey || '').trim().toLowerCase();
+  if (!host || !key) return false;
+  const labels = host.split('.').filter(Boolean);
+  return labels.some((label) => {
+    if (label === key) return true;
+    const escaped = escapeRegex(key);
+    return new RegExp('(^|[-_])' + escaped + '($|[-_])').test(label);
+  });
+}
+
+export function findUrlIntentKeywords(hostname, pathname, search, keywords) {
+  const normalizedText = [
+    normalizeAnalysisHostname(hostname),
+    String(pathname || '').toLowerCase(),
+    String(search || '').toLowerCase(),
+  ].join('/');
+  return (Array.isArray(keywords) ? keywords : []).filter((keyword) => {
+    const value = String(keyword || '').trim().toLowerCase();
+    if (!value) return false;
+    const escaped = escapeRegex(value);
+    return new RegExp('(^|[^a-z0-9])' + escaped + '(?=$|[^a-z0-9])').test(normalizedText);
+  });
+}
+
+export function hasSensitiveQueryParameter(search, sensitiveNames = []) {
+  const sensitive = new Set(sensitiveNames.map((name) => String(name || '').toLowerCase()));
+  const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  for (const [key, value] of params.entries()) {
+    if (sensitive.has(key.trim().toLowerCase()) && value.length > 0) return true;
+  }
+  return false;
+}
+
+export function urlContainsCredentials(url) {
+  return Boolean(url && (url.username || url.password));
+}
