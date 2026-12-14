@@ -47,6 +47,18 @@ function validWebp(width = 2, height = 2) {
   header.writeUInt32LE(body.length, 4);
   return Buffer.concat([header, body]);
 }
+function webpExtendedWithCanvas(canvasWidth, canvasHeight, payloadWidth = 2, payloadHeight = 2) {
+  const canvas = Buffer.alloc(10);
+  canvas[4] = (canvasWidth - 1) & 255; canvas[5] = ((canvasWidth - 1) >> 8) & 255; canvas[6] = ((canvasWidth - 1) >> 16) & 255;
+  canvas[7] = (canvasHeight - 1) & 255; canvas[8] = ((canvasHeight - 1) >> 8) & 255; canvas[9] = ((canvasHeight - 1) >> 16) & 255;
+  const vp8xHeader = Buffer.alloc(8); vp8xHeader.write('VP8X', 0, 'ascii'); vp8xHeader.writeUInt32LE(canvas.length, 4);
+  const w = payloadWidth - 1, h = payloadHeight - 1;
+  const payload = Buffer.from([0x2f, w & 255, ((w >> 8) & 0x3f) | ((h & 0x03) << 6), (h >> 2) & 255, (h >> 10) & 0x0f, 0]);
+  const vp8lHeader = Buffer.alloc(8); vp8lHeader.write('VP8L', 0, 'ascii'); vp8lHeader.writeUInt32LE(payload.length, 4);
+  const body = Buffer.concat([Buffer.from('WEBP'), vp8xHeader, canvas, vp8lHeader, payload]);
+  const header = Buffer.alloc(8); header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
 function webpCanvasHeaderOnly(width = 2, height = 2) {
   const data = Buffer.alloc(10);
   data[4] = (width - 1) & 255; data[5] = ((width - 1) >> 8) & 255; data[6] = ((width - 1) >> 16) & 255;
@@ -69,6 +81,11 @@ test('valid JPEG structure is accepted', () => {
 test('valid WebP RIFF structure is accepted', () => {
   const result = validateImageBuffer(validWebp(), 'image/webp');
   assert.equal(result.valid, true); assert.equal(result.format, 'webp');
+});
+test('WebP extended canvas dimensions cannot be hidden by a small payload', () => {
+  const result = validateImageBuffer(webpExtendedWithCanvas(9000, 9000), 'image/webp');
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes('IMAGE_DIMENSIONS_UNSAFE'));
 });
 test('WebP extended canvas metadata without an image payload is rejected', () => {
   const result = validateImageBuffer(webpCanvasHeaderOnly(), 'image/webp');
