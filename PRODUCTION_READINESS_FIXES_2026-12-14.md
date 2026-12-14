@@ -1,81 +1,95 @@
-# Production Readiness Fixes — 14/12/2026
+# Production Readiness and Scanner Hardening — 14/12/2026
 
-This change set addresses observed migration, Threat Intelligence, scanner feedback, and media-handling issues. It remains an open pull request and does not change the Render production branch.
+This work is in PR #15. It has not been merged or deployed; Render production remains on `main`.
 
-## 1. Survey tables missing in PostgreSQL
+## 1. PostgreSQL survey migrations
 
-### Confirmed cause in the repository
-The production version of `scripts/migrate.mjs` only created `site_settings`; it did not enumerate or execute the numbered SQL files in `migrations/`. As a result, the presence of `002_survey_feedback.sql` in the repository did not mean that the survey tables had been created.
+### Cause found
+The old `scripts/migrate.mjs` only created `site_settings`; it did not execute the numbered SQL files in `migrations/`. Therefore, the existence of `002_survey_feedback.sql` in the repository did not prove that its relations existed in PostgreSQL.
 
 ### Changes
-- Replaced the placeholder script with an ordered migration runner.
-- Each numbered migration runs inside its own transaction.
-- A migration version is recorded only after its SQL succeeds.
-- Existing versions are skipped.
-- The server bootstraps `app_users` before running migrations, so later survey migrations can safely reference it.
+- Replaced the placeholder with an ordered migration runner.
+- Each migration and its version ledger entry are committed atomically.
+- Applied versions are skipped; failed versions are rolled back and not recorded.
+- Added transaction-scoped PostgreSQL advisory locks so overlapping application starts do not run the same migration concurrently. Transaction-scoped locks also work with transaction-mode poolers.
+- Bootstrap `app_users` before migrations.
 - Added `005_repair_survey_schema.sql` as an additive repair for `survey_feedback`, `survey_invitation_state`, and `usage_events`.
-- No existing feedback, user, scan, or usage rows are deleted.
+- No survey, user, scan, or usage rows are deleted by this repair.
 
-### Operational verification still required
-After this PR is merged and deployed, inspect the startup logs for `[Postgres] Applied migration` and verify the three survey relations in the configured PostgreSQL database. This PR has not run against the production database.
+### Still needs production verification
+The migration runner has not been executed against the production PostgreSQL database. After deployment, inspect startup logs and verify all three relations and their indexes.
 
-## 2. Threat Intelligence source provenance
+## 2. Threat Intelligence provenance
 
-### Confirmed issue
-The previous normalizer could retain a seed scenario labelled `reported_pattern` even when the provider returned no grounded sources. It also treated a feed-level source list as sufficient provenance for all scenarios.
+- Every generated scenario must supply its own source URLs.
+- Only HTTPS URLs that exactly match provider-returned source metadata can support a verified label.
+- `reported_pattern` and `emerging_pattern` require a matching source on that specific scenario.
+- Scenarios without a matching source, including seed scenarios, are downgraded to `proactive_scenario`.
+- The UI links sources at scenario level and distinguishes sourced reports from AI-generated prevention scenarios.
+- Logs include source status and counts by evidence type.
 
-### Changes
-- Each generated scenario must include exact source URLs.
-- The server accepts only HTTPS URLs that exactly match provider-returned source metadata.
-- `reported_pattern` and `emerging_pattern` labels require at least one matching source URL for that specific scenario.
-- Scenarios without a matching source, including seed scenarios, are labelled `proactive_scenario`.
-- The UI displays source links on the scenario they support and clarifies when the feed contains AI-generated prevention scenarios without independent verification.
-- Logs now include source status and counts by evidence type.
+A feed-level source list alone does not verify every scenario.
 
-A non-empty feed-level source list does not automatically verify every scenario.
+## 3. AI response feedback and structured output
 
-## 3. AI response time and progress feedback
+- Removed the fabricated percentage ticker while the model is still processing.
+- The scanner uses indeterminate progress, elapsed time, and reduced-motion-aware animation.
+- Provider timeouts return HTTP 504 / `AI_PROVIDER_TIMEOUT`.
+- Added a response normalizer that validates the AI JSON structure, allowed enum values, required arrays/objects, scan mode, and video frame references before the result reaches React.
+- Incomplete or malformed AI output is rejected with `AI_RESPONSE_INVALID`; the UI is not given a partial object that can crash report rendering.
+- The model schema and system prompt now constrain status, risk, severity, and youth-risk labels to the values accepted by the application.
 
-### Changes
-- The scanner no longer increases a fabricated percentage while waiting for the model.
-- During the AI request, the UI shows an indeterminate progress animation and elapsed time.
-- The label clarifies that elapsed time is not a completion percentage.
-- Reduced-motion preferences are respected.
-- Provider timeouts return a distinct `504 AI_PROVIDER_TIMEOUT` response with an explanatory Vietnamese message.
+This does not make the upstream provider faster. Actual latency still depends on model/provider capacity, payload, quota, and network conditions.
 
-This improves transparency and timeout handling. It does not guarantee a faster upstream model response; observed model latency depends on payload size, provider capacity, quota, and network conditions. Provider-side latency must be measured again after deployment.
+## 4. Image structural preflight
 
-## 4. Media validation and adaptive video sampling
+The server now checks the actual file signature and basic container structure instead of trusting the declared MIME type alone.
 
-### Image structure validation
-- Added server-side structural checks for JPEG, PNG, and WebP instead of trusting the declared MIME type alone.
-- PNG validation checks chunk bounds, IHDR dimensions, CRC values, IDAT, and IEND.
-- JPEG validation checks SOI, segment lengths, a supported SOF frame, SOS, and EOI.
-- WebP validation checks RIFF size, WEBP header, chunk bounds, actual VP8/VP8L image payload, and dimensions.
-- Images are limited to 8,192 pixels on either axis and 40 million total pixels.
-- Invalid, truncated, mismatched, or oversized media is rejected before sending it to an AI provider.
+- PNG: signature, chunk boundaries, IHDR dimensions, chunk CRCs, non-empty IDAT payload, and IEND.
+- JPEG: SOI/EOI, bounded segment lengths, frame header, scan header, and non-empty scan data.
+- WebP: RIFF length, WEBP signature, chunk boundaries, actual VP8/VP8L payload, and both payload/canvas dimensions.
+- Dimensions are limited to 8,192 pixels per axis and 40 million pixels total.
+- MIME mismatch, truncated structures, missing payloads, and unsafe dimensions are rejected before the image is sent to an AI provider.
 
-### Adaptive video sampling
-- The browser examines up to 18 timestamps and computes a lightweight frame descriptor using a 16-bin luminance histogram, luminance deviation, and edge energy.
-- A deterministic diversity selector chooses up to six non-duplicate frames.
-- The selected frames are composed into one labelled contact sheet and sent through one AI request, rather than making a separate provider request for each frame.
-- Metadata loading and seeking have 4.5-second limits; the extraction pass has a 30-second overall deadline and supports cancellation when the user changes the file.
-- The server validates the sample timestamps and includes them in the analysis evidence and report.
-- The report explicitly states that sampled frames do not represent full-video or audio analysis.
+**Scope:** this is a structural preflight, not a full JPEG/PNG/WebP decoder. It does not decompress image pixels or prove the file is decodable. Browser decoding and real-image testing remain necessary.
 
-These media safeguards are an independent implementation based on the documented feature requirements. They are not represented as a byte-for-byte port of the separate V4 archive. No independent deepfake classifier or external accuracy benchmark was added, so no accuracy percentage is claimed.
+## 5. Adaptive video sampling
 
-## 5. Production status and remaining verification
+- The browser examines up to 18 evenly spaced candidate timestamps.
+- A small frame descriptor uses a 16-bin luminance histogram, luminance deviation, and edge energy.
+- A deterministic diversity selector keeps up to six visually distinct frames.
+- Selected frames are placed in one labelled contact sheet and sent in one AI request, not six separate provider requests.
+- Metadata loading and seeks have 4.5-second limits; the sampling pass has a 30-second overall deadline and can be cancelled when the user changes the file.
+- The server validates frame timestamps and indexes, passes them into analysis evidence, and includes them in the report.
+- The result UI shows the sampled times and maps any frame-specific observation back to its frame number.
 
-- PR #15 is still open and not merged. Render production remains on `main`; this work is not live yet.
-- The database migrations have not been executed against the production PostgreSQL instance. After merge/deploy, verify startup migration logs and the survey tables.
-- Browser-level playback, real uploaded-media cases, and end-to-end interaction must be checked in the deployed environment.
-- AI provider latency has not been reduced by these changes; only progress feedback and timeout handling were improved.
-- Audio-only files are not part of the current Scanner upload workflow.
+The scanner analyzes the selected frames only. It does not analyze the entire video stream or the video's audio track.
+
+## 6. Link Scanner false-positive and privacy fixes
+
+- Brand keywords are matched at domain-label boundaries rather than by arbitrary substring, reducing accidental matches such as unrelated domains containing `fb`, `acb`, or `vcb`.
+- Duplicate alerts for brand aliases are avoided.
+- URL intent keywords are matched as tokens; ordinary `login`/`verify` paths are treated as contextual signals, while higher-risk lure phrases retain stronger warnings.
+- Sensitive query detection uses decoded parameter names rather than scanning arbitrary query values.
+- URLs containing embedded username/password fields are flagged.
+- Returned/displayed URLs remove embedded credentials and redact sensitive query values.
+- The UI and disclaimer now explain that Link Scanner performs static analysis without visiting the destination and cannot guarantee that a low-risk link is safe.
+
+## 7. Exact Core Algorithms V4 archive status
+
+The separate Core Algorithms V4 archive has not been ported byte-for-byte in this PR. The media-validation and adaptive-video pieces above are independent implementations based on the documented requirements; they are not presented as the original V4 source. No independent deepfake classifier or external accuracy benchmark has been added, so no accuracy percentage is claimed. Audio-only scanning remains unsupported in the current upload workflow.
+
+## 8. Deployment and validation limits
+
+- PR #15 remains open and unmerged. Render production still tracks `main`; none of these changes are live yet.
+- Production PostgreSQL migrations and table presence are not verified.
+- Browser video decoding, real user file uploads, and full end-to-end UI interaction are not covered by CI.
+- Real provider latency and provider-side model behaviour are not verified.
+- Structural media checks do not constitute an independent authenticity classifier or forensic conclusion.
 
 ## Validation
 
-- GitHub Actions run #43: all 22 Node tests passed.
+- GitHub Actions run #65: 37/37 Node tests passed.
 - TypeScript check passed.
 - Vite production build passed.
-- CI verifies code and test fixtures; it does not prove production database migrations, provider availability, browser video decoding, or real-world deepfake classification accuracy.
+- Regression coverage includes ordered/skip/rollback/concurrent migrations, per-scenario threat provenance, image structure validation, adaptive video descriptor/selection/timestamps, AI result normalization, and URL false-positive/redaction helpers.
