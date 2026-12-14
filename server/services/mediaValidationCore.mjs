@@ -87,29 +87,56 @@ function validateWebp(bytes, options) {
   if (bytes.length < 26 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return fail('webp', 'WEBP_RIFF_HEADER_INVALID');
   const riffEnd = bytes.readUInt32LE(4) + 8;
   if (riffEnd !== bytes.length || riffEnd < 20) return fail('webp', 'WEBP_RIFF_LENGTH_INVALID');
-  let offset = 12, width = 0, height = 0, sawCanvasHeader = false, sawImagePayload = false, chunkCount = 0;
+
+  let offset = 12;
+  let canvasWidth = 0, canvasHeight = 0, payloadWidth = 0, payloadHeight = 0;
+  let sawCanvasHeader = false, sawImagePayload = false, chunkCount = 0;
+
   while (offset + 8 <= riffEnd && chunkCount < 10000) {
-    const type = bytes.toString('ascii', offset, offset + 4), chunkSize = bytes.readUInt32LE(offset + 4);
-    const dataOffset = offset + 8, paddedSize = chunkSize + (chunkSize % 2);
-    if (dataOffset + paddedSize > riffEnd) return fail('webp', 'WEBP_CHUNK_LENGTH_INVALID', { width, height });
+    const type = bytes.toString('ascii', offset, offset + 4);
+    const chunkSize = bytes.readUInt32LE(offset + 4);
+    const dataOffset = offset + 8;
+    const paddedSize = chunkSize + (chunkSize % 2);
+    if (dataOffset + paddedSize > riffEnd) return fail('webp', 'WEBP_CHUNK_LENGTH_INVALID');
+
     if (type === 'VP8X') {
-      if (chunkSize < 10) return fail('webp', 'WEBP_VP8X_INVALID', { width, height });
-      width = 1 + bytes.readUIntLE(dataOffset + 4, 3); height = 1 + bytes.readUIntLE(dataOffset + 7, 3); sawCanvasHeader = true;
+      if (chunkSize < 10 || sawCanvasHeader) return fail('webp', 'WEBP_VP8X_INVALID');
+      canvasWidth = 1 + bytes.readUIntLE(dataOffset + 4, 3);
+      canvasHeight = 1 + bytes.readUIntLE(dataOffset + 7, 3);
+      sawCanvasHeader = true;
     } else if (type === 'VP8 ') {
-      if (chunkSize < 11) return fail('webp', 'WEBP_VP8_INVALID', { width, height });
-      if (bytes[dataOffset + 3] !== 0x9d || bytes[dataOffset + 4] !== 0x01 || bytes[dataOffset + 5] !== 0x2a) return fail('webp', 'WEBP_VP8_FRAME_MARKER_INVALID', { width, height });
-      width = bytes.readUInt16LE(dataOffset + 6) & 0x3fff; height = bytes.readUInt16LE(dataOffset + 8) & 0x3fff; sawImagePayload = true;
+      if (chunkSize < 11) return fail('webp', 'WEBP_VP8_INVALID');
+      if (bytes[dataOffset + 3] !== 0x9d || bytes[dataOffset + 4] !== 0x01 || bytes[dataOffset + 5] !== 0x2a) {
+        return fail('webp', 'WEBP_VP8_FRAME_MARKER_INVALID');
+      }
+      payloadWidth = bytes.readUInt16LE(dataOffset + 6) & 0x3fff;
+      payloadHeight = bytes.readUInt16LE(dataOffset + 8) & 0x3fff;
+      sawImagePayload = true;
     } else if (type === 'VP8L') {
-      if (chunkSize < 6 || bytes[dataOffset] !== 0x2f) return fail('webp', 'WEBP_VP8L_INVALID', { width, height });
-      const b1 = bytes[dataOffset + 1], b2 = bytes[dataOffset + 2], b3 = bytes[dataOffset + 3], b4 = bytes[dataOffset + 4];
-      width = 1 + (((b2 & 0x3f) << 8) | b1);
-      height = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | (b2 >> 6)); sawImagePayload = true;
+      if (chunkSize < 6 || bytes[dataOffset] !== 0x2f) return fail('webp', 'WEBP_VP8L_INVALID');
+      const b1 = bytes[dataOffset + 1], b2 = bytes[dataOffset + 2];
+      const b3 = bytes[dataOffset + 3], b4 = bytes[dataOffset + 4];
+      payloadWidth = 1 + (((b2 & 0x3f) << 8) | b1);
+      payloadHeight = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | (b2 >> 6));
+      sawImagePayload = true;
     }
-    offset = dataOffset + paddedSize; chunkCount += 1;
+    offset = dataOffset + paddedSize;
+    chunkCount += 1;
   }
-  if (offset !== riffEnd || !sawImagePayload) return fail('webp', 'WEBP_IMAGE_CHUNK_MISSING', { width, height });
-  if (!sawCanvasHeader && (!width || !height)) return fail('webp', 'WEBP_DIMENSIONS_MISSING', { width, height });
-  if (!dimensionsAreSafe(width, height, options.maxDimension, options.maxPixels)) return fail('webp', 'IMAGE_DIMENSIONS_UNSAFE', { width, height });
+
+  if (offset !== riffEnd || !sawImagePayload) return fail('webp', 'WEBP_IMAGE_CHUNK_MISSING');
+  if (!payloadWidth || !payloadHeight) return fail('webp', 'WEBP_DIMENSIONS_MISSING');
+  if (!dimensionsAreSafe(payloadWidth, payloadHeight, options.maxDimension, options.maxPixels)) {
+    return fail('webp', 'WEBP_PAYLOAD_DIMENSIONS_UNSAFE', { width: payloadWidth, height: payloadHeight });
+  }
+
+  const width = sawCanvasHeader ? canvasWidth : payloadWidth;
+  const height = sawCanvasHeader ? canvasHeight : payloadHeight;
+  if (sawCanvasHeader && (!dimensionsAreSafe(width, height, options.maxDimension, options.maxPixels)
+    || payloadWidth > width || payloadHeight > height)) {
+    return fail('webp', 'IMAGE_DIMENSIONS_UNSAFE', { width, height });
+  }
+
   return { valid: true, format: 'webp', mimeType: 'image/webp', width, height, errors: [] };
 }
 export function validateImageBuffer(input, declaredMimeType, overrides = {}) {
