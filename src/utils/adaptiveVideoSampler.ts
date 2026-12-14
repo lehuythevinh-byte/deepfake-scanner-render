@@ -1,8 +1,11 @@
-import {
-  computeFrameDescriptor,
-  selectDiverseFrames,
-  type VideoFrameCandidate,
-} from './adaptiveVideoSamplingCore.mjs';
+import { computeFrameDescriptor, selectDiverseFrames } from './adaptiveVideoSamplingCore.mjs';
+
+interface VideoFrameCandidate<T = unknown> {
+  timestampSeconds: number;
+  descriptor: ReturnType<typeof computeFrameDescriptor>;
+  payload?: T;
+  sourceCandidateIndex: number;
+}
 
 export interface VideoFrameSample {
   frameIndex: number;
