@@ -2478,14 +2478,15 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       return res.status(400).json({ error: 'INVALID_IMAGE_DATA', message: 'Dữ liệu ảnh không thể giải mã chính xác.' });
     }
     const imageValidation = validateImageBuffer(validatedImageBytes, mimeType, { maxBytes: MAX_IMAGE_BYTES, maxDimension: 8192, maxPixels: 40000000 });
+    const imageValidationErrors = imageValidation.errors as string[];
     if (!imageValidation.valid) {
-      const tooLarge = imageValidation.errors.includes('IMAGE_TOO_LARGE') || imageValidation.errors.includes('IMAGE_DIMENSIONS_UNSAFE');
+      const tooLarge = imageValidationErrors.includes('IMAGE_TOO_LARGE') || imageValidationErrors.includes('IMAGE_DIMENSIONS_UNSAFE');
       return res.status(tooLarge ? 413 : 415).json({
         error: tooLarge ? 'IMAGE_DIMENSIONS_UNSAFE' : 'INVALID_IMAGE_STRUCTURE',
         message: tooLarge
           ? 'Ảnh vượt giới hạn kích thước hoặc số điểm ảnh an toàn. Hãy giảm kích thước rồi thử lại.'
           : 'Tệp không có cấu trúc ảnh PNG, JPEG hoặc WebP hợp lệ. Hãy chọn lại ảnh gốc.',
-        details: imageValidation.errors,
+        details: imageValidationErrors,
       });
     }
   }
