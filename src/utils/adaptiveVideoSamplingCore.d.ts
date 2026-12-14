@@ -15,3 +15,5 @@ export function frameDescriptorDistance(left: FrameDescriptor, right: FrameDescr
 export function selectDiverseFrames<T extends VideoFrameCandidate>(
   candidates: T[], options?: { maxSamples?: number; minDiversityDistance?: number }
 ): T[];
+
+export function computeSampleTimestamps(durationSeconds: number, candidateCount: number): number[];
