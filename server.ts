@@ -10,6 +10,7 @@ import { runMigrations } from './scripts/migrate.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
+import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay } from './server/services/urlAnalysisCore.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -2947,10 +2948,11 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     return res.status(400).json({ error: 'UNSUPPORTED_PROTOCOL', message: 'Chỉ hỗ trợ liên kết web chuẩn HTTP hoặc HTTPS.' });
   }
 
-  const hostname = parsedUrl.hostname.toLowerCase();
+  const hostname = normalizeAnalysisHostname(parsedUrl.hostname);
   const pathname = parsedUrl.pathname.toLowerCase();
   const search = parsedUrl.search.toLowerCase();
-  const fullHref = parsedUrl.href;
+  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'access_token', 'api_key', 'apikey'];
+  const fullHref = sanitizeUrlForDisplay(parsedUrl, sensitiveParamKeywords);
 
   const findings: Array<{ type: 'danger' | 'warning' | 'info'; code: string; message: string }> = [];
   let riskScore = 0;
@@ -3077,8 +3079,8 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
 
   let hasSuspiciousKeywords = false;
   for (const brand of brandKeywords) {
-    const isMentionedInHost = hostname.includes(brand.key);
-    if (isMentionedInHost) {
+    const isMentionedInHost = hostnameHasBrandToken(hostname, brand.key);
+    if (isMentionedInHost && !findings.some((finding) => finding.code === 'BRAND_IMPERSONATION' && finding.message.includes('"' + brand.name + '"'))) {
       const allowed = officialDomains[brand.key] || [];
       const isOfficial = allowed.some(domain => hostname === domain || hostname.endsWith('.' + domain));
       if (!isOfficial) {
@@ -3099,7 +3101,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     'nap-the', 'napthe', 'nhan-qua', 'nhanqua', 'binh-chon', 'binhchon', 'vote', 'vote-idol', 'nhan-tien',
     'tro-cap', 'ho-tro', 'claim', 'free-gift', 'free-skin', 'tang-qua', 'khoa-tai-khoan'
   ];
-  const matchedPathKeywords = phishingPathKeywords.filter(k => hostname.includes(k) || pathname.includes(k));
+  const matchedPathKeywords = findUrlIntentKeywords(hostname, pathname, search, phishingPathKeywords);
   if (matchedPathKeywords.length > 0) {
     hasSuspiciousKeywords = true;
     riskScore += 25;
@@ -3111,8 +3113,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
   }
 
   // 7. Sensitive query parameters
-  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'code', 'access_token'];
-  const hasSensitiveParams = sensitiveParamKeywords.some(p => search.includes(p + '='));
+  const hasSensitiveParams = hasSensitiveQueryParameter(parsedUrl.search, sensitiveParamKeywords);
   if (hasSensitiveParams) {
     riskScore += 30;
     findings.push({
@@ -3122,7 +3123,17 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     });
   }
 
-  // 8. Protocol warning (HTTP instead of HTTPS)
+  // 8. Embedded credentials can make a URL look as if it belongs to a trusted host.
+  if (urlContainsCredentials(parsedUrl)) {
+    riskScore += 30;
+    findings.push({
+      type: 'danger',
+      code: 'URL_EMBEDDED_CREDENTIALS',
+      message: 'Đường dẫn có username hoặc password nằm trước tên miền. Đây là cách có thể đánh lừa người đọc về máy chủ thật; hệ thống đã ẩn phần thông tin này khỏi kết quả hiển thị.',
+    });
+  }
+
+  // 9. Protocol warning (HTTP instead of HTTPS)
   if (protocol === 'http:') {
     riskScore += 15;
     findings.push({
