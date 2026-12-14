@@ -409,6 +409,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
   // Run the multi-layered scan with 5 visual stages and client-side compression
   const handleStartScan = async () => {
+    if (isExtractingVideo) return;
     setIsScanning(true);
     setScanError(null);
     setThreatResult(null);
@@ -917,17 +918,17 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Run Analysis Button */}
             <button
               onClick={handleStartScan}
-              disabled={isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)}
+              disabled={isScanning || isExtractingVideo || (!selectedFile && !postCaption && !messageText && !contextualNotes)}
               className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
-                isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)
+                isScanning || isExtractingVideo || (!selectedFile && !postCaption && !messageText && !contextualNotes)
                   ? 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-[#55DDF2] to-[#38b2d6] text-[#101C32] hover:brightness-110 active:scale-98 shadow-lg shadow-[#55DDF2]/20'
               }`}
             >
-              {isScanning ? (
+              {(isScanning || isExtractingVideo) ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Đang thực hiện giám định đa tầng...</span>
+                  <span>{isExtractingVideo ? 'Đang trích xuất video...' : 'Đang thực hiện giám định đa tầng...'}</span>
                 </>
               ) : (
                 <>
