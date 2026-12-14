@@ -2009,6 +2009,7 @@ type DynamicThreatScenario = {
   exampleMessage: string;
   signs: string[];
   safetySteps: string[];
+  sourceUrls?: string[];
 };
 type ThreatIntelligenceFeed = {
   scenarios: DynamicThreatScenario[];
@@ -2132,7 +2133,12 @@ const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
 ];
 
 let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
-  scenarios: SEED_THREAT_SCENARIOS,
+  scenarios: SEED_THREAT_SCENARIOS.map((scenario) => ({
+    ...scenario,
+    evidenceType: 'proactive_scenario',
+    sourceUrls: [],
+    summary: `Tình huống mẫu để phòng ngừa; chưa được xác minh bằng nguồn web trong lần cập nhật này. ${scenario.summary}`,
+  })),
   sources: [],
   updatedAt: new Date().toISOString(),
   // Mark the seed cache as due so the first request attempts a real AI refresh.
@@ -2160,8 +2166,9 @@ const threatScenarioResponseSchema: any = {
           exampleMessage: { type: Type.STRING },
           signs: { type: Type.ARRAY, items: { type: Type.STRING } },
           safetySteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+          sourceUrls: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ['title', 'evidenceType', 'summary', 'exampleMessage', 'signs', 'safetySteps'],
+        required: ['title', 'evidenceType', 'summary', 'exampleMessage', 'signs', 'safetySteps', 'sourceUrls'],
       },
     },
     methodologyNote: { type: Type.STRING },
@@ -2220,7 +2227,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
 
 Tạo 12–15 tình huống KHÁC NHAU, đặc biệt tìm thủ thuật mới, thủ thuật kết hợp nhiều bước, cách thức né nhận diện từ khóa và các kịch bản tinh vi hơn; không được chỉ lặp lại danh sách phổ biến như xin OTP, trúng thưởng, chuyển tiền gấp. Hãy phân tích cơ chế thao túng và dấu hiệu quan sát được, không tạo hướng dẫn thực hiện lừa đảo.
 
-Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Nếu kết quả tìm kiếm chưa đủ nguồn cho một thủ thuật mới, ghi rõ đó là proactive_scenario. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
+Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông; sourceUrls là danh sách URL CHÍNH XÁC lấy từ kết quả tìm kiếm và trực tiếp hỗ trợ tình huống đó. Không được gán URL chỉ vì nguồn nói về chủ đề chung; nếu không có URL thực sự liên quan thì để sourceUrls rỗng và evidenceType phải là proactive_scenario. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
 
 Trả về JSON theo schema. Không trả lời bằng markdown, không tạo link nguồn trong trường văn bản; nguồn thực tế sẽ được lấy từ metadata trích dẫn của nhà cung cấp. Nếu không có tìm kiếm web hoặc không thu được nguồn, tuyệt đối không gắn nhãn reported_pattern hay emerging_pattern; chỉ tạo proactive_scenario và nói rõ đây là nội dung AI đề xuất để phòng ngừa, chưa được xác minh bằng nguồn mới.`;
     const generated = await generateAiWithFailover({
@@ -2237,13 +2244,27 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
+    const sources = Array.isArray(response.sources)
+      ? response.sources.filter((source: any) => /^https:\/\//i.test(String(source?.url || '')))
+      : [];
+    const allowedSourceUrls = new Set(sources.map((source: any) => String(source.url)));
     for (const item of rawScenarios) {
       const title = String(item?.title || '').trim().slice(0, 180);
       const summary = String(item?.summary || '').trim().slice(0, 1200);
       if (!title || !summary || titles.has(title.toLocaleLowerCase('vi-VN'))) continue;
       titles.add(title.toLocaleLowerCase('vi-VN'));
-      const evidenceType = response.sources.length > 0 && ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(String(item?.evidenceType))
-        ? String(item.evidenceType) as DynamicThreatScenario['evidenceType'] : 'proactive_scenario';
+
+      // A global feed source is not enough: each reported/emerging scenario must
+      // cite at least one exact URL returned by the provider for that scenario.
+      const sourceUrls = (Array.isArray(item?.sourceUrls) ? item.sourceUrls : [])
+        .map((value: unknown) => String(value).trim())
+        .filter((url: string) => allowedSourceUrls.has(url))
+        .slice(0, 4);
+      const requestedEvidenceType = String(item?.evidenceType || '');
+      const evidenceType = sourceUrls.length > 0
+        && ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(requestedEvidenceType)
+        ? requestedEvidenceType as DynamicThreatScenario['evidenceType']
+        : 'proactive_scenario';
       const signs = (Array.isArray(item?.signs) ? item.signs : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
       const safetySteps = (Array.isArray(item?.safetySteps) ? item.safetySteps : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 4);
       normalizedScenarios.push({
@@ -2254,20 +2275,26 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
         exampleMessage: String(item?.exampleMessage || '').trim().slice(0, 1000),
         signs,
         safetySteps,
+        sourceUrls,
       });
       if (normalizedScenarios.length >= 15) break;
     }
-    // Supplement with safe seed scenarios when the model returns fewer than 12 unique items.
+    // Seed scenarios have no per-scenario source provenance. Keep them explicitly
+    // educational/proactive even when another scenario in the feed has sources.
     if (normalizedScenarios.length < 12) {
       for (const seed of SEED_THREAT_SCENARIOS) {
         if (!titles.has(seed.title.toLocaleLowerCase('vi-VN'))) {
           titles.add(seed.title.toLocaleLowerCase('vi-VN'));
-          normalizedScenarios.push(seed);
+          normalizedScenarios.push({
+            ...seed,
+            evidenceType: 'proactive_scenario',
+            sourceUrls: [],
+            summary: `Tình huống mẫu để phòng ngừa; chưa được đối chiếu với nguồn web riêng trong lần cập nhật này. ${seed.summary}`,
+          });
           if (normalizedScenarios.length >= 12) break;
         }
       }
     }
-    const sources = response.sources || [];
     const now = Date.now();
     const feed: ThreatIntelligenceFeed = {
       scenarios: normalizedScenarios,
@@ -2278,7 +2305,17 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       model: `${response.provider}:${response.model}`,
     };
     threatIntelligenceCache = feed;
-    console.info(`[ThreatIntel] Refreshed ${normalizedScenarios.length} AI scenarios; provider=${response.provider}; groundedSources=${sources.length}`);
+    const evidenceCounts = normalizedScenarios.reduce((counts, scenario) => {
+      counts[scenario.evidenceType] += 1;
+      return counts;
+    }, { reported_pattern: 0, emerging_pattern: 0, proactive_scenario: 0 });
+    console.info('[ThreatIntel] Refresh complete', JSON.stringify({
+      scenarioCount: normalizedScenarios.length,
+      provider: response.provider,
+      sourceStatus: feed.sourceStatus,
+      groundedSources: sources.length,
+      evidenceCounts,
+    }));
     return feed;
   })();
 
