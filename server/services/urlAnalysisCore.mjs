@@ -56,3 +56,18 @@ export function sanitizeUrlForDisplay(url, sensitiveNames = []) {
   }
   return safeUrl.href;
 }
+
+
+const HIGH_RISK_URL_INTENT = new Set([
+  'otp', 'nhan-qua', 'nhanqua', 'binh-chon', 'binhchon',
+  'nhan-tien', 'nap-the', 'napthe', 'vote-idol', 'free-gift',
+  'free-skin', 'tang-qua', 'khoa-tai-khoan',
+]);
+
+export function classifyUrlIntentKeywordRisk(matchedKeywords) {
+  const values = Array.isArray(matchedKeywords)
+    ? matchedKeywords.map((value) => String(value || '').toLowerCase())
+    : [];
+  if (values.some((value) => HIGH_RISK_URL_INTENT.has(value))) return 'high';
+  return values.length ? 'contextual' : 'none';
+}
