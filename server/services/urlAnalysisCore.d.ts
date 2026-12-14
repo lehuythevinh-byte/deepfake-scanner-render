@@ -5,3 +5,5 @@ export function hasSensitiveQueryParameter(search: string, sensitiveNames?: stri
 export function urlContainsCredentials(url: URL): boolean;
 
 export function sanitizeUrlForDisplay(url: URL, sensitiveNames?: string[]): string;
+
+export function classifyUrlIntentKeywordRisk(matchedKeywords: string[]): 'high' | 'contextual' | 'none';
