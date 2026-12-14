@@ -13,14 +13,19 @@ class FakeClient {
     this.pool = pool;
     this.calls = [];
     this.released = false;
+    this.locked = false;
   }
 
   async query(sql, params = []) {
-    this.calls.push(String(sql));
-    if (this.pool.failOn && String(sql).includes(this.pool.failOn)) {
-      throw new Error('synthetic migration failure');
+    const query = String(sql);
+    this.calls.push(query);
+    if (this.pool.failOn && query.includes(this.pool.failOn)) throw new Error('synthetic migration failure');
+    if (/pg_advisory_lock/i.test(query)) this.locked = true;
+    if (/pg_advisory_unlock/i.test(query)) this.locked = false;
+    if (/SELECT version FROM schema_migrations/i.test(query)) {
+      return { rows: [...this.pool.applied].map((version) => ({ version })), rowCount: this.pool.applied.size };
     }
-    if (/INSERT INTO schema_migrations/i.test(String(sql))) {
+    if (/INSERT INTO schema_migrations/i.test(query)) {
       this.pool.applied.add(String(params[0]));
     }
     return { rows: [], rowCount: 0 };
@@ -39,13 +44,6 @@ class FakePool {
     this.clients = [];
   }
 
-  async query(sql) {
-    if (/SELECT version FROM schema_migrations/i.test(String(sql))) {
-      return { rows: [...this.applied].map((version) => ({ version })) };
-    }
-    return { rows: [], rowCount: 0 };
-  }
-
   async connect() {
     return new FakeClient(this);
   }
@@ -62,7 +60,10 @@ test('migration runner applies numbered migrations in order', async () => {
   assert.equal(result.skipped.length, 0);
   assert.deepEqual(result.applied.map((item) => item.fileName), files);
   assert.equal(pool.applied.size, files.length);
-  assert.ok(pool.clients.every((client) => client.released));
+  assert.equal(pool.clients.length, 1);
+  assert.ok(pool.clients.every((client) => client.released && !client.locked));
+  assert.ok(pool.clients[0].calls.some((sql) => /pg_advisory_lock/i.test(sql)));
+  assert.ok(pool.clients[0].calls.some((sql) => /pg_advisory_unlock/i.test(sql)));
 });
 
 test('migration runner skips versions already recorded', async () => {
@@ -74,7 +75,8 @@ test('migration runner skips versions already recorded', async () => {
   const result = await runMigrations(pool);
   assert.equal(result.applied.length, 0);
   assert.equal(result.skipped.length, files.length);
-  assert.equal(pool.clients.length, 0);
+  assert.equal(pool.clients.length, 1);
+  assert.ok(pool.clients[0].released && !pool.clients[0].locked);
 });
 
 test('failed migration is rolled back and is not recorded as applied', async () => {
@@ -84,5 +86,7 @@ test('failed migration is rolled back and is not recorded as applied', async () 
   const failedClient = pool.clients.at(-1);
   assert.ok(failedClient);
   assert.ok(failedClient.calls.includes('ROLLBACK'));
+  assert.ok(failedClient.calls.some((sql) => /pg_advisory_unlock/i.test(sql)));
+  assert.ok(failedClient.released && !failedClient.locked);
   assert.equal(pool.applied.has('002_survey_feedback'), false);
 });
