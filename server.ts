@@ -865,13 +865,9 @@ async function ensureDatabase(): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   if (!databaseInitPromise) {
     databaseInitPromise = (async () => {
-      // 1. Chạy tự động script migration idempotency (bảo toàn 100% dữ liệu hiện có)
-      try {
-        await runMigrations(dbPool);
-      } catch (migErr: any) {
-        console.warn('[Postgres] Automated migration notice:', migErr?.message || migErr);
-      }
-
+      // Bootstrap the referenced user table before running migrations. This also
+      // repairs databases where an old migration ledger exists but app_users was
+      // recreated separately; CREATE IF NOT EXISTS never overwrites user rows.
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_users (
           id BIGSERIAL PRIMARY KEY,
@@ -885,6 +881,18 @@ async function ensureDatabase(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
+
+      // Apply all numbered migrations in order and report failures explicitly.
+      // The scanner remains available if an optional admin/survey migration fails.
+      try {
+        const migrationResult = await runMigrations(dbPool);
+        console.info('[Postgres] Migration runner completed', JSON.stringify({
+          applied: migrationResult?.applied?.length || 0,
+          skipped: migrationResult?.skipped?.length || 0,
+        }));
+      } catch (migErr: any) {
+        console.error('[Postgres] Automated migration failed:', String(migErr?.message || migErr).slice(0, 240));
+      }
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_sessions (
           id BIGSERIAL PRIMARY KEY,
