@@ -2802,23 +2802,28 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     const quotaExceeded = upstreamStatus === 429;
     const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
     const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
+    const timedOut = /AI_PROVIDER_TIMEOUT|TimeoutError|AbortError/i.test(errorText);
     const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
     const httpStatus = quotaExceeded ? 429
+      : timedOut ? 504
       : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
     const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+      : timedOut ? 'AI_PROVIDER_TIMEOUT'
       : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
       : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
       : coolingDown ? 'GEMINI_API_COOLDOWN'
       : 'GEMINI_API_UNAVAILABLE';
     const publicMessage = quotaExceeded
-      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả quy tắc thay thế. Hãy kiểm tra quota trong Google AI Studio rồi thử lại.'
+      ? 'Nhà cung cấp AI đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả thay thế. Hãy thử lại sau khi hạn mức được khôi phục.'
+      : timedOut
+      ? 'Nhà cung cấp AI phản hồi quá thời gian cho phép. Tệp không được kết luận; hãy thử lại với ảnh/video ngắn hơn hoặc ít khung hình hơn.'
       : notConfigured
-      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ. Không thể thực hiện giám định AI.'
+      ? 'Chưa cấu hình khóa API AI trên máy chủ. Không thể thực hiện giám định AI.'
       : authOrBillingError
-      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra GEMINI_API_KEY và project trong Google AI Studio.'
+      ? 'Nhà cung cấp AI từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra cấu hình API trên máy chủ.'
       : coolingDown || upstreamStatus === 503
-      ? 'Gemini API hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
-      : 'Gemini API không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
+      ? 'Các nhà cung cấp AI hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
+      : 'Nhà cung cấp AI không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
     noteAiOutcome(false, error);
     if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
     console.error('[ScanTiming] Gemini API request failed', JSON.stringify({
