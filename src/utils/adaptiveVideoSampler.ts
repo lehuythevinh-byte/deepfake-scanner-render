@@ -1,4 +1,4 @@
-import { computeFrameDescriptor, selectDiverseFrames } from './adaptiveVideoSamplingCore.mjs';
+import { computeFrameDescriptor, selectDiverseFrames, computeSampleTimestamps } from './adaptiveVideoSamplingCore.mjs';
 
 interface VideoFrameCandidate<T = unknown> {
   timestampSeconds: number;
@@ -109,11 +109,12 @@ export async function sampleVideoAdaptively(file: File, options: AdaptiveVideoSa
     const pixelContext = pixelCanvas.getContext('2d', { willReadFrequently: true });
     if (!pixelContext) throw new Error('Trình duyệt không hỗ trợ phân tích khung hình video.');
     const plannedCandidates = Math.min(maxCandidates, Math.max(2, Math.ceil(duration / 2)));
+    const candidateTimestamps = computeSampleTimestamps(duration, plannedCandidates);
 
     for (let index = 0; index < plannedCandidates; index += 1) {
       checkAbort(options.signal);
       if (performance.now() - startedAt >= totalTimeoutMs) break;
-      const timestampSeconds = duration * (index / Math.max(1, plannedCandidates - 1));
+      const timestampSeconds = candidateTimestamps[index];
       if (Math.abs(video.currentTime - timestampSeconds) > 0.04) {
         const seekPromise = waitForVideoEvent(video, 'seeked', seekTimeoutMs, options.signal);
         video.currentTime = timestampSeconds;
