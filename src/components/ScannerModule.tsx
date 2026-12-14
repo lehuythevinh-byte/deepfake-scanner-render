@@ -1184,11 +1184,37 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
                 {!collapsedSections['image'] && (
                   <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    {threatResult.scanMode === 'video_frame' && (
+                      <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100">
+                          <Layers className="w-4 h-4" />
+                          Video được đại diện bằng {threatResult.videoFrameSamples?.length || 0} khung hình mẫu
+                        </div>
+                        <p className="text-[11px] text-cyan-100/75">
+                          Thời lượng video: {typeof threatResult.videoDurationSeconds === 'number' ? threatResult.videoDurationSeconds.toFixed(1) + ' giây' : 'không rõ'}.
+                          Kết quả chỉ áp dụng cho các khung hình được gửi, không thay thế phân tích toàn bộ video hoặc âm thanh.
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(threatResult.videoFrameSamples || []).map((sample) => (
+                            <span key={sample.frameIndex} className="rounded-md border border-cyan-400/25 bg-cyan-900/30 px-2 py-1 text-[10px] text-cyan-100">
+                              Khung {sample.frameIndex + 1} · {sample.timestampSeconds.toFixed(1)}s
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="space-y-2 pt-3">
                       {threatResult.imageAuthenticity.observations.map((obs, idx) => (
                         <div key={idx} className="flex items-start justify-between gap-3 text-xs p-2.5 rounded-lg bg-[#172941]/50 border border-slate-700/40">
                           <div>
-                            <span className="font-semibold text-slate-200">{obs.category}: </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-slate-200">{obs.category}: </span>
+                              {typeof obs.frameIndex === 'number' && threatResult.scanMode === 'video_frame' && (
+                                <span className="rounded bg-cyan-900/50 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200">
+                                  Khung {obs.frameIndex + 1}
+                                </span>
+                              )}
+                            </div>
                             <span className="text-slate-300 text-[11px]">{obs.observation}</span>
                           </div>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
