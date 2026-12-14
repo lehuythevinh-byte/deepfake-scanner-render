@@ -2610,6 +2610,9 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
    - Rủi ro đối với học sinh (Youth Risks: bắt nạt, tống tiền, ép bảo mật)
    - Nguồn và bằng chứng (OCR trích xuất, phân tích link, những thông tin CHƯA THỂ XÁC MINH)
    - Hướng dẫn an toàn theo bước: Dừng lại - Kiểm chứng - Bảo vệ - Tìm hỗ trợ.
+   - Chỉ dùng các giá trị enum đúng như schema: overallStatus = suspicious | inconclusive | no_obvious_anomalies | insufficient_data; imageAuthenticity.status = suspicious | inconclusive | no_obvious_anomalies; confidenceLevel, riskLevel và severity chỉ được là low | medium | high.
+   - youthRisks.riskTypes chỉ dùng các khóa chính xác: bullying, blackmail, privacy_breach, financial_loss, psychological_pressure, misinformation. Nếu không thấy rủi ro phù hợp, trả mảng rỗng; không tự tạo khóa mới.
+   - Nếu scanMode = video_frame, frameIndex phải là số nguyên 0-based khớp với nhãn khung hình (Khung 1 = 0); nếu nhận xét không gắn với một khung cụ thể thì bỏ frameIndex.
 3. PHÂN TÍCH KỊCH BẢN MỞ:
    - Không giới hạn suy luận vào một danh sách/mã kịch bản cố định.
    - Nếu có recentThreatIntelligence trong dữ liệu, dùng nó như bối cảnh tham khảo bổ sung, không phải taxonomy đóng và không coi giả định là sự thật đã xác minh.
@@ -2644,7 +2647,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
           type: Type.OBJECT,
           properties: {
             scanMode: { type: Type.STRING },
-            overallStatus: { type: Type.STRING },
+            overallStatus: { type: Type.STRING, enum: ['suspicious', 'inconclusive', 'no_obvious_anomalies', 'insufficient_data'] },
             overallStatusLabel: { type: Type.STRING },
             summary: { type: Type.STRING },
             matchedScenarioCodes: {
@@ -2654,9 +2657,9 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
             imageAuthenticity: {
               type: Type.OBJECT,
               properties: {
-                status: { type: Type.STRING },
+                status: { type: Type.STRING, enum: ['suspicious', 'inconclusive', 'no_obvious_anomalies'] },
                 statusLabel: { type: Type.STRING },
-                confidenceLevel: { type: Type.STRING },
+                confidenceLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 observations: {
                   type: Type.ARRAY,
                   items: {
@@ -2664,7 +2667,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
                     properties: {
                       category: { type: Type.STRING },
                       observation: { type: Type.STRING },
-                      severity: { type: Type.STRING },
+                      severity: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                       frameIndex: { type: Type.INTEGER },
                     },
                     required: ['category', 'observation', 'severity'],
@@ -2678,7 +2681,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 title: { type: Type.STRING },
                 deceptiveTactics: {
                   type: Type.ARRAY,
@@ -2716,7 +2719,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
                 riskLevel: { type: Type.STRING },
                 riskTypes: {
                   type: Type.ARRAY,
-                  items: { type: Type.STRING },
+                  items: { type: Type.STRING, enum: ['bullying', 'blackmail', 'privacy_breach', 'financial_loss', 'psychological_pressure', 'misinformation'] },
                 },
                 studentGuidance: { type: Type.STRING },
                 emergencyNotice: { type: Type.STRING },
