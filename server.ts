@@ -10,7 +10,7 @@ import { runMigrations } from './scripts/migrate.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
-import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay } from './server/services/urlAnalysisCore.mjs';
+import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -3104,11 +3104,15 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
   const matchedPathKeywords = findUrlIntentKeywords(hostname, pathname, search, phishingPathKeywords);
   if (matchedPathKeywords.length > 0) {
     hasSuspiciousKeywords = true;
-    riskScore += 25;
+    const pathIntentRisk = classifyUrlIntentKeywordRisk(matchedPathKeywords);
+    const highRiskIntent = pathIntentRisk === 'high';
+    riskScore += highRiskIntent ? 25 : 10;
     findings.push({
-      type: 'warning',
-      code: 'PHISHING_INTENT_KEYWORDS',
-      message: `Đường dẫn chứa các từ khóa kích thích thao tác nhạy cảm: [${matchedPathKeywords.join(', ')}]. Kẻ xấu thường dùng để dụ người dùng đăng nhập hoặc gửi mã xác thực.`,
+      type: highRiskIntent ? 'warning' : 'info',
+      code: highRiskIntent ? 'PHISHING_INTENT_KEYWORDS' : 'CONTEXTUAL_URL_KEYWORDS',
+      message: highRiskIntent
+        ? `Đường dẫn chứa từ khóa thường gặp trong lời mời nhận quà, yêu cầu OTP hoặc thao tác bất thường: [${matchedPathKeywords.join(', ')}]. Đây là tín hiệu cảnh báo cần đối chiếu với nguồn gửi và nội dung thực tế.`
+        : `Đường dẫn có từ khóa ngữ cảnh như [${matchedPathKeywords.join(', ')}]. Những từ này cũng xuất hiện trong trang đăng nhập hoặc xác minh hợp lệ, nên riêng chúng không đủ để kết luận liên kết lừa đảo.`,
     });
   }
 
