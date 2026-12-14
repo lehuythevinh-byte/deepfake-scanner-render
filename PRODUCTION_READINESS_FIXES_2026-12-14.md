@@ -75,7 +75,7 @@ These media safeguards are an independent implementation based on the documented
 
 ## Validation
 
-- GitHub Actions run #40: all 21 Node tests passed.
+- GitHub Actions run #43: all 22 Node tests passed.
 - TypeScript check passed.
 - Vite production build passed.
 - CI verifies code and test fixtures; it does not prove production database migrations, provider availability, browser video decoding, or real-world deepfake classification accuracy.
