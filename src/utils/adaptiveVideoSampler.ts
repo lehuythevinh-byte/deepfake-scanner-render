@@ -35,7 +35,7 @@ function checkAbort(signal?: AbortSignal): void {
 }
 function waitForVideoEvent(
   video: HTMLVideoElement,
-  successEvent: 'loadedmetadata' | 'seeked',
+  successEvent: 'loadedmetadata' | 'loadeddata' | 'seeked',
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -56,7 +56,9 @@ function waitForVideoEvent(
     const timeout = window.setTimeout(
       () => finish(new Error(successEvent === 'loadedmetadata'
         ? 'Video không tải được metadata trong thời hạn cho phép.'
-        : 'Một khung hình video mất quá nhiều thời gian để trích xuất.')),
+        : successEvent === 'loadeddata'
+          ? 'Video không giải mã được khung hình đầu tiên trong thời hạn cho phép.'
+          : 'Một khung hình video mất quá nhiều thời gian để trích xuất.')),
       timeoutMs,
     );
     video.addEventListener(successEvent, onSuccess, { once: true });
@@ -93,6 +95,8 @@ export async function sampleVideoAdaptively(file: File, options: AdaptiveVideoSa
     video.preload = 'auto'; video.muted = true; video.playsInline = true; video.src = objectUrl;
     const metadataPromise = waitForVideoEvent(video, 'loadedmetadata', metadataTimeoutMs, options.signal);
     video.load(); await metadataPromise; checkAbort(options.signal);
+    const firstFramePromise = waitForVideoEvent(video, 'loadeddata', metadataTimeoutMs, options.signal);
+    await firstFramePromise; checkAbort(options.signal);
     const duration = video.duration, width = video.videoWidth, height = video.videoHeight;
     if (!Number.isFinite(duration) || duration <= 0 || !width || !height) throw new Error('Video không có thời lượng hoặc kích thước khung hình hợp lệ.');
     if (duration > 30 * 60) throw new Error('Video dài hơn 30 phút. Hãy chọn một đoạn video ngắn hơn.');
