@@ -29,11 +29,32 @@ function validJpeg(width = 2, height = 2) {
   return Buffer.concat([Buffer.from([0xff, 0xd8]), sof, sos]);
 }
 function validWebp(width = 2, height = 2) {
-  const vp8x = Buffer.alloc(10);
-  vp8x[4] = (width - 1) & 255; vp8x[5] = ((width - 1) >> 8) & 255; vp8x[6] = ((width - 1) >> 16) & 255;
-  vp8x[7] = (height - 1) & 255; vp8x[8] = ((height - 1) >> 8) & 255; vp8x[9] = ((height - 1) >> 16) & 255;
-  const chunkHeader = Buffer.alloc(8); chunkHeader.write('VP8X', 0, 'ascii'); chunkHeader.writeUInt32LE(vp8x.length, 4);
-  const body = Buffer.concat([Buffer.from('WEBP'), chunkHeader, vp8x]), header = Buffer.alloc(8);
+  const chunkHeader = Buffer.alloc(8);
+  chunkHeader.write('VP8L', 0, 'ascii');
+  chunkHeader.writeUInt32LE(5, 4);
+  const w = width - 1, h = height - 1;
+  const packed = Buffer.from([
+    0x2f,
+    w & 255,
+    ((w >> 8) & 0x3f) | ((h & 0x03) << 6),
+    (h >> 2) & 255,
+    (h >> 10) & 0x0f,
+    0,
+  ]);
+  const body = Buffer.concat([Buffer.from('WEBP'), chunkHeader, packed]);
+  const header = Buffer.alloc(8);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(body.length, 4);
+  return Buffer.concat([header, body]);
+}
+function webpCanvasHeaderOnly(width = 2, height = 2) {
+  const data = Buffer.alloc(10);
+  data[4] = (width - 1) & 255; data[5] = ((width - 1) >> 8) & 255; data[6] = ((width - 1) >> 16) & 255;
+  data[7] = (height - 1) & 255; data[8] = ((height - 1) >> 8) & 255; data[9] = ((height - 1) >> 16) & 255;
+  const chunkHeader = Buffer.alloc(8);
+  chunkHeader.write('VP8X', 0, 'ascii'); chunkHeader.writeUInt32LE(data.length, 4);
+  const body = Buffer.concat([Buffer.from('WEBP'), chunkHeader, data]);
+  const header = Buffer.alloc(8);
   header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(body.length, 4);
   return Buffer.concat([header, body]);
 }
@@ -48,6 +69,11 @@ test('valid JPEG structure is accepted', () => {
 test('valid WebP RIFF structure is accepted', () => {
   const result = validateImageBuffer(validWebp(), 'image/webp');
   assert.equal(result.valid, true); assert.equal(result.format, 'webp');
+});
+test('WebP extended canvas metadata without an image payload is rejected', () => {
+  const result = validateImageBuffer(webpCanvasHeaderOnly(), 'image/webp');
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes('WEBP_IMAGE_CHUNK_MISSING'));
 });
 test('declared MIME cannot disguise another image format', () => {
   const result = validateImageBuffer(validPng(), 'image/jpeg');
