@@ -35,7 +35,7 @@ function validatePng(bytes, options) {
         || bytes[dataOffset + 11] !== 0 || bytes[dataOffset + 12] > 1) return fail('png', 'PNG_IHDR_UNSUPPORTED', { width, height });
       sawHeader = true;
     } else if (type === 'IHDR') return fail('png', 'PNG_DUPLICATE_IHDR', { width, height });
-    if (type === 'IDAT') sawData = true;
+    if (type === 'IDAT' && length > 0) sawData = true;
     if (type === 'IEND') {
       if (length !== 0 || !sawData) return fail('png', 'PNG_IEND_INVALID', { width, height });
       sawEnd = true; offset = nextOffset; break;
@@ -65,12 +65,17 @@ function validateJpeg(bytes, options) {
     const dataOffset = offset + 2;
     if (isStartOfFrame(marker)) {
       if (segmentLength < 8) return fail('jpeg', 'JPEG_SOF_INVALID', { width, height });
+      const componentCount = bytes[dataOffset + 5];
+      if (!componentCount || componentCount > 4 || segmentLength < 8 + componentCount * 3) return fail('jpeg', 'JPEG_SOF_COMPONENTS_INVALID', { width, height });
       height = bytes.readUInt16BE(dataOffset + 1); width = bytes.readUInt16BE(dataOffset + 3);
       if (!dimensionsAreSafe(width, height, options.maxDimension, options.maxPixels)) return fail('jpeg', 'IMAGE_DIMENSIONS_UNSAFE', { width, height });
       sawFrame = true;
     }
     if (marker === 0xda) {
       if (!sawFrame) return fail('jpeg', 'JPEG_SOF_MISSING', { width, height });
+      const scanComponentCount = bytes[dataOffset];
+      if (!scanComponentCount || scanComponentCount > 4 || segmentLength < 6 + scanComponentCount * 2) return fail('jpeg', 'JPEG_SOS_INVALID', { width, height });
+      if (offset + segmentLength >= bytes.length - 2) return fail('jpeg', 'JPEG_SCAN_DATA_MISSING', { width, height });
       sawScan = true; break;
     }
     offset += segmentLength; segmentCount += 1;
@@ -91,11 +96,11 @@ function validateWebp(bytes, options) {
       if (chunkSize < 10) return fail('webp', 'WEBP_VP8X_INVALID', { width, height });
       width = 1 + bytes.readUIntLE(dataOffset + 4, 3); height = 1 + bytes.readUIntLE(dataOffset + 7, 3); sawCanvasHeader = true;
     } else if (type === 'VP8 ') {
-      if (chunkSize < 10) return fail('webp', 'WEBP_VP8_INVALID', { width, height });
+      if (chunkSize < 11) return fail('webp', 'WEBP_VP8_INVALID', { width, height });
       if (bytes[dataOffset + 3] !== 0x9d || bytes[dataOffset + 4] !== 0x01 || bytes[dataOffset + 5] !== 0x2a) return fail('webp', 'WEBP_VP8_FRAME_MARKER_INVALID', { width, height });
       width = bytes.readUInt16LE(dataOffset + 6) & 0x3fff; height = bytes.readUInt16LE(dataOffset + 8) & 0x3fff; sawImagePayload = true;
     } else if (type === 'VP8L') {
-      if (chunkSize < 5 || bytes[dataOffset] !== 0x2f) return fail('webp', 'WEBP_VP8L_INVALID', { width, height });
+      if (chunkSize < 6 || bytes[dataOffset] !== 0x2f) return fail('webp', 'WEBP_VP8L_INVALID', { width, height });
       const b1 = bytes[dataOffset + 1], b2 = bytes[dataOffset + 2], b3 = bytes[dataOffset + 3], b4 = bytes[dataOffset + 4];
       width = 1 + (((b2 & 0x3f) << 8) | b1);
       height = 1 + (((b4 & 0x0f) << 10) | (b3 << 2) | (b2 >> 6)); sawImagePayload = true;
