@@ -7,6 +7,7 @@ import {
   hasSensitiveQueryParameter,
   urlContainsCredentials,
   sanitizeUrlForDisplay,
+  classifyUrlIntentKeywordRisk,
 } from '../server/services/urlAnalysisCore.mjs';
 
 test('hostname normalization removes case and a trailing root dot', () => {
@@ -51,4 +52,12 @@ test('display URLs remove embedded credentials and redact sensitive query values
   assert.equal(display.includes('secret'), false);
   assert.equal(display.includes('123456'), false);
   assert.ok(display.includes('page=2'));
+});
+
+test('URL intent distinguishes high-risk lures from ordinary login and verification paths', () => {
+  assert.equal(classifyUrlIntentKeywordRisk(['login']), 'contextual');
+  assert.equal(classifyUrlIntentKeywordRisk(['verify', 'security']), 'contextual');
+  assert.equal(classifyUrlIntentKeywordRisk(['otp']), 'high');
+  assert.equal(classifyUrlIntentKeywordRisk(['free-gift']), 'high');
+  assert.equal(classifyUrlIntentKeywordRisk([]), 'none');
 });
