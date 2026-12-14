@@ -2248,7 +2248,6 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const sources = Array.isArray(response.sources)
       ? response.sources.filter((source: any) => /^https:\/\//i.test(String(source?.url || '')))
       : [];
-    const allowedSourceUrls = new Set(sources.map((source: any) => String(source.url)));
     for (const item of rawScenarios) {
       const title = String(item?.title || '').trim().slice(0, 180);
       const summary = String(item?.summary || '').trim().slice(0, 1200);
