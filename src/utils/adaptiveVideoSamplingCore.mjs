@@ -59,3 +59,14 @@ export function selectDiverseFrames(candidates, options = {}) {
   }
   return selected.sort((a, b) => a.timestampSeconds - b.timestampSeconds);
 }
+
+
+/** Evenly spaced seek positions, never seeking exactly to duration where many decoders cannot produce a frame. */
+export function computeSampleTimestamps(durationSeconds, candidateCount) {
+  const duration = Number(durationSeconds);
+  const count = Math.max(1, Math.min(18, Math.floor(candidateCount)));
+  if (!Number.isFinite(duration) || duration <= 0) throw new RangeError('Video duration must be positive and finite.');
+  const lastSafeTimestamp = Math.max(0, duration - Math.min(0.05, duration * 0.05));
+  if (count === 1) return [lastSafeTimestamp / 2];
+  return Array.from({ length: count }, (_, index) => Number((lastSafeTimestamp * index / (count - 1)).toFixed(3)));
+}
