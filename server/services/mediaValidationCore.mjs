@@ -79,7 +79,7 @@ function validateJpeg(bytes, options) {
   return { valid: true, format: 'jpeg', mimeType: 'image/jpeg', width, height, errors: [] };
 }
 function validateWebp(bytes, options) {
-  if (bytes.length < 30 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return fail('webp', 'WEBP_RIFF_HEADER_INVALID');
+  if (bytes.length < 26 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return fail('webp', 'WEBP_RIFF_HEADER_INVALID');
   const riffEnd = bytes.readUInt32LE(4) + 8;
   if (riffEnd !== bytes.length || riffEnd < 20) return fail('webp', 'WEBP_RIFF_LENGTH_INVALID');
   let offset = 12, width = 0, height = 0, sawCanvasHeader = false, sawImagePayload = false, chunkCount = 0;
