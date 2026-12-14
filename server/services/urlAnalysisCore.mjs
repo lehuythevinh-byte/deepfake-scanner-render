@@ -44,3 +44,15 @@ export function hasSensitiveQueryParameter(search, sensitiveNames = []) {
 export function urlContainsCredentials(url) {
   return Boolean(url && (url.username || url.password));
 }
+
+
+export function sanitizeUrlForDisplay(url, sensitiveNames = []) {
+  const safeUrl = new URL(url.href);
+  safeUrl.username = '';
+  safeUrl.password = '';
+  const sensitive = new Set(sensitiveNames.map((name) => String(name || '').toLowerCase()));
+  for (const key of [...safeUrl.searchParams.keys()]) {
+    if (sensitive.has(key.toLowerCase())) safeUrl.searchParams.set(key, '[REDACTED]');
+  }
+  return safeUrl.href;
+}
