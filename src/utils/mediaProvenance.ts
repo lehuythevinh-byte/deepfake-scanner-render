@@ -21,7 +21,7 @@ export async function inspectOriginalMedia(file: File): Promise<MediaProvenanceR
     sizeBytes: file.size,
     sha256,
     c2pa: {
-      markerStatus: c2pa.status,
+      markerStatus: c2pa.status as MediaProvenanceReport['c2pa']['markerStatus'],
       markers: c2pa.markers,
       verification: 'not_performed',
     },
