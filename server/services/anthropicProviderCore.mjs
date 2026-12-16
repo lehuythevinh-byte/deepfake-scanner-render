@@ -17,7 +17,7 @@ export function buildAnthropicRequestBody(options) {
   const model = String(options?.model || '').trim();
   const system = String(options?.systemPrompt || '').trim();
   const messages = Array.isArray(options?.messages) ? options.messages : [];
-  const maxTokens = Number(options?.maxOutputTokens || 2500);
+  const maxTokens = Number(options?.maxOutputTokens ?? 2500);
   if (!model) throw new TypeError('ANTHROPIC_MODEL_REQUIRED');
   if (!system) throw new TypeError('ANTHROPIC_SYSTEM_PROMPT_REQUIRED');
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 128000) throw new RangeError('ANTHROPIC_MAX_TOKENS_INVALID');
