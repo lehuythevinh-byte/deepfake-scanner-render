@@ -105,7 +105,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   // Execution states
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [threatResult, setThreatResult] = useState<ThreatScanResult | null>(null);
-  const [mediaProvenance, setMediaProvenance] = useState<MediaProvenanceReport | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [processingStep, setProcessingStep] = useState<string>('');
   const [showScenariosModal, setShowScenariosModal] = useState<boolean>(false);
@@ -189,7 +188,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
     setScanError(null);
     setThreatResult(null);
-    setMediaProvenance(null);
     setCompressionStats(null);
     setVideoFrameSamples([]);
     setVideoDurationSeconds(null);
@@ -438,10 +436,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         setProcessingStep('Đang kiểm tra dấu mốc nguồn gốc trên tệp ảnh gốc…');
         try {
           provenanceReport = await inspectOriginalMedia(selectedFile);
-          setMediaProvenance(provenanceReport);
         } catch (provenanceError) {
           console.warn('Original media provenance inspection unavailable:', provenanceError);
-          setMediaProvenance(null);
         }
       }
 
