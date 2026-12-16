@@ -13,7 +13,7 @@ import {
 interface ScanAuditRow {
   id: string;
   scanMode: string;
-  engine: 'gemini' | 'heuristic' | string;
+  engine: 'anthropic' | 'heuristic' | string;
   model?: string | null;
   durationMs: number;
   createdAt: string;
@@ -21,7 +21,7 @@ interface ScanAuditRow {
 }
 
 const getScanEngineLabel = (engine: string, model?: string | null): string => {
-  const labels: Record<string, string> = { gemini: 'Gemini', openrouter: 'OpenRouter', openai: 'OpenAI', deepseek: 'DeepSeek', heuristic: 'Quy tắc dự phòng' };
+  const labels: Record<string, string> = { anthropic: 'Claude', heuristic: 'Quy tắc dự phòng' };
   const label = labels[engine] || engine || 'Không rõ';
   return model ? `${label} · ${model}` : label;
 };
