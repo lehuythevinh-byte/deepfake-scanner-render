@@ -26,13 +26,15 @@ Không commit API key, không đặt key trong React/Vite/client bundle, không 
 
 - Hỗ trợ JPEG, PNG, GIF và WebP.
 - Mỗi ảnh được kiểm tra ở mức tối đa 10 MB dữ liệu base64 theo giới hạn Claude API.
+- Messages API dùng SSE streaming để nhận kết quả dần, tránh chờ toàn bộ nội dung JSON mới nhận response.
+- Claude Sonnet 5 chạy adaptive thinking với effort thấp cho tác vụ tình huống và trung bình cho quét nội dung; lượt quét được cấp tối đa 6.500 output tokens.
 - Máy khách vẫn nén/thu nhỏ ảnh trước khi gửi; máy chủ xác thực MIME/base64 trước khi gọi API.
 
 ## Xử lý lỗi
 
 - 401/403: kiểm tra key, quyền và trạng thái tài khoản Anthropic.
 - 429: kiểm tra usage/rate limits; máy chủ áp cooldown và không gửi cùng request sang Gemini/nhà cung cấp khác.
-- 5xx/timeout: trả lỗi Claude API; không giả lập kết quả.
+- 5xx/timeout: trả lỗi Claude API; không giả lập kết quả. Timeout mặc định 80 giây, streaming nhận token dần.
 - Thiếu key: health endpoint báo `aiConfigured=false`; giao diện hiển thị Claude chưa cấu hình.
 
 ## Kiểm tra sau triển khai
