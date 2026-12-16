@@ -271,7 +271,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setSelectedFile(null);
     setPreviewUrl(null);
     setThreatResult(null);
-    setMediaProvenance(null);
     setScanError(null);
     setCompressionStats(null);
     setIsVideoSampling(false);
@@ -415,7 +414,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setIsScanning(true);
     setScanError(null);
     setThreatResult(null);
-    setMediaProvenance(null);
     setCurrentProgressStep(1);
     setProgressPercent(12);
     setProcessingStep('Bước 1/5: Đang nén & tối ưu dung lượng ảnh (Client-side Fast-Path)...');
