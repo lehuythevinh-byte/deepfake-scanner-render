@@ -35,7 +35,7 @@ export const SystemStatusPanel: React.FC = () => {
   const rows: { name: string; level: Level; note: string }[] = data ? [
     {
       name: 'Claude API', level: data.ai,
-      note: data.ai === 'not_configured' ? 'Chưa có ANTHROPIC_API_KEY; Gemini có thể chạy dự phòng nếu nằm trong AI_PROVIDER_ORDER.'
+      note: data.ai === 'not_configured' ? 'Chưa có ANTHROPIC_API_KEY; hệ thống Claude-only sẽ không thực hiện phân tích AI.'
         : data.ai === 'unknown' ? `Chưa có lượt gọi AI thành công kể từ lần khởi động gần nhất. Đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
         : data.ai === 'unavailable' ? `Lần lỗi gần nhất: ${fmt(data.aiLastFailureAt)}${data.aiLastFailureStatus ? ` (mã ${data.aiLastFailureStatus})` : ''}. Nhà cung cấp đã cấu hình: ${(data.aiAvailableProviders || []).join(', ') || 'không có'}.`
         : `Lần thành công gần nhất: ${fmt(data.aiLastSuccessAt)}${data.aiProvider ? ` · ${data.aiProvider}` : ''}${data.aiModel ? ` · ${data.aiModel}` : ''}. Provider được phép: ${(data.aiAvailableProviders || []).join(', ')}.`,
