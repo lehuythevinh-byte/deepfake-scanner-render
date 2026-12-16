@@ -556,14 +556,15 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     );
   }
 
-  const apiKey = (provider === 'anthropic'
+  const apiKeyValue = provider === 'anthropic'
     ? process.env.ANTHROPIC_API_KEY
     : provider === 'openai'
       ? process.env.OPENAI_API_KEY
       : provider === 'deepseek'
         ? process.env.DEEPSEEK_API_KEY
-        : process.env.OPENROUTER_API_KEY)?.trim();
-  if (!isUsableApiKey(apiKey)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+        : process.env.OPENROUTER_API_KEY;
+  if (!isUsableApiKey(apiKeyValue)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+  const apiKey = String(apiKeyValue).trim();
 
   let url: string;
   let body: any;
