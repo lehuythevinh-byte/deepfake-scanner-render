@@ -1,26 +1,48 @@
-# Claude API on Render — implementation notes
+# Cấu hình Claude API trên Render — Claude-only
 
-- Provider ID: `anthropic`.
+## Mô hình triển khai
+
+- Provider duy nhất: `anthropic`.
 - Endpoint: `POST https://api.anthropic.com/v1/messages`.
-- Default model: `claude-sonnet-5-5`.
-- API version header: `2026-10-21`.
-- Authentication header: `x-api-key`; the key is read server-side from `ANTHROPIC_API_KEY`.
-- `AI_PROVIDER_ORDER=anthropic,gemini` means Claude is used first when its key is present; Gemini is a fallback when Claude is unconfigured or unavailable.
-- Image inputs use base64 image blocks for JPEG, PNG, GIF, or WebP and are capped at five megabytes of encoded data per image.
-- Claude web search is not enabled in this change. Search-dependent prompts are amended to disclose that no live search is available and not to invent current sources.
-- API-key values must only be entered in Render Environment. Never commit them, place them in client-side code, or send them in chat.
+- Model mặc định: `claude-sonnet-5` (model ID theo danh sách model API hiện hành của Anthropic).
+- API version: `2026-10-21`.
+- Xác thực: header `x-api-key`; khóa chỉ đọc từ biến máy chủ `ANTHROPIC_API_KEY`.
+- `getConfiguredAiProviders()` được khóa trong mã máy chủ để chỉ trả về `anthropic` khi key hợp lệ. Các biến/key cũ của Gemini, OpenRouter, OpenAI và DeepSeek không được dùng làm dự phòng.
+- Mọi chức năng gọi AI đều đi qua Claude: AI Scanner (ảnh, bài đăng, video frame, tin nhắn), Threat Intelligence, phân tích tin nhắn và SafeBot.
+- Link Scanner là phân tích cú pháp URL cục bộ, không gọi Gemini hay Claude và không truy cập máy chủ URL đích.
 
-## Render environment
+## Render Environment
 
-| Key | Value |
+| Key | Giá trị |
 |---|---|
-| `ANTHROPIC_API_KEY` | secret key from Claude Console |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
+| `ANTHROPIC_API_KEY` | Secret key tạo trong Claude Console |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5` |
 | `ANTHROPIC_API_VERSION` | `2026-10-21` |
-| `AI_PROVIDER_ORDER` | `anthropic,gemini` |
+| `AI_PROVIDER_ORDER` | `anthropic` (giá trị mô tả; máy chủ khóa cứng provider) |
 
-Render environment values are staged without deployment; they take effect on the next deploy. Add the secret key in the Render Dashboard and deploy this code before expecting Claude requests.
+Không commit API key, không đặt key trong React/Vite/client bundle, không gửi key qua chat. Chỉ nhập key trong Render Dashboard → Environment.
 
-## Limits
+## Giới hạn hình ảnh
 
-This adds an AI provider, not a trained Deepfake classifier. It does not establish an accuracy rate or guarantee that a media item is real or synthetic.
+- Hỗ trợ JPEG, PNG, GIF và WebP.
+- Mỗi ảnh được kiểm tra ở mức tối đa 10 MB dữ liệu base64 theo giới hạn Claude API.
+- Máy khách vẫn nén/thu nhỏ ảnh trước khi gửi; máy chủ xác thực MIME/base64 trước khi gọi API.
+
+## Xử lý lỗi
+
+- 401/403: kiểm tra key, quyền và trạng thái tài khoản Anthropic.
+- 429: kiểm tra usage/rate limits; máy chủ áp cooldown và không gửi cùng request sang Gemini/nhà cung cấp khác.
+- 5xx/timeout: trả lỗi Claude API; không giả lập kết quả.
+- Thiếu key: health endpoint báo `aiConfigured=false`; giao diện hiển thị Claude chưa cấu hình.
+
+## Kiểm tra sau triển khai
+
+1. Mở `/api/health`: cần thấy `aiConfigured: true`, `aiProvider: "anthropic"`, `aiModel: "claude-sonnet-5"`.
+2. Đăng nhập và chạy lần lượt quét ảnh, bài đăng, khung hình video, tin nhắn và SafeBot.
+3. Xem `analysisMeta.engine` hoặc `aiProvider`: phải là `anthropic`.
+4. Trong Admin → Tình trạng hệ thống, danh sách provider chỉ được có `anthropic`.
+5. Trong môi trường kiểm thử không có key, request phải báo chưa cấu hình và không được rơi sang provider khác.
+
+## Giới hạn khoa học
+
+Claude phân tích dấu hiệu và ngữ cảnh, không phải bộ phân loại deepfake được huấn luyện/chứng nhận để kết luận tuyệt đối. Kết quả cần được kiểm chứng độc lập và không thay thế giám định pháp lý.
