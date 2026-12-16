@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAnthropicImageDataUri, buildAnthropicRequestBody, extractAnthropicResponseText } from '../server/services/anthropicProviderCore.mjs';
+import { parseAnthropicImageDataUri, buildAnthropicRequestBody, extractAnthropicResponseText, readAnthropicStream } from '../server/services/anthropicProviderCore.mjs';
 
 test('builds a Messages API request with system separated from conversation turns', () => {
   const body = buildAnthropicRequestBody({
@@ -11,7 +11,7 @@ test('builds a Messages API request with system separated from conversation turn
       { role: 'assistant', content: 'Previous response.' },
       { role: 'user', content: 'Now return the report.' },
     ],
-    maxOutputTokens: 3500, temperature: 0.1,
+    maxOutputTokens: 3500, temperature: 0.1, reasoningEffort: 'medium',
   });
   assert.equal(body.model, 'claude-sonnet-5');
   assert.equal(body.system, 'Return valid JSON.');
@@ -19,6 +19,9 @@ test('builds a Messages API request with system separated from conversation turn
   assert.deepEqual(body.messages.map((message) => message.role), ['user', 'assistant', 'user']);
   assert.equal(body.max_tokens, 3500);
   assert.equal(Object.hasOwn(body, 'temperature'), false);
+  assert.equal(body.stream, true);
+  assert.deepEqual(body.thinking, { type: 'adaptive' });
+  assert.deepEqual(body.output_config, { effort: 'medium' });
 });
 
 test('attaches a supported base64 image to the last user turn before its text', () => {
@@ -60,4 +63,40 @@ test('extracts only text blocks from a Messages API response', () => {
     { type: 'text', text: 'true}' },
   ] }), '{"success":\ntrue}');
   assert.equal(extractAnthropicResponseText({ content: [] }), '');
+});
+
+test('reads Anthropic SSE text deltas and captures model/stop reason', async () => {
+  const frames = [
+    'event: message_start\\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5"}}\\n\\n',
+    'event: content_block_delta\\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\\"ok\\\":"}}\\n\\n',
+    'event: content_block_delta\\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"true}"}}\\n\\n',
+    'event: message_delta\\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\\n\\n',
+    'event: message_stop\\ndata: {"type":"message_stop"}\\n\\n',
+  ];
+  const stream = new ReadableStream({
+    start(controller) {
+      for (const frame of frames) controller.enqueue(new TextEncoder().encode(frame));
+      controller.close();
+    },
+  });
+  const parsed = await readAnthropicStream({ body: stream });
+  assert.equal(parsed.text, '{"ok":true}');
+  assert.equal(parsed.model, 'claude-sonnet-5');
+  assert.equal(parsed.stopReason, 'end_turn');
+});
+
+test('turns Anthropic streaming error events into a safe error object', async () => {
+  const frame = 'event: error\\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded","status":529}}\\n\\n';
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(frame));
+      controller.close();
+    },
+  });
+  await assert.rejects(() => readAnthropicStream({ body: stream }), (error) => {
+    assert.equal(error.name, 'AnthropicStreamError');
+    assert.equal(error.status, 529);
+    assert.equal(error.code, 'overloaded_error');
+    return true;
+  });
 });
