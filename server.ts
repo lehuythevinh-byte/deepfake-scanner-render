@@ -568,7 +568,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
   let url: string;
   let body: any;
   if (provider === 'anthropic') {
-    url = `${(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\\/$/, '')}/v1/messages`;
+    url = `${(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '')}/v1/messages`;
     body = buildAnthropicRequestBody({
       model,
       systemPrompt,
