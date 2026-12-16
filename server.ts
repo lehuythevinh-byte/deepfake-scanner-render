@@ -133,21 +133,9 @@ const OPENROUTER_IMAGE_MODEL = (process.env.OPENROUTER_IMAGE_MODEL || '').trim()
 const OPENROUTER_DAILY_COOLDOWN_MS = parseBoundedTimeout(process.env.OPENROUTER_DAILY_COOLDOWN_MS, 86400000, 60000, 86400000);
 
 function getConfiguredAiProviders(): AiProvider[] {
-  const configured: Record<AiProvider, boolean> = {
-    anthropic: isUsableApiKey(process.env.ANTHROPIC_API_KEY),
-    gemini: Boolean(getGeminiClient()),
-    openrouter: isUsableApiKey(process.env.OPENROUTER_API_KEY),
-    openai: Boolean(process.env.OPENAI_API_KEY?.trim() && process.env.OPENAI_API_KEY.trim() !== 'MY_OPENAI_API_KEY'),
-    deepseek: Boolean(process.env.DEEPSEEK_API_KEY?.trim() && process.env.DEEPSEEK_API_KEY.trim() !== 'MY_DEEPSEEK_API_KEY'),
-  };
-  const rawOrder = (process.env.AI_PROVIDER_ORDER || 'anthropic').toLowerCase();
-  const requested = rawOrder.split(',').map((value) => value.trim()).filter(Boolean) as AiProvider[];
-  const validOrder: AiProvider[] = [];
-  for (const provider of requested) {
-    if (['anthropic', 'gemini', 'openrouter', 'openai', 'deepseek'].includes(provider) && configured[provider] && !validOrder.includes(provider)) validOrder.push(provider);
-  }
-  // Strict allowlist: only providers explicitly listed in AI_PROVIDER_ORDER are eligible.
-  return validOrder;
+  // Claude-only policy: no other provider can be selected by environment variables.
+  // This prevents old Gemini/OpenRouter/OpenAI keys on Render from becoming silent fallbacks.
+  return isUsableApiKey(process.env.ANTHROPIC_API_KEY) ? ['anthropic'] : [];
 }
 
 function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri'>): string {
@@ -1887,7 +1875,15 @@ function noteAiOutcome(ok: boolean, error?: unknown, result?: Pick<AiGenerateRes
 // Minimal public liveness probe for Render. Operational detail lives in /api/admin/system-status.
 app.get('/api/health', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  const configuredProviders = getConfiguredAiProviders();
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    aiConfigured: configuredProviders.includes('anthropic'),
+    aiProvider: configuredProviders.includes('anthropic') ? 'anthropic' : null,
+    aiModel: configuredProviders.includes('anthropic') ? ANTHROPIC_MODEL : null,
+    databaseConfigured: Boolean(dbPool),
+  });
 });
 
 // Admin-only operational status (authenticated and authorised on the server).
@@ -1915,8 +1911,6 @@ app.get('/api/admin/system-status', async (req, res) => {
         const until = providerCooldowns.get(provider)?.until || 0;
         return { provider, temporarilyDisabled: until > Date.now(), retryAt: until > Date.now() ? new Date(until).toISOString() : null };
       }),
-      geminiModels: configuredProviders.includes('gemini') ? GEMINI_MODEL_CANDIDATES : [],
-      geminiSearchGroundingEnabled: GEMINI_SEARCH_GROUNDING_ENABLED,
       aiLastSuccessAt: aiRuntime.lastOkAt ? new Date(aiRuntime.lastOkAt).toISOString() : null,
       aiLastFailureAt: aiRuntime.lastFailAt ? new Date(aiRuntime.lastFailAt).toISOString() : null,
       aiLastFailureStatus: aiRuntime.lastFailStatus,
@@ -2419,10 +2413,8 @@ Chỉ trích dẫn bằng chứng thực có trong nội dung, không bịa câu
 // Multi-Layered Social Threat Scanner endpoint
 app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
   const requestStartedAt = performance.now();
-  let geminiPrimaryMs: number | null = null;
-  let geminiFallbackMs: number | null = null;
   let usedModel = 'unavailable';
-  let usedProvider: AiProvider = 'gemini';
+  let usedProvider: AiProvider = 'anthropic';
   const { 
     scanMode = 'image', 
     imageBase64, 
@@ -2762,8 +2754,6 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       reportId,
       engine: usedProvider,
       model: usedModel,
-      primaryMs: geminiPrimaryMs,
-      fallbackMs: geminiFallbackMs,
       totalMs,
       imageBytes: hasImage ? Math.round((imageBase64.replace(/^data:[^;]+;base64,/i, '').length * 3) / 4) : 0,
     }));
@@ -2783,7 +2773,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       fileName: fileName || 'content_sample',
       scanMode,
       taskState: 'completed',
-      analysisMeta: { engine: usedProvider, model: usedModel, primaryMs: geminiPrimaryMs, fallbackMs: geminiFallbackMs, totalMs },
+      analysisMeta: { engine: usedProvider, model: usedModel, totalMs },
     });
   } catch (error: any) {
     const totalMs = Math.round(performance.now() - requestStartedAt);
@@ -2791,34 +2781,32 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     const errorText = String(error?.message || error?.code || '');
     const retryAfterMs = Number(error?.retryAfterMs) > 0 ? Number(error.retryAfterMs) : undefined;
     const quotaExceeded = upstreamStatus === 429;
-    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
+    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'ANTHROPIC_API_KEY_MISSING';
     const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
     const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
     const httpStatus = quotaExceeded ? 429
       : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
-    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
-      : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
-      : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
-      : coolingDown ? 'GEMINI_API_COOLDOWN'
-      : 'GEMINI_API_UNAVAILABLE';
+    const publicError = quotaExceeded ? 'CLAUDE_API_QUOTA_EXCEEDED'
+      : notConfigured ? 'CLAUDE_API_NOT_CONFIGURED'
+      : authOrBillingError ? 'CLAUDE_API_CREDENTIALS_OR_BILLING_ERROR'
+      : coolingDown ? 'CLAUDE_API_COOLDOWN'
+      : 'CLAUDE_API_UNAVAILABLE';
     const publicMessage = quotaExceeded
-      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả quy tắc thay thế. Hãy kiểm tra quota trong Google AI Studio rồi thử lại.'
+      ? 'Claude API đã chạm giới hạn tốc độ hoặc hạn mức (429). Lượt quét không có kết quả AI và không dùng kết quả quy tắc thay thế. Hãy kiểm tra Usage và Limits trong Claude Console.'
       : notConfigured
-      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ. Không thể thực hiện giám định AI.'
+      ? 'Chưa cấu hình ANTHROPIC_API_KEY trên máy chủ. Không thể thực hiện giám định AI.'
       : authOrBillingError
-      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra GEMINI_API_KEY và project trong Google AI Studio.'
+      ? 'Claude API từ chối khóa hoặc tài khoản chưa đủ quyền/billing. Hãy kiểm tra ANTHROPIC_API_KEY và trạng thái Claude Console.'
       : coolingDown || upstreamStatus === 503
-      ? 'Gemini API hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
-      : 'Gemini API không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
+      ? 'Claude API hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
+      : 'Claude API không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
     noteAiOutcome(false, error);
     if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
-    console.error('[ScanTiming] Gemini API request failed', JSON.stringify({
+    console.error('[ScanTiming] Claude API request failed', JSON.stringify({
       scanMode,
       upstreamStatus: upstreamStatus ?? null,
       code: String(error?.code || errorText || 'AI_ANALYSIS_FAILED').slice(0, 80),
       totalMs,
-      primaryMs: geminiPrimaryMs,
-      fallbackMs: geminiFallbackMs,
     }));
     return res.status(httpStatus).json({
       success: false,
@@ -2826,8 +2814,8 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       message: publicMessage,
       ...(retryAfterMs ? { retryAfterMs } : {}),
       analysisMeta: {
-        engine: 'gemini',
-        model: usedModel === 'unavailable' ? GEMINI_MODEL : usedModel,
+        engine: 'anthropic',
+        model: usedModel === 'unavailable' ? ANTHROPIC_MODEL : usedModel,
         failed: true,
         totalMs,
       },
@@ -3210,28 +3198,28 @@ Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này kh
     const errorText = String(error?.message || error?.code || '');
     const retryAfterMs = Number(error?.retryAfterMs) > 0 ? Number(error.retryAfterMs) : undefined;
     const quotaExceeded = upstreamStatus === 429;
-    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
+    const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'ANTHROPIC_API_KEY_MISSING';
     const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
     const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
     const httpStatus = quotaExceeded ? 429
       : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
-    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
-      : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
-      : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
-      : coolingDown ? 'GEMINI_API_COOLDOWN'
-      : 'GEMINI_API_UNAVAILABLE';
+    const publicError = quotaExceeded ? 'CLAUDE_API_QUOTA_EXCEEDED'
+      : notConfigured ? 'CLAUDE_API_NOT_CONFIGURED'
+      : authOrBillingError ? 'CLAUDE_API_CREDENTIALS_OR_BILLING_ERROR'
+      : coolingDown ? 'CLAUDE_API_COOLDOWN'
+      : 'CLAUDE_API_UNAVAILABLE';
     const publicMessage = quotaExceeded
-      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). SafeBot không tạo câu trả lời kịch bản thay thế.'
+      ? 'Claude API đã chạm giới hạn tốc độ hoặc hạn mức (429). SafeBot không tạo câu trả lời soạn sẵn thay cho AI.'
       : notConfigured
-      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ nên SafeBot chưa thể gọi AI.'
+      ? 'Chưa cấu hình ANTHROPIC_API_KEY trên máy chủ nên SafeBot chưa thể gọi AI.'
       : authOrBillingError
-      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra cấu hình API trên máy chủ.'
+      ? 'Claude API từ chối khóa hoặc tài khoản chưa đủ quyền/billing. Hãy kiểm tra cấu hình ANTHROPIC_API_KEY trên máy chủ.'
       : coolingDown || upstreamStatus === 503
-      ? 'Gemini API hiện tạm thời không khả dụng. SafeBot chưa nhận được phản hồi AI; hãy thử lại sau.'
-      : 'Không nhận được phản hồi hợp lệ từ Gemini API. SafeBot không tự chuyển sang câu trả lời soạn sẵn.';
+      ? 'Claude API hiện tạm thời không khả dụng. SafeBot chưa nhận được phản hồi AI; hãy thử lại sau.'
+      : 'Không nhận được phản hồi hợp lệ từ Claude API. SafeBot không tự chuyển sang câu trả lời soạn sẵn.';
     noteAiOutcome(false, error);
     if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
-    console.warn('[ChatTiming] Gemini API request failed', JSON.stringify({
+    console.warn('[ChatTiming] Claude API request failed', JSON.stringify({
       upstreamStatus: upstreamStatus ?? null,
       code: String(error?.code || errorText || 'AI_CHAT_FAILED').slice(0, 80),
       totalMs: Math.round(performance.now() - chatStartedAt),
