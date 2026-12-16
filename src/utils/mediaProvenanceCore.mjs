@@ -81,7 +81,7 @@ function inspectJpeg(bytes) {
     segmentCount += 1;
     if (marker === 0xda) break;
   }
-  if (!sawEnd && !markers.length) {
+  if (!sawEnd) {
     const hasEoi = bytes.length >= 2 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
     if (!hasEoi) return { status: 'malformed', markers };
   }
