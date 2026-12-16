@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
-import { buildAnthropicRequestBody, extractAnthropicResponseText } from './server/services/anthropicProviderCore.mjs';
+import { buildAnthropicRequestBody, readAnthropicStream } from './server/services/anthropicProviderCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -100,6 +100,7 @@ type AiGenerateOptions = {
   responseSchema?: any;
   webSearch?: boolean;
   timeoutMs?: number;
+  reasoningEffort?: 'low' | 'medium' | 'high';
 };
 type AiGenerateResult = {
   text: string;
@@ -118,7 +119,7 @@ function getProviderCooldownKey(provider: AiProvider, options: AiGenerateOptions
 }
 const AI_PROVIDER_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_PROVIDER_COOLDOWN_MS, 90000, 15000, 900000);
 const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_MS, 900000, 60000, 900000);
-const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 30000, 8000, 60000);
+const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 80000, 8000, 90000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
 const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5').trim();
@@ -561,6 +562,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       imageDataUri: options.imageDataUri,
       maxOutputTokens: options.maxOutputTokens || 2500,
       temperature: options.temperature,
+      reasoningEffort: options.reasoningEffort || 'low',
     });
   } else if (provider === 'openai' && options.webSearch) {
     url = 'https://api.openai.com/v1/responses';
@@ -616,6 +618,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
         ...(provider === 'anthropic' ? {
           'x-api-key': apiKey,
           'anthropic-version': ANTHROPIC_API_VERSION,
+          'Accept': 'text/event-stream',
         } : { Authorization: `Bearer ${apiKey}` }),
         ...(provider === 'openrouter' ? {
           'HTTP-Referer': (process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL) ? process.env.APP_URL : 'http://localhost:3000'),
@@ -636,11 +639,18 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
   }
 
   if (provider === 'anthropic') {
-    const raw = await response.json().catch(() => ({}));
-    const text = extractAnthropicResponseText(raw);
-    if (raw?.stop_reason === 'max_tokens') throw new AiProviderError(provider, 'ANTHROPIC_OUTPUT_TRUNCATED', 502, 'max_tokens');
-    if (!text) throw new AiProviderError(provider, 'ANTHROPIC_EMPTY_RESPONSE', 502, 'empty_response');
-    return { text, provider, model: String(raw?.model || model), sources: [], raw };
+    const streamed = await readAnthropicStream(response);
+    if (streamed.stopReason === 'max_tokens') {
+      throw new AiProviderError(provider, 'ANTHROPIC_OUTPUT_TRUNCATED', 502, 'max_tokens');
+    }
+    if (!streamed.text) throw new AiProviderError(provider, 'ANTHROPIC_EMPTY_RESPONSE', 502, 'empty_response');
+    return {
+      text: streamed.text,
+      provider,
+      model: streamed.model || model,
+      sources: [],
+      raw: { model: streamed.model || model, stop_reason: streamed.stopReason },
+    };
   }
 
   if (provider === 'openrouter') {
@@ -2034,7 +2044,7 @@ type ThreatIntelligenceFeed = {
   model: string;
 };
 const THREAT_INTELLIGENCE_TTL_MS = 24 * 60 * 60 * 1000;
-const THREAT_INTELLIGENCE_TIMEOUT_MS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TIMEOUT_MS, 45000, 10000, 60000);
+const THREAT_INTELLIGENCE_TIMEOUT_MS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TIMEOUT_MS, 80000, 10000, 90000);
 const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
   {
     id: 'seed-deepfake-video',
@@ -2245,6 +2255,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       responseSchema: schema,
       webSearch: true,
       maxOutputTokens: 7000,
+      reasoningEffort: 'low',
       timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,
     });
     const response = generated;
@@ -2378,7 +2389,8 @@ Chỉ trích dẫn bằng chứng thực có trong nội dung, không bịa câu
       messages: [{ role: 'user', content: contents }],
       jsonMode: true,
       responseSchema: threatMessageAnalysisSchema,
-      maxOutputTokens: 2200,
+      maxOutputTokens: 3000,
+      reasoningEffort: 'low',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const parsed = parseAiJson(response.text);
@@ -2713,7 +2725,8 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       imageDataUri: hasImage ? `data:${mimeType};base64,${imageBase64.replace(/^data:[^;]+;base64,/i, '')}` : undefined,
       jsonMode: true,
       responseSchema: generateConfig.responseSchema,
-      maxOutputTokens: 3500,
+      maxOutputTokens: 6500,
+      reasoningEffort: 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const response: any = generated;
@@ -3175,8 +3188,8 @@ Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này kh
     const generated = await generateAiWithFailover({
       systemPrompt: systemInstruction,
       messages: chatMessages,
-      maxOutputTokens: 600,
-      temperature: 0.7,
+      maxOutputTokens: 900,
+      reasoningEffort: 'low',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const response: any = generated;
