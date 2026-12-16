@@ -6,6 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
+import { buildAnthropicRequestBody, extractAnthropicResponseText } from './server/services/anthropicProviderCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -87,7 +88,7 @@ const getGeminiClient = () => {
 };
 
 // Multi-provider AI failover: one provider per request, never parallel fan-out.
-type AiProvider = 'gemini' | 'openrouter' | 'openai' | 'deepseek';
+type AiProvider = 'anthropic' | 'gemini' | 'openrouter' | 'openai' | 'deepseek';
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 type AiGenerateOptions = {
   systemPrompt: string;
@@ -120,6 +121,8 @@ const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_M
 const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 30000, 8000, 60000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
+const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
+const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
 // Search grounding may have a separate zero quota from text/image generation. Disabled unless explicitly enabled.
 const GEMINI_SEARCH_GROUNDING_ENABLED = process.env.GEMINI_SEARCH_GROUNDING_ENABLED === 'true';
 const OPENAI_MODEL = (process.env.OPENAI_MODEL || 'gpt-6.1-terra').trim();
@@ -131,22 +134,24 @@ const OPENROUTER_DAILY_COOLDOWN_MS = parseBoundedTimeout(process.env.OPENROUTER_
 
 function getConfiguredAiProviders(): AiProvider[] {
   const configured: Record<AiProvider, boolean> = {
+    anthropic: isUsableApiKey(process.env.ANTHROPIC_API_KEY),
     gemini: Boolean(getGeminiClient()),
     openrouter: isUsableApiKey(process.env.OPENROUTER_API_KEY),
     openai: Boolean(process.env.OPENAI_API_KEY?.trim() && process.env.OPENAI_API_KEY.trim() !== 'MY_OPENAI_API_KEY'),
     deepseek: Boolean(process.env.DEEPSEEK_API_KEY?.trim() && process.env.DEEPSEEK_API_KEY.trim() !== 'MY_DEEPSEEK_API_KEY'),
   };
-  const rawOrder = (process.env.AI_PROVIDER_ORDER || 'gemini,openrouter,openai,deepseek').toLowerCase();
+  const rawOrder = (process.env.AI_PROVIDER_ORDER || 'anthropic').toLowerCase();
   const requested = rawOrder.split(',').map((value) => value.trim()).filter(Boolean) as AiProvider[];
   const validOrder: AiProvider[] = [];
   for (const provider of requested) {
-    if (['gemini', 'openrouter', 'openai', 'deepseek'].includes(provider) && configured[provider] && !validOrder.includes(provider)) validOrder.push(provider);
+    if (['anthropic', 'gemini', 'openrouter', 'openai', 'deepseek'].includes(provider) && configured[provider] && !validOrder.includes(provider)) validOrder.push(provider);
   }
   // Strict allowlist: only providers explicitly listed in AI_PROVIDER_ORDER are eligible.
   return validOrder;
 }
 
 function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri'>): string {
+  if (provider === 'anthropic') return ANTHROPIC_MODEL;
   if (provider === 'gemini') return GEMINI_MODEL;
   if (provider === 'openrouter') return options?.imageDataUri ? OPENROUTER_IMAGE_MODEL : OPENROUTER_TEXT_MODEL;
   if (provider === 'openai') return options?.webSearch ? OPENAI_WEB_SEARCH_MODEL : OPENAI_MODEL;
@@ -418,7 +423,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
   const model = getProviderModel(provider, options);
   const timeoutMs = options.timeoutMs || AI_REQUEST_TIMEOUT_MS;
   const searchUnavailable = options.webSearch && (
-    provider === 'deepseek' || (provider === 'gemini' && !GEMINI_SEARCH_GROUNDING_ENABLED)
+    provider === 'anthropic' || provider === 'deepseek' || (provider === 'gemini' && !GEMINI_SEARCH_GROUNDING_ENABLED)
   );
   const providerInstruction = searchUnavailable
     ? `${options.systemPrompt}\n\nGIỚI HẠN NGUỒN: Yêu cầu này KHÔNG có tìm kiếm web đang hoạt động. Không nói đã tra cứu thông tin mới, không tự tạo nguồn hoặc khẳng định xu hướng mới đã xảy ra. Mọi tình huống phải được gắn proactive_scenario và ghi rõ chỉ là giả định phòng ngừa chưa xác minh.`
@@ -547,16 +552,29 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     );
   }
 
-  const apiKey = (provider === 'openai'
-    ? process.env.OPENAI_API_KEY
-    : provider === 'deepseek'
-      ? process.env.DEEPSEEK_API_KEY
-      : process.env.OPENROUTER_API_KEY)?.trim();
-  if (!isUsableApiKey(apiKey)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+  const apiKeyValue = provider === 'anthropic'
+    ? process.env.ANTHROPIC_API_KEY
+    : provider === 'openai'
+      ? process.env.OPENAI_API_KEY
+      : provider === 'deepseek'
+        ? process.env.DEEPSEEK_API_KEY
+        : process.env.OPENROUTER_API_KEY;
+  if (!isUsableApiKey(apiKeyValue)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+  const apiKey = String(apiKeyValue).trim();
 
   let url: string;
   let body: any;
-  if (provider === 'openai' && options.webSearch) {
+  if (provider === 'anthropic') {
+    const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
+    url = new URL('/v1/messages', anthropicBaseUrl).toString();
+    body = buildAnthropicRequestBody({
+      model, systemPrompt,
+      messages: messages.filter((message) => message.role !== 'system'),
+      imageDataUri: options.imageDataUri,
+      maxOutputTokens: options.maxOutputTokens || 2500,
+      temperature: options.temperature,
+    });
+  } else if (provider === 'openai' && options.webSearch) {
     url = 'https://api.openai.com/v1/responses';
     body = {
       model,
@@ -607,7 +625,10 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        ...(provider === 'anthropic' ? {
+          'x-api-key': apiKey,
+          'anthropic-version': ANTHROPIC_API_VERSION,
+        } : { Authorization: `Bearer ${apiKey}` }),
         ...(provider === 'openrouter' ? {
           'HTTP-Referer': (process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL) ? process.env.APP_URL : 'http://localhost:3000'),
           'X-OpenRouter-Title': 'Deepfake Scanner - Trung tam An toan So',
@@ -624,6 +645,14 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     const errorPayload = await response.json().catch(() => ({}));
     const providerMessage = String(errorPayload?.error?.message || errorPayload?.message || `HTTP ${response.status}`);
     throw new AiProviderError(provider, providerMessage, response.status, String(errorPayload?.error?.code || errorPayload?.error?.type || ''), parseProviderRetryAfter(response));
+  }
+
+  if (provider === 'anthropic') {
+    const raw = await response.json().catch(() => ({}));
+    const text = extractAnthropicResponseText(raw);
+    if (raw?.stop_reason === 'max_tokens') throw new AiProviderError(provider, 'ANTHROPIC_OUTPUT_TRUNCATED', 502, 'max_tokens');
+    if (!text) throw new AiProviderError(provider, 'ANTHROPIC_EMPTY_RESPONSE', 502, 'empty_response');
+    return { text, provider, model: String(raw?.model || model), sources: [], raw };
   }
 
   if (provider === 'openrouter') {
