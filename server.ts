@@ -121,7 +121,7 @@ const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_M
 const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 30000, 8000, 60000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
-const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
+const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5').trim();
 const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
 // Search grounding may have a separate zero quota from text/image generation. Disabled unless explicitly enabled.
 const GEMINI_SEARCH_GROUNDING_ENABLED = process.env.GEMINI_SEARCH_GROUNDING_ENABLED === 'true';
