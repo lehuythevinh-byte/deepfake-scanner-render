@@ -67,11 +67,11 @@ test('extracts only text blocks from a Messages API response', () => {
 
 test('reads Anthropic SSE text deltas and captures model/stop reason', async () => {
   const frames = [
-    'event: message_start\\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5"}}\\n\\n',
-    'event: content_block_delta\\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\\"ok\\\":"}}\\n\\n',
-    'event: content_block_delta\\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"true}"}}\\n\\n',
-    'event: message_delta\\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\\n\\n',
-    'event: message_stop\\ndata: {"type":"message_stop"}\\n\\n',
+    'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5"}}\n\n',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\\"ok\\\":"}}\n\n',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"true}"}}\n\n',
+    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n',
+    'event: message_stop\ndata: {"type":"message_stop"}\n\n',
   ];
   const stream = new ReadableStream({
     start(controller) {
@@ -86,7 +86,7 @@ test('reads Anthropic SSE text deltas and captures model/stop reason', async () 
 });
 
 test('turns Anthropic streaming error events into a safe error object', async () => {
-  const frame = 'event: error\\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded","status":529}}\\n\\n';
+  const frame = 'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded","status":529}}\n\n';
   const stream = new ReadableStream({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(frame));
