@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Unit and regression tests
+        run: npm test
       - name: TypeScript check
         run: npm run lint
       - name: Production build
