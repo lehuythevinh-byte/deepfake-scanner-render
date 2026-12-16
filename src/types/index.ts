@@ -119,6 +119,20 @@ export interface ActionGuidanceSection {
   step4GetHelp: string[];
 }
 
+export interface MediaProvenanceReport {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** SHA-256 of the original uploaded bytes; this is a file fingerprint, not an authenticity score. */
+  sha256: string | null;
+  c2pa: {
+    markerStatus: 'found' | 'not_found' | 'malformed' | 'unsupported';
+    markers: string[];
+    /** Marker discovery only. No manifest signature or signer trust validation is performed. */
+    verification: 'not_performed';
+  };
+}
+
 export interface ThreatScanResult {
   reportId?: string;
   analyzedAt?: string;
@@ -144,6 +158,7 @@ export interface ThreatScanResult {
   verificationGuidance?: string[];
   videoFrameSamples?: Array<{ frameIndex: number; timestampSeconds: number }>;
   videoDurationSeconds?: number;
+  mediaProvenance?: MediaProvenanceReport;
 }
 
 // Backward-compatible alias for existing components
