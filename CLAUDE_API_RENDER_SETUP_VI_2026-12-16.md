@@ -4,7 +4,7 @@
 - Website và backend tiếp tục chạy trên Render.
 - Backend Node.js gọi Anthropic Claude Messages API từ server.
 - Trình duyệt không nhận API key và không gọi trực tiếp Anthropic.
-- Provider ưu tiên đặt là `anthropic`; không tự chuyển sang Gemini/OpenAI trừ khi chủ dự án chủ động thêm provider vào `AI_PROVIDER_ORDER`.
+- Provider ưu tiên là `anthropic`; Gemini chỉ là dự phòng để website không mất chức năng khi Claude key chưa được cấu hình hoặc Claude tạm thời lỗi. Không có dự phòng OpenAI/DeepSeek trừ khi chủ dự án chủ động thêm.
 
 ## Biến môi trường cần đặt trên Render
 Vào dịch vụ `deepfake-scanner-safety-center` > Environment và thêm:
@@ -14,7 +14,7 @@ Vào dịch vụ `deepfake-scanner-safety-center` > Environment và thêm:
 | `ANTHROPIC_API_KEY` | API key tạo trong Claude Console (giữ bí mật) |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
 | `ANTHROPIC_API_VERSION` | `2026-10-21` |
-| `AI_PROVIDER_ORDER` | `anthropic` |
+| `AI_PROVIDER_ORDER` | `anthropic,gemini` |
 
 Không gửi API key vào chat, commit lên GitHub, đặt trong React/Vite, hoặc đưa vào `render.yaml`. `render.yaml` chỉ khai báo placeholder `sync: false`.
 
