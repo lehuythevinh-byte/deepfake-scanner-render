@@ -1,5 +1,5 @@
 const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-const MAX_IMAGE_BASE64_CHARS = 5 * 1024 * 1024;
+const MAX_IMAGE_BASE64_CHARS = 10 * 1024 * 1024;
 
 export function parseAnthropicImageDataUri(imageDataUri) {
   if (typeof imageDataUri !== 'string' || !imageDataUri) return null;
@@ -29,7 +29,7 @@ export function buildAnthropicRequestBody(options) {
     const userMessage = normalizedMessages[lastUserIndex];
     normalizedMessages[lastUserIndex] = { ...userMessage, content: [imageBlock, { type: 'text', text: userMessage.content }] };
   }
-  return { model, max_tokens: maxTokens, system, messages: normalizedMessages, ...(Number.isFinite(options?.temperature) ? { temperature: Math.min(1, Math.max(0, Number(options.temperature))) } : {}) };
+  return { model, max_tokens: maxTokens, system, messages: normalizedMessages };
 }
 
 export function extractAnthropicResponseText(payload) {
