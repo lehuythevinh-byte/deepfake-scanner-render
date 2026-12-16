@@ -2546,8 +2546,12 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
    - Không giới hạn suy luận vào một danh sách/mã kịch bản cố định.
    - Nếu có recentThreatIntelligence trong dữ liệu, dùng nó như bối cảnh tham khảo bổ sung, không phải taxonomy đóng và không coi giả định là sự thật đã xác minh.
    - Tự mô tả các thủ thuật hoặc tổ hợp thủ thuật mà bằng chứng hiện tại gợi ý, kể cả các biến thể mới và cách diễn đạt tinh vi không trùng từ khóa phổ biến.
-   - matchedScenarioCodes là danh sách nhãn mô tả ngắn do AI tạo cho từng mô hình rủi ro đang thấy, không phải mã được chọn từ một bộ cố định.
-   - Chỉ nêu nhãn khi có căn cứ trong nội dung; nêu rõ phần chưa thể xác minh và tránh suy diễn từ một dấu hiệu đơn lẻ.`;
+   - matchedScenarioCodes là danh sách tên ngắn, dễ hiểu bằng tiếng Việt mô tả các dấu hiệu rủi ro đáng chú ý trong nội dung.
+   - Viết như cách giải thích cho học sinh THCS; dùng từ phổ thông, tránh thuật ngữ kỹ thuật, mã nội bộ và câu dài.
+   - Ví dụ nhãn phù hợp: "Có dấu hiệu giả mạo người quen", "Tin nhắn thúc giục chuyển tiền", "Yêu cầu cung cấp mã OTP", "Liên kết có dấu hiệu đáng ngờ", "Thông tin chưa được xác minh".
+   - Mỗi nhãn chỉ nên dài khoảng 3–8 từ, nêu đúng dấu hiệu cụ thể; không đặt tên chung chung như "Rủi ro AI" hoặc "Kịch bản nguy hiểm".
+   - Chỉ nêu nhãn khi có căn cứ trong nội dung; nêu rõ phần chưa thể xác minh và tránh suy diễn từ một dấu hiệu đơn lẻ.
+   - Không khẳng định nội dung là giả, deepfake hay lừa đảo chỉ dựa trên một dấu hiệu.`;
 
     const parts: any[] = [];
     if (hasImage) {
