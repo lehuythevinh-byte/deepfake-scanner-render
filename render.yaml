@@ -21,7 +21,7 @@ services:
       - key: DATABASE_POOLER_MODE
         value: transaction
       - key: AI_PROVIDER_ORDER
-        value: anthropic
+        value: anthropic,gemini
       - key: AI_QUOTA_COOLDOWN_MS
         value: '900000'
       - key: AI_AUTH_BILLING_COOLDOWN_MS
