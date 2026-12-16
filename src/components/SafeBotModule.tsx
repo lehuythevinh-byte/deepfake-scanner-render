@@ -87,7 +87,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         const botReply: ChatMessage = {
           id: String(Date.now() + 1),
           role: 'assistant',
-          content: data.message || 'Gemini API chưa trả về câu trả lời. Hãy kiểm tra trạng thái API rồi thử lại.',
+          content: data.message || 'Claude API chưa trả về câu trả lời. Hãy kiểm tra trạng thái API rồi thử lại.',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
         setMessages((prev) => [...prev, botReply]);
@@ -97,7 +97,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       const botReply: ChatMessage = {
         id: String(Date.now() + 1),
         role: 'assistant',
-        content: err?.message || 'Không kết nối được Gemini API. SafeBot chưa tạo câu trả lời cho yêu cầu này.',
+        content: err?.message || 'Không kết nối được Claude API. SafeBot chưa tạo câu trả lời cho yêu cầu này.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, botReply]);
@@ -144,7 +144,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
 
       {aiConfigured === false && (
         <div role="alert" className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-800/60 text-xs text-amber-100">
-          <strong>Gemini API chưa được cấu hình.</strong> SafeBot sẽ không dùng câu trả lời soạn sẵn thay cho AI. Hãy cấu hình GEMINI_API_KEY trên máy chủ để bật trợ lý.
+          <strong>Claude API chưa được cấu hình.</strong> SafeBot sẽ không dùng câu trả lời soạn sẵn thay cho AI. Hãy cấu hình ANTHROPIC_API_KEY trên máy chủ để bật trợ lý.
         </div>
       )}
 
