@@ -28,7 +28,7 @@ type AIAnalysis = {
   immediateActions: string[];
   limitations: string;
   intelligenceUpdatedAt?: string | null;
-  aiProvider?: 'gemini' | 'openai' | 'deepseek';
+  aiProvider?: 'anthropic' | string;
   aiModel?: string;
 };
 
@@ -168,7 +168,7 @@ export const MessageRiskCheck: React.FC = () => {
           <textarea id="message-risk-input" value={message} onChange={(event) => { setMessage(event.target.value); setError(''); }} rows={8} maxLength={10000} placeholder="Dán tin nhắn, lời thoại được chép lại hoặc nội dung bài đăng. Có thể xóa tên, số điện thoại và thông tin cá nhân trước khi gửi…" className="w-full rounded-xl border border-slate-700 bg-[#0b1424] px-4 py-3 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#55DDF2]/60 focus:ring-2 focus:ring-[#55DDF2]/10 resize-y" />
           <label className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-[11px] leading-relaxed text-amber-100/90 cursor-pointer">
             <input type="checkbox" checked={agreedToSend} onChange={(event) => setAgreedToSend(event.target.checked)} className="mt-0.5 accent-cyan-400" />
-            <span>Tôi hiểu nội dung sẽ được gửi đến máy chủ và một nhà cung cấp AI đã cấu hình (Gemini, OpenAI hoặc DeepSeek). Nếu nhà cung cấp đang lỗi/quá tải, máy chủ có thể lần lượt chuyển yêu cầu sang nhà cung cấp dự phòng khác. Không gửi mật khẩu, mã OTP, số giấy tờ hoặc thông tin riêng tư không cần thiết.</span>
+            <span>Tôi hiểu nội dung sẽ được gửi đến máy chủ và Claude API (Anthropic) để phân tích. Nếu Claude API đang lỗi hoặc quá tải, lượt phân tích sẽ dừng và không chuyển sang nhà cung cấp AI khác. Không gửi mật khẩu, mã OTP, số giấy tờ hoặc thông tin riêng tư không cần thiết.</span>
           </label>
           {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
           <div className="flex flex-wrap gap-2">
