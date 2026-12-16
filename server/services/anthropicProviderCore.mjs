@@ -18,6 +18,8 @@ export function buildAnthropicRequestBody(options) {
   const system = String(options?.systemPrompt || '').trim();
   const messages = Array.isArray(options?.messages) ? options.messages : [];
   const maxTokens = Number(options?.maxOutputTokens ?? 2500);
+  const requestedEffort = String(options?.reasoningEffort || 'low');
+  const effort = ['low', 'medium', 'high'].includes(requestedEffort) ? requestedEffort : 'low';
   if (!model) throw new TypeError('ANTHROPIC_MODEL_REQUIRED');
   if (!system) throw new TypeError('ANTHROPIC_SYSTEM_PROMPT_REQUIRED');
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 128000) throw new RangeError('ANTHROPIC_MAX_TOKENS_INVALID');
@@ -29,7 +31,96 @@ export function buildAnthropicRequestBody(options) {
     const userMessage = normalizedMessages[lastUserIndex];
     normalizedMessages[lastUserIndex] = { ...userMessage, content: [imageBlock, { type: 'text', text: userMessage.content }] };
   }
-  return { model, max_tokens: maxTokens, system, messages: normalizedMessages };
+  return {
+    model,
+    max_tokens: maxTokens,
+    system,
+    messages: normalizedMessages,
+    stream: true,
+    thinking: { type: 'adaptive' },
+    output_config: { effort },
+  };
+}
+
+export async function readAnthropicStream(response) {
+  if (!response?.body || typeof response.body.getReader !== 'function') {
+    throw new TypeError('ANTHROPIC_STREAM_BODY_MISSING');
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let eventName = '';
+  let dataLines = [];
+  let text = '';
+  let model = '';
+  let stopReason = null;
+
+  const dispatch = () => {
+    if (!dataLines.length) {
+      eventName = '';
+      return;
+    }
+    const raw = dataLines.join('\\n');
+    dataLines = [];
+    if (raw === '[DONE]') {
+      eventName = '';
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      throw new Error('ANTHROPIC_STREAM_INVALID_EVENT');
+    }
+
+    if (eventName === 'error' || payload?.type === 'error') {
+      const providerError = payload?.error || {};
+      const error = new Error(String(providerError.message || 'ANTHROPIC_STREAM_ERROR'));
+      error.name = 'AnthropicStreamError';
+      error.status = Number(providerError.status) || undefined;
+      error.code = String(providerError.type || 'stream_error');
+      throw error;
+    }
+    if (payload?.type === 'message_start' && payload?.message?.model) {
+      model = String(payload.message.model);
+    }
+    if (payload?.type === 'content_block_delta' && payload?.delta?.type === 'text_delta') {
+      text += String(payload.delta.text || '');
+    }
+    if (payload?.type === 'message_delta' && payload?.delta?.stop_reason) {
+      stopReason = String(payload.delta.stop_reason);
+    }
+    eventName = '';
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\\r?\\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line) {
+          dispatch();
+        } else if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer) {
+      if (buffer.startsWith('event:')) eventName = buffer.slice(6).trim();
+      else if (buffer.startsWith('data:')) dataLines.push(buffer.slice(5).trimStart());
+    }
+    dispatch();
+  } finally {
+    try { reader.releaseLock(); } catch { /* stream already closed */ }
+  }
+
+  return { text: text.trim(), model, stopReason };
 }
 
 export function extractAnthropicResponseText(payload) {
