@@ -8,6 +8,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-5-5
+      - key: ANTHROPIC_API_VERSION
+        value: '2026-10-21'
       - key: GEMINI_API_KEY
         sync: false
       - key: DATABASE_URL
@@ -21,7 +27,7 @@ services:
       - key: GEMINI_FALLBACK_MODEL
         value: gemini-3.1-flash-lite
       - key: AI_PROVIDER_ORDER
-        value: gemini
+        value: anthropic,gemini
       - key: GEMINI_SEARCH_GROUNDING_ENABLED
         value: 'false'
       - key: AI_QUOTA_COOLDOWN_MS
