@@ -1090,15 +1090,18 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 <div className="p-3.5 rounded-xl bg-[#101C32] border border-amber-500/40 space-y-1.5">
                   <span className="text-[10px] uppercase font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Mô hình rủi ro AI nhận thấy:</span>
+                    <span>Những dấu hiệu đáng chú ý:</span>
                   </span>
                   <div className="flex flex-wrap gap-2 pt-1">
                     {threatResult.matchedScenarioCodes.map((scenarioLabel, index) => (
                       <span key={`${scenarioLabel}-${index}`} className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-semibold border border-amber-500/30">
-                        {scenarioLabel.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}
+                        {scenarioLabel.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '').replace(/[_-]+/g, ' ').trim()}
                       </span>
                     ))}
                   </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed pt-1">
+                    Đây là những dấu hiệu AI nhận thấy trong nội dung đã gửi, không phải kết luận chắc chắn nội dung là giả.
+                  </p>
                 </div>
               )}
 
