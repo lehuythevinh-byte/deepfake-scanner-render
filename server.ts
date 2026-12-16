@@ -7,6 +7,11 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { runMigrations } from './scripts/migrate.mjs';
+import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
+import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
+import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
+import { buildAnthropicRequestBody, extractAnthropicResponseText } from './server/services/anthropicProviderCore.mjs';
+import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -87,7 +92,7 @@ const getGeminiClient = () => {
 };
 
 // Multi-provider AI failover: one provider per request, never parallel fan-out.
-type AiProvider = 'gemini' | 'openrouter' | 'openai' | 'deepseek';
+type AiProvider = 'anthropic' | 'gemini' | 'openrouter' | 'openai' | 'deepseek';
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 type AiGenerateOptions = {
   systemPrompt: string;
@@ -120,6 +125,8 @@ const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_M
 const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 30000, 8000, 60000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
+const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
+const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
 // Search grounding may have a separate zero quota from text/image generation. Disabled unless explicitly enabled.
 const GEMINI_SEARCH_GROUNDING_ENABLED = process.env.GEMINI_SEARCH_GROUNDING_ENABLED === 'true';
 const OPENAI_MODEL = (process.env.OPENAI_MODEL || 'gpt-6.1-terra').trim();
@@ -131,22 +138,24 @@ const OPENROUTER_DAILY_COOLDOWN_MS = parseBoundedTimeout(process.env.OPENROUTER_
 
 function getConfiguredAiProviders(): AiProvider[] {
   const configured: Record<AiProvider, boolean> = {
+    anthropic: isUsableApiKey(process.env.ANTHROPIC_API_KEY),
     gemini: Boolean(getGeminiClient()),
     openrouter: isUsableApiKey(process.env.OPENROUTER_API_KEY),
     openai: Boolean(process.env.OPENAI_API_KEY?.trim() && process.env.OPENAI_API_KEY.trim() !== 'MY_OPENAI_API_KEY'),
     deepseek: Boolean(process.env.DEEPSEEK_API_KEY?.trim() && process.env.DEEPSEEK_API_KEY.trim() !== 'MY_DEEPSEEK_API_KEY'),
   };
-  const rawOrder = (process.env.AI_PROVIDER_ORDER || 'gemini,openrouter,openai,deepseek').toLowerCase();
+  const rawOrder = (process.env.AI_PROVIDER_ORDER || 'anthropic').toLowerCase();
   const requested = rawOrder.split(',').map((value) => value.trim()).filter(Boolean) as AiProvider[];
   const validOrder: AiProvider[] = [];
   for (const provider of requested) {
-    if (['gemini', 'openrouter', 'openai', 'deepseek'].includes(provider) && configured[provider] && !validOrder.includes(provider)) validOrder.push(provider);
+    if (['anthropic', 'gemini', 'openrouter', 'openai', 'deepseek'].includes(provider) && configured[provider] && !validOrder.includes(provider)) validOrder.push(provider);
   }
   // Strict allowlist: only providers explicitly listed in AI_PROVIDER_ORDER are eligible.
   return validOrder;
 }
 
 function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri'>): string {
+  if (provider === 'anthropic') return ANTHROPIC_MODEL;
   if (provider === 'gemini') return GEMINI_MODEL;
   if (provider === 'openrouter') return options?.imageDataUri ? OPENROUTER_IMAGE_MODEL : OPENROUTER_TEXT_MODEL;
   if (provider === 'openai') return options?.webSearch ? OPENAI_WEB_SEARCH_MODEL : OPENAI_MODEL;
@@ -418,7 +427,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
   const model = getProviderModel(provider, options);
   const timeoutMs = options.timeoutMs || AI_REQUEST_TIMEOUT_MS;
   const searchUnavailable = options.webSearch && (
-    provider === 'deepseek' || (provider === 'gemini' && !GEMINI_SEARCH_GROUNDING_ENABLED)
+    provider === 'anthropic' || provider === 'deepseek' || (provider === 'gemini' && !GEMINI_SEARCH_GROUNDING_ENABLED)
   );
   const providerInstruction = searchUnavailable
     ? `${options.systemPrompt}\n\nGIỚI HẠN NGUỒN: Yêu cầu này KHÔNG có tìm kiếm web đang hoạt động. Không nói đã tra cứu thông tin mới, không tự tạo nguồn hoặc khẳng định xu hướng mới đã xảy ra. Mọi tình huống phải được gắn proactive_scenario và ghi rõ chỉ là giả định phòng ngừa chưa xác minh.`
@@ -547,16 +556,29 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     );
   }
 
-  const apiKey = (provider === 'openai'
-    ? process.env.OPENAI_API_KEY
-    : provider === 'deepseek'
-      ? process.env.DEEPSEEK_API_KEY
-      : process.env.OPENROUTER_API_KEY)?.trim();
-  if (!isUsableApiKey(apiKey)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+  const apiKeyValue = provider === 'anthropic'
+    ? process.env.ANTHROPIC_API_KEY
+    : provider === 'openai'
+      ? process.env.OPENAI_API_KEY
+      : provider === 'deepseek'
+        ? process.env.DEEPSEEK_API_KEY
+        : process.env.OPENROUTER_API_KEY;
+  if (!isUsableApiKey(apiKeyValue)) throw new AiProviderError(provider, `${provider.toUpperCase()}_API_KEY_MISSING`, 401, 'missing_key');
+  const apiKey = String(apiKeyValue).trim();
 
   let url: string;
   let body: any;
-  if (provider === 'openai' && options.webSearch) {
+  if (provider === 'anthropic') {
+    url = `${(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '')}/v1/messages`;
+    body = buildAnthropicRequestBody({
+      model,
+      systemPrompt,
+      messages: messages.filter((message) => message.role !== 'system'),
+      imageDataUri: options.imageDataUri,
+      maxOutputTokens: options.maxOutputTokens || 2500,
+      temperature: options.temperature,
+    });
+  } else if (provider === 'openai' && options.webSearch) {
     url = 'https://api.openai.com/v1/responses';
     body = {
       model,
@@ -607,7 +629,10 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        ...(provider === 'anthropic' ? {
+          'x-api-key': apiKey,
+          'anthropic-version': ANTHROPIC_API_VERSION,
+        } : { Authorization: `Bearer ${apiKey}` }),
         ...(provider === 'openrouter' ? {
           'HTTP-Referer': (process.env.APP_URL && !/^MY_/i.test(process.env.APP_URL) ? process.env.APP_URL : 'http://localhost:3000'),
           'X-OpenRouter-Title': 'Deepfake Scanner - Trung tam An toan So',
@@ -624,6 +649,16 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     const errorPayload = await response.json().catch(() => ({}));
     const providerMessage = String(errorPayload?.error?.message || errorPayload?.message || `HTTP ${response.status}`);
     throw new AiProviderError(provider, providerMessage, response.status, String(errorPayload?.error?.code || errorPayload?.error?.type || ''), parseProviderRetryAfter(response));
+  }
+
+  if (provider === 'anthropic') {
+    const raw = await response.json().catch(() => ({}));
+    const text = extractAnthropicResponseText(raw);
+    if (raw?.stop_reason === 'max_tokens') {
+      throw new AiProviderError(provider, 'ANTHROPIC_OUTPUT_TRUNCATED', 502, 'max_tokens');
+    }
+    if (!text) throw new AiProviderError(provider, 'ANTHROPIC_EMPTY_RESPONSE', 502, 'empty_response');
+    return { text, provider, model: String(raw?.model || model), sources: [], raw };
   }
 
   if (provider === 'openrouter') {
@@ -865,13 +900,9 @@ async function ensureDatabase(): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   if (!databaseInitPromise) {
     databaseInitPromise = (async () => {
-      // 1. Chạy tự động script migration idempotency (bảo toàn 100% dữ liệu hiện có)
-      try {
-        await runMigrations(dbPool);
-      } catch (migErr: any) {
-        console.warn('[Postgres] Automated migration notice:', migErr?.message || migErr);
-      }
-
+      // Bootstrap the referenced user table before running migrations. This also
+      // repairs databases where an old migration ledger exists but app_users was
+      // recreated separately; CREATE IF NOT EXISTS never overwrites user rows.
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_users (
           id BIGSERIAL PRIMARY KEY,
@@ -885,6 +916,18 @@ async function ensureDatabase(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
+
+      // Apply all numbered migrations in order and report failures explicitly.
+      // The scanner remains available if an optional admin/survey migration fails.
+      try {
+        const migrationResult = await runMigrations(dbPool);
+        console.info('[Postgres] Migration runner completed', JSON.stringify({
+          applied: migrationResult?.applied?.length || 0,
+          skipped: migrationResult?.skipped?.length || 0,
+        }));
+      } catch (migErr: any) {
+        console.error('[Postgres] Automated migration failed:', String(migErr?.message || migErr).slice(0, 240));
+      }
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_sessions (
           id BIGSERIAL PRIMARY KEY,
@@ -2001,6 +2044,7 @@ type DynamicThreatScenario = {
   exampleMessage: string;
   signs: string[];
   safetySteps: string[];
+  sourceUrls?: string[];
 };
 type ThreatIntelligenceFeed = {
   scenarios: DynamicThreatScenario[];
@@ -2124,7 +2168,12 @@ const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
 ];
 
 let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
-  scenarios: SEED_THREAT_SCENARIOS,
+  scenarios: SEED_THREAT_SCENARIOS.map((scenario) => ({
+    ...scenario,
+    evidenceType: 'proactive_scenario',
+    sourceUrls: [],
+    summary: `Tình huống mẫu để phòng ngừa; chưa được xác minh bằng nguồn web trong lần cập nhật này. ${scenario.summary}`,
+  })),
   sources: [],
   updatedAt: new Date().toISOString(),
   // Mark the seed cache as due so the first request attempts a real AI refresh.
@@ -2152,8 +2201,9 @@ const threatScenarioResponseSchema: any = {
           exampleMessage: { type: Type.STRING },
           signs: { type: Type.ARRAY, items: { type: Type.STRING } },
           safetySteps: { type: Type.ARRAY, items: { type: Type.STRING } },
+          sourceUrls: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ['title', 'evidenceType', 'summary', 'exampleMessage', 'signs', 'safetySteps'],
+        required: ['title', 'evidenceType', 'summary', 'exampleMessage', 'signs', 'safetySteps', 'sourceUrls'],
       },
     },
     methodologyNote: { type: Type.STRING },
@@ -2212,7 +2262,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
 
 Tạo 12–15 tình huống KHÁC NHAU, đặc biệt tìm thủ thuật mới, thủ thuật kết hợp nhiều bước, cách thức né nhận diện từ khóa và các kịch bản tinh vi hơn; không được chỉ lặp lại danh sách phổ biến như xin OTP, trúng thưởng, chuyển tiền gấp. Hãy phân tích cơ chế thao túng và dấu hiệu quan sát được, không tạo hướng dẫn thực hiện lừa đảo.
 
-Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Nếu kết quả tìm kiếm chưa đủ nguồn cho một thủ thuật mới, ghi rõ đó là proactive_scenario. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
+Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông; sourceUrls là danh sách URL CHÍNH XÁC lấy từ kết quả tìm kiếm và trực tiếp hỗ trợ tình huống đó. Không được gán URL chỉ vì nguồn nói về chủ đề chung; nếu không có URL thực sự liên quan thì để sourceUrls rỗng và evidenceType phải là proactive_scenario. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
 
 Trả về JSON theo schema. Không trả lời bằng markdown, không tạo link nguồn trong trường văn bản; nguồn thực tế sẽ được lấy từ metadata trích dẫn của nhà cung cấp. Nếu không có tìm kiếm web hoặc không thu được nguồn, tuyệt đối không gắn nhãn reported_pattern hay emerging_pattern; chỉ tạo proactive_scenario và nói rõ đây là nội dung AI đề xuất để phòng ngừa, chưa được xác minh bằng nguồn mới.`;
     const generated = await generateAiWithFailover({
@@ -2229,13 +2279,20 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
+    const sources = Array.isArray(response.sources)
+      ? response.sources.filter((source: any) => /^https:\/\//i.test(String(source?.url || '')))
+      : [];
     for (const item of rawScenarios) {
       const title = String(item?.title || '').trim().slice(0, 180);
       const summary = String(item?.summary || '').trim().slice(0, 1200);
       if (!title || !summary || titles.has(title.toLocaleLowerCase('vi-VN'))) continue;
       titles.add(title.toLocaleLowerCase('vi-VN'));
-      const evidenceType = response.sources.length > 0 && ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(String(item?.evidenceType))
-        ? String(item.evidenceType) as DynamicThreatScenario['evidenceType'] : 'proactive_scenario';
+
+      // A global feed source is not enough: each reported/emerging scenario must
+      // cite at least one exact URL returned by the provider for that scenario.
+      const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
+      const evidenceType: DynamicThreatScenario['evidenceType'] = provenance.evidenceType as DynamicThreatScenario['evidenceType'];
+      const sourceUrls: string[] = provenance.sourceUrls;
       const signs = (Array.isArray(item?.signs) ? item.signs : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
       const safetySteps = (Array.isArray(item?.safetySteps) ? item.safetySteps : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 4);
       normalizedScenarios.push({
@@ -2246,20 +2303,26 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
         exampleMessage: String(item?.exampleMessage || '').trim().slice(0, 1000),
         signs,
         safetySteps,
+        sourceUrls,
       });
       if (normalizedScenarios.length >= 15) break;
     }
-    // Supplement with safe seed scenarios when the model returns fewer than 12 unique items.
+    // Seed scenarios have no per-scenario source provenance. Keep them explicitly
+    // educational/proactive even when another scenario in the feed has sources.
     if (normalizedScenarios.length < 12) {
       for (const seed of SEED_THREAT_SCENARIOS) {
         if (!titles.has(seed.title.toLocaleLowerCase('vi-VN'))) {
           titles.add(seed.title.toLocaleLowerCase('vi-VN'));
-          normalizedScenarios.push(seed);
+          normalizedScenarios.push({
+            ...seed,
+            evidenceType: 'proactive_scenario',
+            sourceUrls: [],
+            summary: `Tình huống mẫu để phòng ngừa; chưa được đối chiếu với nguồn web riêng trong lần cập nhật này. ${seed.summary}`,
+          });
           if (normalizedScenarios.length >= 12) break;
         }
       }
     }
-    const sources = response.sources || [];
     const now = Date.now();
     const feed: ThreatIntelligenceFeed = {
       scenarios: normalizedScenarios,
@@ -2270,7 +2333,17 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       model: `${response.provider}:${response.model}`,
     };
     threatIntelligenceCache = feed;
-    console.info(`[ThreatIntel] Refreshed ${normalizedScenarios.length} AI scenarios; provider=${response.provider}; groundedSources=${sources.length}`);
+    const evidenceCounts = normalizedScenarios.reduce((counts, scenario) => {
+      counts[scenario.evidenceType] += 1;
+      return counts;
+    }, { reported_pattern: 0, emerging_pattern: 0, proactive_scenario: 0 });
+    console.info('[ThreatIntel] Refresh complete', JSON.stringify({
+      scenarioCount: normalizedScenarios.length,
+      provider: response.provider,
+      sourceStatus: feed.sourceStatus,
+      groundedSources: sources.length,
+      evidenceCounts,
+    }));
     return feed;
   })();
 
@@ -2402,13 +2475,16 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     mediaType = 'image', 
     contextualNotes = '',
     postData,
-    messageData 
+    messageData,
+    videoFrameSamples: rawVideoFrameSamples,
+    videoDurationSeconds: rawVideoDurationSeconds,
   } = req.body || {};
 
   if (typeof scanMode !== 'string' || !ALLOWED_SCAN_MODES.has(scanMode)) {
     return res.status(400).json({ error: 'INVALID_SCAN_MODE', message: 'Chế độ phân tích không hợp lệ.' });
   }
 
+  let validatedImageBytes: Buffer | null = null;
   if (imageBase64 !== undefined && imageBase64 !== null && typeof imageBase64 !== 'string') {
     return res.status(400).json({ error: 'INVALID_IMAGE', message: 'Dữ liệu ảnh không đúng định dạng.' });
   }
@@ -2428,7 +2504,55 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const padding = cleanBase64.endsWith('==') ? 2 : cleanBase64.endsWith('=') ? 1 : 0;
     const estimatedBytes = Math.floor(cleanBase64.length * 3 / 4) - padding;
     if (estimatedBytes > MAX_IMAGE_BYTES) {
-      return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh vượt quá giới hạn 20MB.' });
+      return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh sau khi nén vượt quá giới hạn 20MB.' });
+    }
+    validatedImageBytes = Buffer.from(cleanBase64, 'base64');
+    if (validatedImageBytes.length !== estimatedBytes) {
+      return res.status(400).json({ error: 'INVALID_IMAGE_DATA', message: 'Dữ liệu ảnh không thể giải mã chính xác.' });
+    }
+    const imageValidation = validateImageBuffer(validatedImageBytes, mimeType, { maxBytes: MAX_IMAGE_BYTES, maxDimension: 8192, maxPixels: 40000000 });
+    const imageValidationErrors = imageValidation.errors as string[];
+    if (!imageValidation.valid) {
+      const tooLarge = imageValidationErrors.includes('IMAGE_TOO_LARGE') || imageValidationErrors.includes('IMAGE_DIMENSIONS_UNSAFE');
+      return res.status(tooLarge ? 413 : 415).json({
+        error: tooLarge ? 'IMAGE_DIMENSIONS_UNSAFE' : 'INVALID_IMAGE_STRUCTURE',
+        message: tooLarge
+          ? 'Ảnh vượt giới hạn kích thước hoặc số điểm ảnh an toàn. Hãy giảm kích thước rồi thử lại.'
+          : 'Tệp không có cấu trúc ảnh PNG, JPEG hoặc WebP hợp lệ. Hãy chọn lại ảnh gốc.',
+        details: imageValidationErrors,
+      });
+    }
+  }
+
+  let videoFrameSamples: Array<{ frameIndex: number; timestampSeconds: number }> = [];
+  let videoDurationSeconds: number | null = null;
+  if (scanMode === 'video_frame') {
+    if (!Array.isArray(rawVideoFrameSamples) || rawVideoFrameSamples.length < 1 || rawVideoFrameSamples.length > 6) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Video cần từ 1 đến 6 khung hình mẫu hợp lệ.' });
+    }
+    const duration = Number(rawVideoDurationSeconds);
+    if (!Number.isFinite(duration) || duration <= 0 || duration > 1800) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DURATION', message: 'Thời lượng video không hợp lệ.' });
+    }
+    const seenFrames = new Set<number>();
+    for (const sample of rawVideoFrameSamples) {
+      const frameIndex = Number(sample?.frameIndex);
+      const timestampSeconds = Number(sample?.timestampSeconds);
+      if (!Number.isInteger(frameIndex) || frameIndex < 0 || frameIndex > 5
+        || seenFrames.has(frameIndex) || !Number.isFinite(timestampSeconds)
+        || timestampSeconds < 0 || timestampSeconds > duration + 0.5) {
+        return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Dữ liệu thời điểm của khung hình video không hợp lệ.' });
+      }
+      seenFrames.add(frameIndex);
+      videoFrameSamples.push({ frameIndex, timestampSeconds: Number(timestampSeconds.toFixed(3)) });
+    }
+    videoFrameSamples.sort((a, b) => a.frameIndex - b.frameIndex);
+    if (videoFrameSamples.some((sample, index) => sample.frameIndex !== index)) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_FRAME_SAMPLES', message: 'Thứ tự khung hình video không hợp lệ.' });
+    }
+    videoDurationSeconds = Number(duration.toFixed(3));
+    if (!validatedImageBytes) {
+      return res.status(400).json({ error: 'VIDEO_CONTACT_SHEET_REQUIRED', message: 'Không tìm thấy ảnh tổng hợp các khung hình video.' });
     }
   }
 
@@ -2466,12 +2590,16 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       modeGuidance = `Chế độ phân tích: BÀI ĐĂNG MẠNG XÃ HỘI (Social Post Scanner). Rà soát dấu hiệu mạo danh người nổi tiếng/tổ chức, quảng cáo lừa đảo, dùng ảnh/video Deepfake tạo lòng tin, ngôn ngữ gây sợ hãi hoặc câu tương tác giật gân, bôi nhọ bạn bè.`;
     } else if (scanMode === 'message_scam') {
       modeGuidance = `Chế độ phân tích: TIN NHẮN & CUỘC GỌI ĐÁNG NGỜ (Message & Scam Scanner). Phân tích mở mọi kiểu thao túng: giả bối cảnh đáng tin, chuỗi liên hệ nhiều bước, chuyển kênh, giả giọng/hình ảnh, tín hiệu kỹ thuật bất thường, khai thác cảm xúc và các biến thể mới chưa có trong mẫu cũ. Không chỉ tìm từ khóa; trích dẫn đúng bằng chứng có trong nội dung.`;
+    } else if (scanMode === 'video_frame') {
+      modeGuidance = `Chế độ phân tích: VIDEO FRAME SCANNER. Ảnh đính kèm là một contact sheet gồm các khung hình mẫu được lấy ở nhiều thời điểm khác nhau của cùng một video; mỗi ô có nhãn Khung N và thời điểm giây. Hãy đối chiếu các khung hình theo thứ tự thời gian, nhận xét dấu hiệu nhất quán hoặc bất thường chỉ khi quan sát trực tiếp được. Khi một nhận xét chỉ áp dụng cho một ô, ghi rõ số khung hình (ví dụ Khung 2). Nếu một nhận xét gắn với một ô cụ thể, điền thêm frameIndex là chỉ số 0-based (Khung 1 = 0, Khung 2 = 1); nếu không gắn với một khung cụ thể thì bỏ trường frameIndex. Không suy diễn chuyển động liên tục giữa các mẫu, không nói đã phân tích toàn bộ video, không kết luận danh tính hoặc xác thực tuyệt đối. Metadata thời điểm do hệ thống cung cấp chỉ mô tả vị trí lấy mẫu, không phải bằng chứng video thật hay giả.`;
     } else {
       modeGuidance = `Chế độ phân tích: HÌNH ẢNH & THỊ GIÁC (Image Scanner). Nếu có ảnh, đánh giá các dấu hiệu quan sát được như tính nhất quán ánh sáng, ranh giới khuôn mặt, kết cấu và chữ trong ảnh. Không khẳng định một dấu hiệu đơn lẻ đủ chứng minh ảnh giả.`;
     }
 
     const analysisEvidence = {
       scanMode,
+      videoDurationSeconds: scanMode === 'video_frame' ? videoDurationSeconds : undefined,
+      videoFrameSamples: scanMode === 'video_frame' ? videoFrameSamples : undefined,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
       postData: scanMode === 'social_post' ? {
         platform: postData?.platform || 'Chưa chỉ định',
@@ -2513,6 +2641,9 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
    - Rủi ro đối với học sinh (Youth Risks: bắt nạt, tống tiền, ép bảo mật)
    - Nguồn và bằng chứng (OCR trích xuất, phân tích link, những thông tin CHƯA THỂ XÁC MINH)
    - Hướng dẫn an toàn theo bước: Dừng lại - Kiểm chứng - Bảo vệ - Tìm hỗ trợ.
+   - Chỉ dùng các giá trị enum đúng như schema: overallStatus = suspicious | inconclusive | no_obvious_anomalies | insufficient_data; imageAuthenticity.status = suspicious | inconclusive | no_obvious_anomalies; confidenceLevel, riskLevel và severity chỉ được là low | medium | high.
+   - youthRisks.riskTypes chỉ dùng các khóa chính xác: bullying, blackmail, privacy_breach, financial_loss, psychological_pressure, misinformation. Nếu không thấy rủi ro phù hợp, trả mảng rỗng; không tự tạo khóa mới.
+   - Nếu scanMode = video_frame, frameIndex phải là số nguyên 0-based khớp với nhãn khung hình (Khung 1 = 0); nếu nhận xét không gắn với một khung cụ thể thì bỏ frameIndex.
 3. PHÂN TÍCH KỊCH BẢN MỞ:
    - Không giới hạn suy luận vào một danh sách/mã kịch bản cố định.
    - Nếu có recentThreatIntelligence trong dữ liệu, dùng nó như bối cảnh tham khảo bổ sung, không phải taxonomy đóng và không coi giả định là sự thật đã xác minh.
@@ -2546,8 +2677,8 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       responseSchema: {
           type: Type.OBJECT,
           properties: {
-            scanMode: { type: Type.STRING },
-            overallStatus: { type: Type.STRING },
+            scanMode: { type: Type.STRING, enum: ['image', 'social_post', 'message_scam', 'video_frame', 'link'] },
+            overallStatus: { type: Type.STRING, enum: ['suspicious', 'inconclusive', 'no_obvious_anomalies', 'insufficient_data'] },
             overallStatusLabel: { type: Type.STRING },
             summary: { type: Type.STRING },
             matchedScenarioCodes: {
@@ -2557,9 +2688,9 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
             imageAuthenticity: {
               type: Type.OBJECT,
               properties: {
-                status: { type: Type.STRING },
+                status: { type: Type.STRING, enum: ['suspicious', 'inconclusive', 'no_obvious_anomalies'] },
                 statusLabel: { type: Type.STRING },
-                confidenceLevel: { type: Type.STRING },
+                confidenceLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 observations: {
                   type: Type.ARRAY,
                   items: {
@@ -2567,7 +2698,8 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
                     properties: {
                       category: { type: Type.STRING },
                       observation: { type: Type.STRING },
-                      severity: { type: Type.STRING },
+                      severity: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
+                      frameIndex: { type: Type.INTEGER },
                     },
                     required: ['category', 'observation', 'severity'],
                   },
@@ -2580,7 +2712,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 title: { type: Type.STRING },
                 deceptiveTactics: {
                   type: Type.ARRAY,
@@ -2598,7 +2730,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 suspiciousIndicators: {
                   type: Type.ARRAY,
                   items: { type: Type.STRING },
@@ -2615,10 +2747,10 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
               type: Type.OBJECT,
               properties: {
                 detected: { type: Type.BOOLEAN },
-                riskLevel: { type: Type.STRING },
+                riskLevel: { type: Type.STRING, enum: ['low', 'medium', 'high'] },
                 riskTypes: {
                   type: Type.ARRAY,
-                  items: { type: Type.STRING },
+                  items: { type: Type.STRING, enum: ['bullying', 'blackmail', 'privacy_breach', 'financial_loss', 'psychological_pressure', 'misinformation'] },
                 },
                 studentGuidance: { type: Type.STRING },
                 emergencyNotice: { type: Type.STRING },
@@ -2699,14 +2831,17 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     usedModel = generated.model;
     usedProvider = generated.provider;
 
-    let parsedData: any = {};
-    const rawText = (response.text || '{}').trim();
+    const rawText = (response.text || '').trim();
+    let rawParsed: unknown;
     try {
-      const cleanJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '');
-      parsedData = JSON.parse(cleanJson);
+      const cleanJson = rawText.replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`\s*$/i, '');
+      rawParsed = JSON.parse(cleanJson);
     } catch {
-      parsedData = JSON.parse(rawText || '{}');
+      throw new Error('AI_RESPONSE_JSON_INVALID');
     }
+    // Validate the complete response before it reaches React components. A partial
+    // provider response must not create a misleading result or crash the report UI.
+    const parsedData: any = normalizeThreatScanResult(rawParsed, scanMode, videoFrameSamples);
 
     const totalMs = Math.round(performance.now() - requestStartedAt);
     const reportId = `REP-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -2718,10 +2853,15 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     parsedData.engineUsed = usedProvider;
     parsedData.modelUsed = usedModel;
     parsedData.processingDurationMs = totalMs;
+    if (scanMode === 'video_frame') {
+      parsedData.videoFrameSamples = videoFrameSamples;
+      parsedData.videoDurationSeconds = videoDurationSeconds;
+    }
     parsedData.limitations = [
       `Phân tích đa tầng từ ${usedProvider} (${usedModel}) dựa trên các bất thường có thể quan sát được trong dữ liệu gửi lên.`,
       'Kết quả "Chưa phát hiện bất thường rõ rệt" không phải là một bảo đảm tuyệt đối rằng nội dung là thật 100%.',
       'Hệ thống phục vụ nghiên cứu và nâng cao nhận thức an toàn số học đường, không có giá trị kết luận pháp lý hay giám định tư pháp.',
+      ...(scanMode === 'video_frame' ? ['Video chỉ được đại diện bằng ' + videoFrameSamples.length + ' khung hình đã chọn trong tổng thời lượng ' + videoDurationSeconds + ' giây; hệ thống không phân tích toàn bộ luồng hình ảnh, chuyển động hoặc âm thanh.'] : []),
     ];
     parsedData.verificationGuidance = [
       'Gọi điện thoại thoại thường (SIM) đến số người thân để kiểm chứng nếu liên quan đến tiền bạc.',
@@ -2764,23 +2904,32 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     const quotaExceeded = upstreamStatus === 429;
     const notConfigured = errorText === 'AI_NOT_CONFIGURED' || errorText === 'GEMINI_API_KEY_MISSING';
     const coolingDown = errorText === 'AI_ALL_PROVIDERS_COOLDOWN';
+    const timedOut = /AI_PROVIDER_TIMEOUT|TimeoutError|AbortError/i.test(errorText);
+    const invalidAiOutput = /AI_RESPONSE_(?:SCHEMA|JSON)_INVALID/.test(errorText);
     const authOrBillingError = [401, 402, 403].includes(Number(upstreamStatus));
     const httpStatus = quotaExceeded ? 429
+      : timedOut ? 504
       : notConfigured || coolingDown || authOrBillingError || upstreamStatus === 503 ? 503 : 502;
-    const publicError = quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+    const publicError = invalidAiOutput ? 'AI_RESPONSE_INVALID'
+      : quotaExceeded ? 'GEMINI_QUOTA_EXCEEDED'
+      : timedOut ? 'AI_PROVIDER_TIMEOUT'
       : notConfigured ? 'GEMINI_API_NOT_CONFIGURED'
       : authOrBillingError ? 'GEMINI_API_CREDENTIALS_OR_BILLING_ERROR'
       : coolingDown ? 'GEMINI_API_COOLDOWN'
       : 'GEMINI_API_UNAVAILABLE';
-    const publicMessage = quotaExceeded
-      ? 'Gemini API đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả quy tắc thay thế. Hãy kiểm tra quota trong Google AI Studio rồi thử lại.'
+    const publicMessage = invalidAiOutput
+      ? 'AI trả về báo cáo thiếu hoặc sai cấu trúc nên hệ thống đã từ chối kết quả đó. Chưa có kết luận nào được lưu; hãy thử quét lại sau.'
+      : quotaExceeded
+      ? 'Nhà cung cấp AI đã chạm giới hạn lượt gọi hoặc token (429). Hệ thống không tạo kết quả thay thế. Hãy thử lại sau khi hạn mức được khôi phục.'
+      : timedOut
+      ? 'Nhà cung cấp AI phản hồi quá thời gian cho phép. Tệp không được kết luận; hãy thử lại với ảnh/video ngắn hơn hoặc ít khung hình hơn.'
       : notConfigured
-      ? 'Chưa cấu hình GEMINI_API_KEY trên máy chủ. Không thể thực hiện giám định AI.'
+      ? 'Chưa cấu hình khóa API AI trên máy chủ. Không thể thực hiện giám định AI.'
       : authOrBillingError
-      ? 'Gemini API từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra GEMINI_API_KEY và project trong Google AI Studio.'
+      ? 'Nhà cung cấp AI từ chối khóa hoặc project chưa đủ quyền/billing. Hãy kiểm tra cấu hình API trên máy chủ.'
       : coolingDown || upstreamStatus === 503
-      ? 'Gemini API hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
-      : 'Gemini API không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
+      ? 'Các nhà cung cấp AI hiện tạm thời không khả dụng hoặc đang trong thời gian chờ. Lượt quét này chưa có kết quả AI; hãy thử lại sau.'
+      : 'Nhà cung cấp AI không trả về kết quả hợp lệ. Lượt quét đã dừng và không dùng bộ quy tắc dự phòng.';
     noteAiOutcome(false, error);
     if (retryAfterMs) res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retryAfterMs / 1000))));
     console.error('[ScanTiming] Gemini API request failed', JSON.stringify({
@@ -2833,10 +2982,11 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     return res.status(400).json({ error: 'UNSUPPORTED_PROTOCOL', message: 'Chỉ hỗ trợ liên kết web chuẩn HTTP hoặc HTTPS.' });
   }
 
-  const hostname = parsedUrl.hostname.toLowerCase();
+  const hostname = normalizeAnalysisHostname(parsedUrl.hostname);
   const pathname = parsedUrl.pathname.toLowerCase();
   const search = parsedUrl.search.toLowerCase();
-  const fullHref = parsedUrl.href;
+  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'access_token', 'api_key', 'apikey'];
+  const fullHref = sanitizeUrlForDisplay(parsedUrl, sensitiveParamKeywords);
 
   const findings: Array<{ type: 'danger' | 'warning' | 'info'; code: string; message: string }> = [];
   let riskScore = 0;
@@ -2963,8 +3113,8 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
 
   let hasSuspiciousKeywords = false;
   for (const brand of brandKeywords) {
-    const isMentionedInHost = hostname.includes(brand.key);
-    if (isMentionedInHost) {
+    const isMentionedInHost = hostnameHasBrandToken(hostname, brand.key);
+    if (isMentionedInHost && !findings.some((finding) => finding.code === 'BRAND_IMPERSONATION' && finding.message.includes('"' + brand.name + '"'))) {
       const allowed = officialDomains[brand.key] || [];
       const isOfficial = allowed.some(domain => hostname === domain || hostname.endsWith('.' + domain));
       if (!isOfficial) {
@@ -2985,20 +3135,23 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     'nap-the', 'napthe', 'nhan-qua', 'nhanqua', 'binh-chon', 'binhchon', 'vote', 'vote-idol', 'nhan-tien',
     'tro-cap', 'ho-tro', 'claim', 'free-gift', 'free-skin', 'tang-qua', 'khoa-tai-khoan'
   ];
-  const matchedPathKeywords = phishingPathKeywords.filter(k => hostname.includes(k) || pathname.includes(k));
+  const matchedPathKeywords = findUrlIntentKeywords(hostname, pathname, search, phishingPathKeywords);
   if (matchedPathKeywords.length > 0) {
     hasSuspiciousKeywords = true;
-    riskScore += 25;
+    const pathIntentRisk = classifyUrlIntentKeywordRisk(matchedPathKeywords);
+    const highRiskIntent = pathIntentRisk === 'high';
+    riskScore += highRiskIntent ? 25 : 10;
     findings.push({
-      type: 'warning',
-      code: 'PHISHING_INTENT_KEYWORDS',
-      message: `Đường dẫn chứa các từ khóa kích thích thao tác nhạy cảm: [${matchedPathKeywords.join(', ')}]. Kẻ xấu thường dùng để dụ người dùng đăng nhập hoặc gửi mã xác thực.`,
+      type: highRiskIntent ? 'warning' : 'info',
+      code: highRiskIntent ? 'PHISHING_INTENT_KEYWORDS' : 'CONTEXTUAL_URL_KEYWORDS',
+      message: highRiskIntent
+        ? `Đường dẫn chứa từ khóa thường gặp trong lời mời nhận quà, yêu cầu OTP hoặc thao tác bất thường: [${matchedPathKeywords.join(', ')}]. Đây là tín hiệu cảnh báo cần đối chiếu với nguồn gửi và nội dung thực tế.`
+        : `Đường dẫn có từ khóa ngữ cảnh như [${matchedPathKeywords.join(', ')}]. Những từ này cũng xuất hiện trong trang đăng nhập hoặc xác minh hợp lệ, nên riêng chúng không đủ để kết luận liên kết lừa đảo.`,
     });
   }
 
   // 7. Sensitive query parameters
-  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'code', 'access_token'];
-  const hasSensitiveParams = sensitiveParamKeywords.some(p => search.includes(p + '='));
+  const hasSensitiveParams = hasSensitiveQueryParameter(parsedUrl.search, sensitiveParamKeywords);
   if (hasSensitiveParams) {
     riskScore += 30;
     findings.push({
@@ -3008,7 +3161,17 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     });
   }
 
-  // 8. Protocol warning (HTTP instead of HTTPS)
+  // 8. Embedded credentials can make a URL look as if it belongs to a trusted host.
+  if (urlContainsCredentials(parsedUrl)) {
+    riskScore += 30;
+    findings.push({
+      type: 'danger',
+      code: 'URL_EMBEDDED_CREDENTIALS',
+      message: 'Đường dẫn có username hoặc password nằm trước tên miền. Đây là cách có thể đánh lừa người đọc về máy chủ thật; hệ thống đã ẩn phần thông tin này khỏi kết quả hiển thị.',
+    });
+  }
+
+  // 9. Protocol warning (HTTP instead of HTTPS)
   if (protocol === 'http:') {
     riskScore += 15;
     findings.push({
@@ -3074,7 +3237,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     data: {
       reportId: linkReportId,
       taskState: 'completed',
-      url: rawUrl,
+      url: fullHref,
       normalizedUrl: fullHref,
       protocol: protocol.replace(':', ''),
       hostname,

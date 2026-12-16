@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
+import { ActiveTab, ScanMode, ThreatScanResult, MediaProvenanceReport } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
+import { sampleVideoAdaptively, type VideoFrameSample } from '../utils/adaptiveVideoSampler';
+import { inspectOriginalMedia } from '../utils/mediaProvenance';
 import { 
   Upload, 
   FileText, 
@@ -80,6 +82,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [contextualNotes, setContextualNotes] = useState<string>('');
   const [isVideoSampling, setIsVideoSampling] = useState<boolean>(false);
   const [originalVideoName, setOriginalVideoName] = useState<string | null>(null);
+  const [videoFrameSamples, setVideoFrameSamples] = useState<VideoFrameSample[]>([]);
+  const [videoDurationSeconds, setVideoDurationSeconds] = useState<number | null>(null);
+  const [isExtractingVideo, setIsExtractingVideo] = useState<boolean>(false);
+  const videoExtractionRef = useRef<AbortController | null>(null);
+  const selectionTokenRef = useRef<number>(0);
 
   // Mode B: Social Post inputs
   const [postPlatform, setPostPlatform] = useState<string>('TikTok');
@@ -137,6 +144,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   // AI Speed optimization & 5-step progression states
   const [currentProgressStep, setCurrentProgressStep] = useState<number>(1);
   const [progressPercent, setProgressPercent] = useState<number>(0);
+  const [isAwaitingAi, setIsAwaitingAi] = useState<boolean>(false);
   const [scanDurationSeconds, setScanDurationSeconds] = useState<number>(0);
   const [lastScanDuration, setLastScanDuration] = useState<number | null>(null);
   const [compressionStats, setCompressionStats] = useState<CompressionResult | null>(null);
@@ -158,93 +166,94 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     };
   }, [previewUrl]);
 
-  const handleFileSelection = (file: File) => {
+  const handleFileSelection = async (file: File) => {
+    const selectionToken = ++selectionTokenRef.current;
+    videoExtractionRef.current?.abort();
+    videoExtractionRef.current = null;
+    setIsExtractingVideo(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+
     if (file.size > 50 * 1024 * 1024) {
-      setScanError('Tệp quá lớn. Vui lòng chọn tệp nhỏ hơn 50MB.');
+      cancelSelection();
+      setScanError('Tệp gốc quá lớn. Vui lòng chọn tệp nhỏ hơn 50MB.');
       return;
     }
     const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
     const validImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!isVideo && !validImageTypes.includes(file.type)) {
+      cancelSelection();
       setScanError('Định dạng không được hỗ trợ. Vui lòng chọn ảnh PNG, JPEG, WEBP hoặc video MP4, WEBM.');
       return;
     }
+
     setScanError(null);
     setThreatResult(null);
+    setCompressionStats(null);
+    setVideoFrameSamples([]);
+    setVideoDurationSeconds(null);
+    setIsVideoSampling(false);
+    setOriginalVideoName(null);
 
     if (isVideo) {
-      setScanError('Đang trích xuất khung hình tiêu biểu từ video...');
-      const video = document.createElement('video');
-      video.preload = 'metadata';
-      video.muted = true;
-      video.playsInline = true;
-      const videoBlobUrl = URL.createObjectURL(file);
-      video.src = videoBlobUrl;
-
-      video.onloadedmetadata = () => {
-        video.currentTime = Math.min(1.0, video.duration > 0 ? video.duration / 2 : 0.5);
-      };
-
-      video.onseeked = () => {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = video.videoWidth || 640;
-          canvas.height = video.videoHeight || 360;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            URL.revokeObjectURL(videoBlobUrl);
-            setScanError('Trình duyệt không hỗ trợ dựng khung hình video.');
-            return;
-          }
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob((blob) => {
-            URL.revokeObjectURL(videoBlobUrl);
-            if (!blob) {
-              setScanError('Không thể xuất khung hình từ video.');
-              return;
-            }
-            const sampledFrameFile = new File([blob], `frame_${file.name.replace(/\.[^/.]+$/, '')}.jpg`, { type: 'image/jpeg' });
-            setSelectedFile(sampledFrameFile);
-            setIsVideoSampling(true);
-            setOriginalVideoName(file.name);
-            setScanError(null);
-            const frameUrl = URL.createObjectURL(sampledFrameFile);
-            setPreviewUrl(frameUrl);
-
-            compressImage(sampledFrameFile, 1280, 0.82)
-              .then((res) => setCompressionStats(res))
-              .catch((err) => console.warn('Lỗi nén khung hình video:', err));
-          }, 'image/jpeg', 0.85);
-        } catch (err: any) {
-          URL.revokeObjectURL(videoBlobUrl);
-          setScanError('Không thể trích xuất khung hình video: ' + (err.message || 'Lỗi xử lý'));
+      const controller = new AbortController();
+      videoExtractionRef.current = controller;
+      setIsExtractingVideo(true);
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setScanError('Đang kiểm tra video và chọn tối đa 6 khung hình khác biệt...');
+      try {
+        const sampled = await sampleVideoAdaptively(file, {
+          signal: controller.signal,
+          maxCandidates: 18,
+          maxSamples: 6,
+          metadataTimeoutMs: 4500,
+          seekTimeoutMs: 4500,
+          totalTimeoutMs: 30000,
+        });
+        if (selectionToken !== selectionTokenRef.current || controller.signal.aborted) return;
+        setSelectedFile(sampled.contactSheetFile);
+        setPreviewUrl(URL.createObjectURL(sampled.contactSheetFile));
+        setIsVideoSampling(true);
+        setOriginalVideoName(file.name);
+        setVideoFrameSamples(sampled.samples);
+        setVideoDurationSeconds(sampled.durationSeconds);
+        setScanMode('video_frame');
+        setScanError(null);
+        const compressed = await compressImage(sampled.contactSheetFile, 1280, 0.82);
+        if (selectionToken === selectionTokenRef.current && !controller.signal.aborted) setCompressionStats(compressed);
+      } catch (error: any) {
+        if (selectionToken === selectionTokenRef.current && error?.name !== 'AbortError') {
+          setSelectedFile(null);
+          setPreviewUrl(null);
+          setIsVideoSampling(false);
+          setOriginalVideoName(null);
+          setVideoFrameSamples([]);
+          setVideoDurationSeconds(null);
+          setScanError(error?.message || 'Không thể trích xuất khung hình từ video. Hãy thử MP4 hoặc WebM ngắn hơn.');
         }
-      };
-
-      video.onerror = () => {
-        URL.revokeObjectURL(videoBlobUrl);
-        setScanError('Không thể giải mã tệp video. Vui lòng thử lại với định dạng MP4 tiêu chuẩn.');
-      };
+      } finally {
+        if (selectionToken === selectionTokenRef.current) {
+          setIsExtractingVideo(false);
+          if (videoExtractionRef.current === controller) videoExtractionRef.current = null;
+        }
+      }
       return;
     }
 
-    setIsVideoSampling(false);
-    setOriginalVideoName(null);
+    setScanMode('image');
     setSelectedFile(file);
-    setCompressionStats(null);
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-
-    // Chuẩn bị tính toán trước dung lượng nén để hiển thị thông số tối ưu cho người dùng
+    setPreviewUrl(URL.createObjectURL(file));
     compressImage(file, 1280, 0.82)
       .then((res) => {
-        setCompressionStats(res);
+        if (selectionToken === selectionTokenRef.current) setCompressionStats(res);
       })
       .catch((err) => {
-        console.warn('Lỗi xem trước nén ảnh:', err);
+        if (selectionToken === selectionTokenRef.current) {
+          console.warn('Lỗi xem trước nén ảnh:', err);
+          setScanError('Không thể tối ưu ảnh này. Hãy chọn ảnh khác hoặc giảm kích thước.');
+        }
       });
   };
-
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
@@ -253,11 +262,19 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   };
 
   const cancelSelection = () => {
+    selectionTokenRef.current += 1;
+    videoExtractionRef.current?.abort();
+    videoExtractionRef.current = null;
+    setIsExtractingVideo(false);
+    setVideoFrameSamples([]);
+    setVideoDurationSeconds(null);
     setSelectedFile(null);
     setPreviewUrl(null);
     setThreatResult(null);
     setScanError(null);
     setCompressionStats(null);
+    setIsVideoSampling(false);
+    setOriginalVideoName(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -393,6 +410,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
   // Run the multi-layered scan with 5 visual stages and client-side compression
   const handleStartScan = async () => {
+    if (isExtractingVideo) return;
     setIsScanning(true);
     setScanError(null);
     setThreatResult(null);
@@ -409,8 +427,18 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     }, 100);
 
     let progressInterval: any = null;
+    let provenanceReport: MediaProvenanceReport | null = null;
 
     try {
+      if (selectedFile && scanMode === 'image') {
+        setProcessingStep('Đang kiểm tra dấu mốc nguồn gốc trên tệp ảnh gốc…');
+        try {
+          provenanceReport = await inspectOriginalMedia(selectedFile);
+        } catch (provenanceError) {
+          console.warn('Original media provenance inspection unavailable:', provenanceError);
+        }
+      }
+
       let base64Data = '';
       let fileMime = '';
 
@@ -433,13 +461,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep('Bước 3/5: AI đang phân tích kịch bản mở, gồm cả biến thể mới...');
+      setIsAwaitingAi(true);
+      setProcessingStep('AI đang phân tích dữ liệu. Thời gian phụ thuộc loại tệp, dung lượng và tình trạng nhà cung cấp.');
 
-      // Incremental progress ticker while awaiting AI server response
-      progressInterval = setInterval(() => {
-        setProgressPercent((prev) => (prev < 86 ? prev + 3 : prev));
-      }, 220);
-
+      // Do not fabricate a percentage while the model is processing. Show an
+      // indeterminate progress bar and the elapsed timer until the response returns.
       const response = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -447,8 +473,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           scanMode,
           imageBase64: base64Data,
           mimeType: fileMime,
-          fileName: selectedFile?.name || 'input_content',
+          fileName: originalVideoName || selectedFile?.name || 'input_content',
           contextualNotes: contextualNotes.trim(),
+          videoDurationSeconds: isVideoSampling ? videoDurationSeconds : undefined,
+          videoFrameSamples: isVideoSampling ? videoFrameSamples : undefined,
           postData: scanMode === 'social_post' ? {
             platform: postPlatform,
             accountName: accountName.trim(),
@@ -467,6 +495,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       });
 
       if (progressInterval) clearInterval(progressInterval);
+      setIsAwaitingAi(false);
 
       const result = await response.json();
 
@@ -488,13 +517,14 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       const totalSec = (performance.now() - startTime) / 1000;
       setLastScanDuration(totalSec);
 
-      setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice) } as ThreatScanResult);
+      setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice), mediaProvenance: provenanceReport || undefined } as ThreatScanResult);
     } catch (err: any) {
       console.error('Scan request error:', err);
       setScanError(err?.message || 'Chưa kết nối được máy chủ Gemini API. Bạn kiểm tra mạng rồi thử lại nhé.');
     } finally {
       clearInterval(timerInterval);
       if (progressInterval) clearInterval(progressInterval);
+      setIsAwaitingAi(false);
       setIsScanning(false);
     }
   };
@@ -533,13 +563,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             cancelSelection();
           }}
           className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
-            scanMode === 'image'
+            (scanMode === 'image' || scanMode === 'video_frame')
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
           }`}
         >
           <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            scanMode === 'image' ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
+            (scanMode === 'image' || scanMode === 'video_frame') ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
           }`}>
             <ImageIcon className="w-5 h-5" />
           </div>
@@ -547,7 +577,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ A</span>
             </div>
-            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Image Scanner</p>
+            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">{scanMode === 'video_frame' ? 'Video Frame Scanner' : 'Image Scanner'}</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
               Soi dấu vết AI tạo sinh, hoán đổi khuôn mặt (Face Swap), tính nhất quán quang học và đọc chữ (OCR).
             </p>
@@ -616,7 +646,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           <div className="p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
               <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : scanMode === 'social_post' ? 'Bài đăng MXH' : 'Tin nhắn chat'}</span>
+                <span>1. Dữ liệu đầu vào: {scanMode === 'video_frame' ? 'Video cần kiểm tra (khung hình mẫu)' : scanMode === 'image' ? 'Ảnh cần kiểm tra' : scanMode === 'social_post' ? 'Bài đăng MXH' : 'Tin nhắn chat'}</span>
               </h2>
               <span className="text-[10px] text-slate-400">Tối đa 20MB</span>
             </div>
@@ -624,8 +654,14 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Drag & Drop File Upload Box */}
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-300 block">
-                {scanMode === 'image' ? 'Tải ảnh hoặc khung hình video:' : 'Tải ảnh chụp màn hình (Khuyến nghị):'}
+                {(scanMode === 'image' || scanMode === 'video_frame') ? 'Tải ảnh hoặc video:' : 'Tải ảnh chụp màn hình (Khuyến nghị):'}
               </label>
+              {isExtractingVideo && (
+                <div className="mb-3 rounded-xl border border-cyan-500/30 bg-cyan-950/30 p-3 text-xs text-cyan-100" role="status" aria-live="polite">
+                  <div className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 rounded-full bg-cyan-300 animate-pulse" /> Đang lấy mẫu khung hình video...</div>
+                  <p className="mt-1 text-[11px] text-cyan-200/80">Tối đa 18 thời điểm được xem xét, chọn tối đa 6 khung hình khác biệt. Quá trình có thời hạn và có thể hủy bằng cách chọn lại tệp.</p>
+                </div>
+              )}
               {!selectedFile ? (
                 <div
                   onDrop={handleDrop}
@@ -652,7 +688,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <div className="bg-indigo-950/60 border border-indigo-500/30 rounded-lg p-2 text-[11px] text-indigo-200 flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
                       <span>
-                        <strong>Đã trích xuất khung hình từ video:</strong> {originalVideoName} (Khung hình đại diện — Không phân tích toàn bộ luồng video thời gian thực).
+                        <strong>Đã trích xuất {videoFrameSamples.length} khung hình khác biệt:</strong> {originalVideoName}. Video dài {videoDurationSeconds?.toFixed(1)} giây; các mốc mẫu: {videoFrameSamples.map((sample) => sample.timestampSeconds.toFixed(1) + 's').join(', ')}. Đây là mẫu đại diện, không phải phân tích toàn bộ video hoặc âm thanh.
                       </span>
                     </div>
                   )}
@@ -893,17 +929,17 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Run Analysis Button */}
             <button
               onClick={handleStartScan}
-              disabled={isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)}
+              disabled={isScanning || isExtractingVideo || (!selectedFile && !postCaption && !messageText && !contextualNotes)}
               className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
-                isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)
+                isScanning || isExtractingVideo || (!selectedFile && !postCaption && !messageText && !contextualNotes)
                   ? 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-[#55DDF2] to-[#38b2d6] text-[#101C32] hover:brightness-110 active:scale-98 shadow-lg shadow-[#55DDF2]/20'
               }`}
             >
-              {isScanning ? (
+              {(isScanning || isExtractingVideo) ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Đang thực hiện giám định đa tầng...</span>
+                  <span>{isExtractingVideo ? 'Đang trích xuất video...' : 'Đang thực hiện giám định đa tầng...'}</span>
                 </>
               ) : (
                 <>
@@ -949,19 +985,26 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 <div className="flex justify-between items-center text-xs font-mono">
                   <span className="text-slate-300 flex items-center gap-1.5">
                     <Gauge className="w-3.5 h-3.5 text-[#55DDF2]" />
-                    <span>Tiến độ thực tế:</span>
+                    <span>{isAwaitingAi ? 'Đang chờ mô hình AI:' : 'Tiến độ các bước:'}</span>
                   </span>
-                  <span className="text-[#55DDF2] font-bold">{Math.round(progressPercent)}%</span>
+                  <span className="text-[#55DDF2] font-bold">
+                    {isAwaitingAi ? `Đã xử lý ${scanDurationSeconds.toFixed(1)}s` : `${Math.round(progressPercent)}%`}
+                  </span>
                 </div>
                 <div className="w-full bg-[#101C32] rounded-full h-2.5 overflow-hidden border border-slate-700/70">
-                  <div 
-                    className="bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] h-2.5 rounded-full transition-all duration-300 shadow-[0_0_12px_rgba(85,221,242,0.6)]"
-                    style={{ width: `${Math.min(100, Math.max(5, progressPercent))}%` }}
-                  />
+                  {isAwaitingAi ? (
+                    <div className="scanner-indeterminate-bar h-2.5 w-1/3 rounded-full bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] shadow-[0_0_12px_rgba(85,221,242,0.6)]" />
+                  ) : (
+                    <div
+                      className="bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] h-2.5 rounded-full transition-all duration-300 shadow-[0_0_12px_rgba(85,221,242,0.6)]"
+                      style={{ width: `${Math.min(100, Math.max(5, progressPercent))}%` }}
+                    />
+                  )}
                 </div>
-                <p className="text-[11px] text-[#A9D8F0] font-mono italic truncate">
+                <p className="text-[11px] text-[#A9D8F0] font-mono italic">
                   {processingStep || 'Đang chuẩn bị luồng dữ liệu...'}
                 </p>
+                {isAwaitingAi && <p role="status" aria-live="polite" className="text-[10px] leading-relaxed text-slate-400">Thanh chuyển động cho biết yêu cầu vẫn đang chờ phản hồi; thời gian hiển thị là thời gian đã trôi qua, không phải phần trăm phân tích hoàn thành.</p>}
               </div>
 
               {/* 5-Stage Stepper List */}
@@ -1043,7 +1086,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       </span>
                     )}
                     <span className="text-[10px] text-slate-400 font-mono">· {threatResult.scanMode.toUpperCase()}</span>
-                    {threatResult.engineUsed && <span className="text-[10px] text-emerald-300 font-mono">· AI: {{ gemini: 'Gemini', openrouter: 'OpenRouter', openai: 'OpenAI', deepseek: 'DeepSeek', heuristic: 'Quy tắc dự phòng' }[threatResult.engineUsed]}{threatResult.modelUsed ? ` · ${threatResult.modelUsed}` : ''}</span>}
+                    {threatResult.engineUsed && <span className="text-[10px] text-emerald-300 font-mono">· AI: {{ anthropic: 'Claude', gemini: 'Gemini', openrouter: 'OpenRouter', openai: 'OpenAI', deepseek: 'DeepSeek', heuristic: 'Quy tắc dự phòng' }[threatResult.engineUsed]}{threatResult.modelUsed ? ` · ${threatResult.modelUsed}` : ''}</span>}
                     {threatResult.taskState && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 text-slate-300 text-[10px] font-mono border border-slate-700/60">
                         <span>Trạng thái: {threatResult.taskState}</span>
@@ -1152,11 +1195,74 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
                 {!collapsedSections['image'] && (
                   <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    {threatResult.scanMode === 'video_frame' && (
+                      <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100">
+                          <Layers className="w-4 h-4" />
+                          Video được đại diện bằng {threatResult.videoFrameSamples?.length || 0} khung hình mẫu
+                        </div>
+                        <p className="text-[11px] text-cyan-100/75">
+                          Thời lượng video: {typeof threatResult.videoDurationSeconds === 'number' ? threatResult.videoDurationSeconds.toFixed(1) + ' giây' : 'không rõ'}.
+                          Kết quả chỉ áp dụng cho các khung hình được gửi, không thay thế phân tích toàn bộ video hoặc âm thanh.
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(threatResult.videoFrameSamples || []).map((sample) => (
+                            <span key={sample.frameIndex} className="rounded-md border border-cyan-400/25 bg-cyan-900/30 px-2 py-1 text-[10px] text-cyan-100">
+                              Khung {sample.frameIndex + 1} · {sample.timestampSeconds.toFixed(1)}s
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {threatResult.mediaProvenance && (
+                      <div className="rounded-lg border border-cyan-500/25 bg-cyan-950/15 p-3 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100">
+                          <ShieldCheck className="w-4 h-4" />
+                          Kiểm tra nguồn gốc tệp gốc
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-300">
+                          <div><span className="text-slate-500">Tên tệp: </span>{threatResult.mediaProvenance.fileName}</div>
+                          <div><span className="text-slate-500">Định dạng: </span>{threatResult.mediaProvenance.mimeType}</div>
+                          <div><span className="text-slate-500">Dung lượng gốc: </span>{formatBytes(threatResult.mediaProvenance.sizeBytes)}</div>
+                          <div><span className="text-slate-500">Dấu mốc C2PA: </span>
+                            {threatResult.mediaProvenance.c2pa.markerStatus === 'found' ? 'Phát hiện vị trí/dấu mốc liên quan' :
+                              threatResult.mediaProvenance.c2pa.markerStatus === 'not_found' ? 'Không tìm thấy dấu mốc' :
+                              threatResult.mediaProvenance.c2pa.markerStatus === 'malformed' ? 'Không đọc được cấu trúc tệp' : 'Định dạng chưa được hỗ trợ'}
+                          </div>
+                        </div>
+                        {threatResult.mediaProvenance.c2pa.markers.length > 0 && (
+                          <ul className="list-disc list-inside text-[10px] text-cyan-100/80 space-y-0.5">
+                            {threatResult.mediaProvenance.c2pa.markers.map((marker, index) => <li key={index}>{marker}</li>)}
+                          </ul>
+                        )}
+                        <div className="rounded-md bg-slate-950/40 p-2 space-y-1">
+                          <div className="text-[10px] uppercase tracking-wide text-slate-500">Dấu vân tay SHA-256 của tệp gốc</div>
+                          <div className="font-mono text-[10px] text-slate-300 break-all">
+                            {threatResult.mediaProvenance.sha256 || 'Trình duyệt không cung cấp Web Crypto API.'}
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-amber-100/80 leading-relaxed">
+                          {threatResult.mediaProvenance.c2pa.markerStatus === 'found'
+                            ? 'Đây chỉ là phát hiện dấu mốc định dạng; hệ thống chưa xác minh manifest, chữ ký số hoặc độ tin cậy của bên ký.'
+                            : threatResult.mediaProvenance.c2pa.markerStatus === 'not_found'
+                              ? 'Không có dấu mốc C2PA không có nghĩa ảnh là giả. Thông tin nguồn gốc có thể chưa từng được nhúng hoặc đã bị loại bỏ khi chia sẻ.'
+                              : 'Không có kết quả kiểm tra nguồn gốc đáng tin cậy cho tệp này; không dùng trạng thái này để kết luận ảnh thật hay giả.'}
+                          {' '}SHA-256 chỉ nhận diện chính xác chuỗi byte của tệp, không phải điểm Deepfake.
+                        </p>
+                      </div>
+                    )}
                     <div className="space-y-2 pt-3">
                       {threatResult.imageAuthenticity.observations.map((obs, idx) => (
                         <div key={idx} className="flex items-start justify-between gap-3 text-xs p-2.5 rounded-lg bg-[#172941]/50 border border-slate-700/40">
                           <div>
-                            <span className="font-semibold text-slate-200">{obs.category}: </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-slate-200">{obs.category}: </span>
+                              {typeof obs.frameIndex === 'number' && threatResult.scanMode === 'video_frame' && (
+                                <span className="rounded bg-cyan-900/50 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-200">
+                                  Khung {obs.frameIndex + 1}
+                                </span>
+                              )}
+                            </div>
                             <span className="text-slate-300 text-[11px]">{obs.observation}</span>
                           </div>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${

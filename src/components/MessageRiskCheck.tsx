@@ -9,6 +9,7 @@ type ThreatScenario = {
   exampleMessage: string;
   signs: string[];
   safetySteps: string[];
+  sourceUrls?: string[];
 };
 
 type ThreatSource = { title: string; url: string };
@@ -224,12 +225,13 @@ export const MessageRiskCheck: React.FC = () => {
         {feedLoading ? <div className="py-8 text-center text-xs text-slate-400"><RefreshCw className="w-4 h-4 animate-spin inline mr-2" />Đang lấy tình huống AI mới…</div> : feedError && !feed ? <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs text-amber-100"><p>{feedError}</p><p className="mt-1 text-amber-100/70">Kiểm tra các API key AI trong Render Environment hoặc thử cập nhật lại sau.</p><button type="button" onClick={() => void loadFeed()} className="mt-3 underline">Thử lại</button></div> : null}
         {feedError && feed && <p role="status" className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-[10px] text-amber-100">Chưa lấy được bản mới; đang giữ bộ tình huống đã cập nhật lúc {dateLabel(feed.updatedAt)}. {feedError}</p>}
         {feed && <>
-          {feed.sourceStatus === 'web_grounded' ? <p className="text-[10px] text-emerald-300">Đã đối chiếu tìm kiếm web · Dự kiến cập nhật tiếp: {dateLabel(feed.nextRefreshAt)}</p> : <p className="text-[10px] text-amber-300">AI đã sinh tình huống nhưng lượt này chưa trả về nguồn web để xác minh độc lập.</p>}
+          {feed.sourceStatus === 'web_grounded' ? <p className="text-[10px] text-emerald-300">Có kết quả tìm kiếm web trong lần cập nhật này. Chỉ các tình huống có liên kết nguồn riêng mới được gắn nhãn đã ghi nhận hoặc mới nổi · Cập nhật tiếp: {dateLabel(feed.nextRefreshAt)}</p> : <p className="text-[10px] text-amber-300">Lần cập nhật này không có nguồn web để xác minh độc lập. Tất cả tình huống được hiển thị dưới dạng gợi ý phòng ngừa.</p>}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {feed.scenarios.map((scenario) => <article key={scenario.id} className="rounded-xl border border-slate-700/80 bg-[#0b1424]/70 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold border ${scenario.evidenceType === 'reported_pattern' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : scenario.evidenceType === 'emerging_pattern' ? 'border-amber-500/30 bg-amber-500/10 text-amber-200' : 'border-violet-500/30 bg-violet-500/10 text-violet-200'}`}>{evidenceLabels[scenario.evidenceType]}</span><span className="text-[9px] text-slate-500">AI · {feed.model}</span></div>
               <h4 className="text-sm font-bold text-white leading-snug">{scenario.title}</h4>
               <p className="text-[11px] leading-relaxed text-slate-400">{scenario.summary}</p>
+              {(scenario.sourceUrls || []).length > 0 && <div className="text-[10px] text-emerald-200"><span className="font-bold">Nguồn cho tình huống này:</span> {(scenario.sourceUrls || []).slice(0, 3).map((url, index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="ml-2 underline underline-offset-2 hover:text-white">Nguồn {index + 1} ↗</a>)}</div>}
               {scenario.signs?.length > 0 && <div><p className="text-[10px] uppercase tracking-wide text-amber-200 font-bold mb-1">Dấu hiệu cần chú ý</p><ul className="list-disc list-inside space-y-1 text-[10px] leading-relaxed text-slate-400">{scenario.signs.slice(0, 4).map((sign, index) => <li key={`${scenario.id}-sign-${index}`}>{sign}</li>)}</ul></div>}
               {scenario.safetySteps?.length > 0 && <p className="text-[10px] leading-relaxed text-emerald-200"><strong>Ứng phó:</strong> {scenario.safetySteps.slice(0, 3).join(' · ')}</p>}
               {scenario.exampleMessage && <button type="button" onClick={() => pickScenario(scenario)} className="text-[10px] font-semibold text-[#55DDF2] hover:underline">Dùng tình huống này để thử AI →</button>}
@@ -238,7 +240,7 @@ export const MessageRiskCheck: React.FC = () => {
           {feed.sources?.length > 0 && <div className="pt-3 border-t border-white/5"><h4 className="text-[10px] uppercase tracking-wider font-bold text-slate-400 mb-2 flex items-center gap-2"><ExternalLink className="w-3.5 h-3.5" /> Nguồn web dùng để cập nhật</h4><div className="flex flex-wrap gap-x-4 gap-y-2">{feed.sources.slice(0, 8).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#a9d8f0] hover:underline">{source.title || source.url} ↗</a>)}</div></div>}
         </>}
       </div>
-      <div className="px-5 md:px-7 py-3 bg-black/10 border-t border-white/5 flex items-start gap-2 text-[10px] leading-relaxed text-slate-500"><Info className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Tình huống được AI tạo từ nguồn công khai, không phải danh sách đầy đủ mọi thủ thuật. Nhãn “dự báo” không đồng nghĩa đã có sự việc được xác minh. Không có kết quả cảnh báo cũng không chứng minh nội dung an toàn.</div>
+      <div className="px-5 md:px-7 py-3 bg-black/10 border-t border-white/5 flex items-start gap-2 text-[10px] leading-relaxed text-slate-500"><Info className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Chỉ tình huống có liên kết nguồn riêng mới được xem là có nguồn ghi nhận hoặc dấu hiệu mới nổi. Tình huống không có nguồn là kịch bản AI đề xuất để phòng ngừa, chưa được xác minh. Đây không phải danh sách đầy đủ mọi thủ thuật; không có kết quả cảnh báo cũng không chứng minh nội dung an toàn.</div>
     </section>
   );
 };
