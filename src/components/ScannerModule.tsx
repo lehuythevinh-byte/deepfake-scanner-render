@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
+import { ActiveTab, ScanMode, ThreatScanResult, MediaProvenanceReport } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { sampleVideoAdaptively, type VideoFrameSample } from '../utils/adaptiveVideoSampler';
+import { inspectOriginalMedia } from '../utils/mediaProvenance';
 import { 
   Upload, 
   FileText, 
@@ -270,6 +271,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setSelectedFile(null);
     setPreviewUrl(null);
     setThreatResult(null);
+    setMediaProvenance(null);
     setScanError(null);
     setCompressionStats(null);
     setIsVideoSampling(false);
@@ -413,6 +415,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setIsScanning(true);
     setScanError(null);
     setThreatResult(null);
+    setMediaProvenance(null);
     setCurrentProgressStep(1);
     setProgressPercent(12);
     setProcessingStep('Bước 1/5: Đang nén & tối ưu dung lượng ảnh (Client-side Fast-Path)...');
@@ -426,8 +429,18 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     }, 100);
 
     let progressInterval: any = null;
+    let provenanceReport: MediaProvenanceReport | null = null;
 
     try {
+      if (selectedFile && scanMode === 'image') {
+        setProcessingStep('Đang kiểm tra dấu mốc nguồn gốc trên tệp ảnh gốc…');
+        try {
+          provenanceReport = await inspectOriginalMedia(selectedFile);
+        } catch (provenanceError) {
+          console.warn('Original media provenance inspection unavailable:', provenanceError);
+        }
+      }
+
       let base64Data = '';
       let fileMime = '';
 
@@ -506,7 +519,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       const totalSec = (performance.now() - startTime) / 1000;
       setLastScanDuration(totalSec);
 
-      setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice) } as ThreatScanResult);
+      setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice), mediaProvenance: provenanceReport || undefined } as ThreatScanResult);
     } catch (err: any) {
       console.error('Scan request error:', err);
       setScanError(err?.message || 'Chưa kết nối được máy chủ Gemini API. Bạn kiểm tra mạng rồi thử lại nhé.');
@@ -1201,6 +1214,43 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                             </span>
                           ))}
                         </div>
+                      </div>
+                    )}
+                    {threatResult.mediaProvenance && (
+                      <div className="rounded-lg border border-cyan-500/25 bg-cyan-950/15 p-3 space-y-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100">
+                          <ShieldCheck className="w-4 h-4" />
+                          Kiểm tra nguồn gốc tệp gốc
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-300">
+                          <div><span className="text-slate-500">Tên tệp: </span>{threatResult.mediaProvenance.fileName}</div>
+                          <div><span className="text-slate-500">Định dạng: </span>{threatResult.mediaProvenance.mimeType}</div>
+                          <div><span className="text-slate-500">Dung lượng gốc: </span>{formatBytes(threatResult.mediaProvenance.sizeBytes)}</div>
+                          <div><span className="text-slate-500">Dấu mốc C2PA: </span>
+                            {threatResult.mediaProvenance.c2pa.markerStatus === 'found' ? 'Phát hiện vị trí/dấu mốc liên quan' :
+                              threatResult.mediaProvenance.c2pa.markerStatus === 'not_found' ? 'Không tìm thấy dấu mốc' :
+                              threatResult.mediaProvenance.c2pa.markerStatus === 'malformed' ? 'Không đọc được cấu trúc tệp' : 'Định dạng chưa được hỗ trợ'}
+                          </div>
+                        </div>
+                        {threatResult.mediaProvenance.c2pa.markers.length > 0 && (
+                          <ul className="list-disc list-inside text-[10px] text-cyan-100/80 space-y-0.5">
+                            {threatResult.mediaProvenance.c2pa.markers.map((marker, index) => <li key={index}>{marker}</li>)}
+                          </ul>
+                        )}
+                        <div className="rounded-md bg-slate-950/40 p-2 space-y-1">
+                          <div className="text-[10px] uppercase tracking-wide text-slate-500">Dấu vân tay SHA-256 của tệp gốc</div>
+                          <div className="font-mono text-[10px] text-slate-300 break-all">
+                            {threatResult.mediaProvenance.sha256 || 'Trình duyệt không cung cấp Web Crypto API.'}
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-amber-100/80 leading-relaxed">
+                          {threatResult.mediaProvenance.c2pa.markerStatus === 'found'
+                            ? 'Đây chỉ là phát hiện dấu mốc định dạng; hệ thống chưa xác minh manifest, chữ ký số hoặc độ tin cậy của bên ký.'
+                            : threatResult.mediaProvenance.c2pa.markerStatus === 'not_found'
+                              ? 'Không có dấu mốc C2PA không có nghĩa ảnh là giả. Thông tin nguồn gốc có thể chưa từng được nhúng hoặc đã bị loại bỏ khi chia sẻ.'
+                              : 'Không có kết quả kiểm tra nguồn gốc đáng tin cậy cho tệp này; không dùng trạng thái này để kết luận ảnh thật hay giả.'}
+                          {' '}SHA-256 chỉ nhận diện chính xác chuỗi byte của tệp, không phải điểm Deepfake.
+                        </p>
                       </div>
                     )}
                     <div className="space-y-2 pt-3">
