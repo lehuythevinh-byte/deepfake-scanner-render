@@ -78,7 +78,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   introCard3Description: 'Hướng dẫn, tình huống mô phỏng và trợ lý SafeBot.',
   featuresEyebrow: 'Tính năng cốt lõi',
   featuresTitle: 'Bộ Công Cụ Phòng Vệ Toàn Diện Cho Học Đường',
-  featuresDescription: 'Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
+  featuresDescription: 'Kết hợp Claude AI đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
   feature1Title: 'Quét Ảnh & Khung Hình Video',
   feature1Description: 'Rà soát các bất thường thị giác: đồng tử không đều, biên mặt mờ nhòe, ánh sáng phi lý, văn bản cắt ghép và thủ đoạn mạo danh người thân.',
   feature1ActionLabel: 'Mở máy quét ảnh →',
