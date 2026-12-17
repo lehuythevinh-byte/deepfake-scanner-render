@@ -14,7 +14,11 @@ test('builds a Messages API request with system separated from conversation turn
     maxOutputTokens: 3500, temperature: 0.1, reasoningEffort: 'medium',
   });
   assert.equal(body.model, 'claude-sonnet-5');
-  assert.equal(body.system, 'Return valid JSON.');
+  assert.deepEqual(body.system, [{
+    type: 'text',
+    text: 'Return valid JSON.',
+    cache_control: { type: 'ephemeral' },
+  }]);
   assert.equal(body.messages.length, 3);
   assert.deepEqual(body.messages.map((message) => message.role), ['user', 'assistant', 'user']);
   assert.equal(body.max_tokens, 3500);
@@ -123,6 +127,12 @@ test('reads Anthropic SSE text deltas and captures model/stop reason', async () 
   assert.equal(parsed.text, '{"ok":true}');
   assert.equal(parsed.model, 'claude-sonnet-5');
   assert.equal(parsed.stopReason, 'end_turn');
+  assert.deepEqual(parsed.usage, {
+    inputTokens: 1200,
+    outputTokens: 42,
+    cacheCreationInputTokens: 1200,
+    cacheReadInputTokens: 0,
+  });
 });
 
 test('turns Anthropic streaming error events into a safe error object', async () => {
