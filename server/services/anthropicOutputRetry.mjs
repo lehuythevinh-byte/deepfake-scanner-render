@@ -17,7 +17,7 @@ export async function requestWithAnthropicTruncationRetry(request, options, maxO
     if (code !== 'max_tokens' && code !== 'ANTHROPIC_OUTPUT_TRUNCATED') throw error;
 
     const baseline = Number.isInteger(current) && current > 0 ? current : 8500;
-    const retryBudget = Math.min(cap, Math.max(16000, baseline * 2));
+    const retryBudget = Math.min(cap, Math.max(8000, baseline * 2));
     if (retryBudget <= baseline) throw error;
 
     return request({ ...options, maxOutputTokens: retryBudget });
