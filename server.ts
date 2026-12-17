@@ -7,7 +7,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { buildAnthropicRequestBody, readAnthropicStream } from './server/services/anthropicProviderCore.mjs';
-import { resolveScanClaudeTask } from './server/services/modelRouting.mjs';
+import { resolveScanClaudeTask, selectRelevantThreatScenarios } from './server/services/modelRouting.mjs';
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
@@ -123,6 +123,12 @@ type AiGenerateResult = {
   model: string;
   sources: { title: string; url: string }[];
   raw: any;
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheCreationInputTokens: number;
+    cacheReadInputTokens: number;
+  };
 };
 type ProviderCooldown = { until: number; reason: string };
 type ProviderCooldownKey = AiProvider | 'openrouter:text' | 'openrouter:image';
@@ -690,7 +696,8 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       provider,
       model: streamed.model || model,
       sources: [],
-      raw: { model: streamed.model || model, stop_reason: streamed.stopReason },
+      usage: streamed.usage,
+      raw: { model: streamed.model || model, stop_reason: streamed.stopReason, usage: streamed.usage },
     };
   }
 
@@ -768,7 +775,12 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
         }
       }
       providerCooldowns.delete(cooldownKeyFor(provider));
-      console.info('[AI] request succeeded', JSON.stringify({ provider, model: result.model, elapsedMs: Math.round(performance.now() - startedAt) }));
+      console.info('[AI] request succeeded', JSON.stringify({
+        provider,
+        model: result.model,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        tokenUsage: result.usage || null,
+      }));
       noteAiOutcome(true, undefined, { provider: result.provider, model: result.model });
       return result;
     } catch (error: any) {
@@ -2629,14 +2641,15 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
         messageText: messageData?.messageText || '',
         extractedLinks: messageData?.extractedLinks || '',
       } : undefined,
+      // Only include a few locally matched intelligence notes. The complete user
+      // evidence remains untouched; unrelated scenarios are not sent to Claude.
       recentThreatIntelligence: (hasImage || hasVideo) ? null : threatIntelligenceCache ? {
         updatedAt: threatIntelligenceCache.updatedAt,
-        scenarios: threatIntelligenceCache.scenarios.slice(0, 15).map((scenario) => ({
-          title: scenario.title,
-          evidenceType: scenario.evidenceType,
-          summary: scenario.summary.slice(0, 300),
-          signs: scenario.signs.slice(0, 3),
-        })),
+        scenarios: selectRelevantThreatScenarios(
+          userTextFields.join('\n'),
+          threatIntelligenceCache.scenarios,
+          selectedScanTask === 'complex_case' ? 3 : 2,
+        ),
       } : null,
     };
 
@@ -3164,8 +3177,8 @@ QUY TẮC ĐẦU RA:
       jsonMode: true,
       responseSchema: (hasImage || hasVideo) ? mediaResponseSchema : generateConfig.responseSchema,
       task: selectedScanTask,
-      maxOutputTokens: (hasImage || hasVideo) ? 16000 : 8000,
-      reasoningEffort: (hasImage || hasVideo) ? 'high' : 'medium',
+      maxOutputTokens: (hasImage || hasVideo) ? 16000 : selectedScanTask === 'complex_case' ? 8000 : 4500,
+      reasoningEffort: selectedScanTask === 'complex_case' ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
 
