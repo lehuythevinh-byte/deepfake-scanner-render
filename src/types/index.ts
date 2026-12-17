@@ -201,7 +201,7 @@ export interface ContextCalculation {
   label: string;
   operation: 'add' | 'subtract' | 'multiply' | 'divide' | 'unknown';
   operands: number[];
-  claimedResult?: number | null;
+  claimedResult?: number;
   calculatedResult: number | null;
   matchesClaim: boolean | null;
   evidence: string;
@@ -255,7 +255,6 @@ export interface ThreatScanResult {
   imageAuthenticity: ImageAuthenticitySection;
   /** Claude's visual content understanding; it does not classify AI-generated or deepfake media. */
   imageContentAnalysis?: ImageContentAnalysisSection;
-  contextAnalysis?: ContextAnalysisSection;
   /** Content-first interpretation and deterministic checks, independent of media authenticity scores. */
   contextAnalysis?: ContextAnalysisSection;
   scamRisks: ScamRiskSection;
