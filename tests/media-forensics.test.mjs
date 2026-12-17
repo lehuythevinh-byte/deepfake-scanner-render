@@ -103,3 +103,20 @@ test('video evidence keeps normal frames separate from suspicious sampled segmen
  assert.equal(source.frameEvidence[2].generatorScores[0].generator,'sora');
  assert.ok(r.evidenceReport.limitations.some(x=>x.includes('mọi frame')));
 });
+
+
+test('preserves every visual finding and region without display caps',()=>{
+ const rawFindings=Array.from({length:16},(_,i)=>({type:'composited_or_collage',label:'Finding '+i,status:'visual_cue',evidence:'Evidence '+i,confidenceLevel:'medium'}));
+ const rawRegions=Array.from({length:24},(_,i)=>({id:'r'+i,label:'Region '+i,regionType:'object',x:i,y:i,width:12,height:12,observation:'Observed '+i}));
+ const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.1,deepfakeScore:.1},claudeAvailable:true,rawAuthenticityFindings:rawFindings,rawVisualRegions:rawRegions});
+ assert.equal(r.authenticityFindings.length,16);
+ assert.equal(r.visualRegions.length,24);
+});
+
+test('detector evidence labels are qualitative and do not expose percentages',()=>{
+ const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.91,deepfakeScore:.12},claudeAvailable:true});
+ const finding=r.authenticityFindings.find(x=>x.type==='ai_generated_or_ai_edited');
+ assert.ok(finding);
+ assert.doesNotMatch(finding.evidence, /\\d+\\s*%/);
+ assert.equal(finding.status,'suspected');
+});
