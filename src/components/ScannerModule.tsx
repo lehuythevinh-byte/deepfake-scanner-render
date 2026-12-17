@@ -1234,11 +1234,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[10px] uppercase font-bold tracking-wider text-emerald-200">Đối chiếu tài chính</p>
-                        <span className="text-[10px] text-slate-400">{threatResult.contextAnalysis.financialAnalysis.currency || 'Đơn vị tiền tệ'}</span>
+                        <span className="text-[10px] text-slate-400">{threatResult.contextAnalysis?.financialAnalysis?.currency || 'Đơn vị tiền tệ'}</span>
                       </div>
                       {(threatResult.contextAnalysis.financialAnalysis.amounts?.length ?? 0) > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {threatResult.contextAnalysis.financialAnalysis.amounts.slice(0, 8).map((amount, index) => (
+                          {threatResult.contextAnalysis?.financialAnalysis?.amounts?.slice(0, 8).map((amount, index) => (
                             <div key={index} className="rounded-lg bg-slate-900/70 p-2.5">
                               <p className="text-[10px] text-slate-400">{amount.label}</p>
                               <p className="text-sm font-bold text-white tabular-nums">
@@ -1254,7 +1254,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       {(threatResult.contextAnalysis.financialAnalysis.calculations?.length ?? 0) > 0 && (
                         <div className="space-y-2">
                           <p className="text-[10px] uppercase font-bold tracking-wider text-slate-300">Kiểm tra phép tính</p>
-                          {threatResult.contextAnalysis.financialAnalysis.calculations.slice(0, 5).map((calculation, index) => (
+                          {threatResult.contextAnalysis?.financialAnalysis?.calculations?.slice(0, 5).map((calculation, index) => (
                             <div key={index} className="rounded-lg bg-slate-900/70 p-2.5">
                               <div className="flex items-center justify-between gap-2">
                                 <p className="text-[11px] font-semibold text-white">{calculation.label}</p>
@@ -1275,13 +1275,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                           ))}
                         </div>
                       )}
-                      {(threatResult.contextAnalysis.financialAnalysis.inconsistencies?.length ?? 0) > 0 && (
+                      {(threatResult.contextAnalysis?.financialAnalysis?.inconsistencies?.length ?? 0) > 0 && (
                         <ul className="list-disc list-inside text-[11px] text-amber-200 space-y-1">
-                          {threatResult.contextAnalysis.financialAnalysis.inconsistencies.slice(0, 4).map((item, index) => <li key={index}>{item}</li>)}
+                          {threatResult.contextAnalysis?.financialAnalysis?.inconsistencies?.slice(0, 4).map((item, index) => <li key={index}>{item}</li>)}
                         </ul>
                       )}
-                      {threatResult.contextAnalysis.financialAnalysis.note && (
-                        <p className="text-[10px] text-slate-400">{threatResult.contextAnalysis.financialAnalysis.note}</p>
+                      {threatResult.contextAnalysis?.financialAnalysis?.note && (
+                        <p className="text-[10px] text-slate-400">{threatResult.contextAnalysis?.financialAnalysis?.note}</p>
                       )}
                     </div>
                   )}
