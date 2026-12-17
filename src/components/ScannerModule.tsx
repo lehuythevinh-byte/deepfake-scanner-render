@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, Suspense } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
@@ -37,8 +37,6 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-
-const ScanResultReport = React.lazy(() => import('./ScanResultReport'));
 
 export const SCAN_STAGES = [
   {
@@ -1099,20 +1097,681 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               </div>
             </div>
           ) : threatResult ? (
-            <div className="space-y-5">
-            {/* Báo cáo mới: Digital Safety Insight */}
-            <Suspense fallback={<div className="rounded-xl border border-slate-700/60 bg-[#101C32] p-6 text-center text-sm text-slate-400">Đang tải báo cáo phân tích…</div>}>
-              <ScanResultReport
-                result={threatResult}
-                previewUrl={previewUrl}
-                fileName={originalVideoName || selectedFile?.name || selectedVideoFile?.name || null}
-                videoSamples={videoFrameSamples.map((sample) => ({
-                  timestampSeconds: sample.timestampSeconds,
-                  previewUrl: sample.previewUrl,
-                }))}
-                scanDurationSeconds={lastScanDuration}
-              />
-            </Suspense>
+            /* AI risk analysis result */
+            <div className="rounded-2xl bg-[#172941]/90 border border-[#55DDF2]/30 p-6 space-y-6 animate-in fade-in duration-300">
+              {/* Header Status Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f3554] pb-4">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-mono font-bold uppercase text-[#55DDF2] tracking-wider">
+                      KẾT QUẢ PHÂN TÍCH RỦI RO
+                    </span>
+                    {threatResult.reportId && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#101C32] text-cyan-300 border border-cyan-800 text-[10px] font-mono font-bold">
+                        <ShieldCheck className="w-3 h-3 text-[#55DDF2]" />
+                        <span>LƯỢT QUÉT: {threatResult.reportId}</span>
+                      </span>
+                    )}
+                    <span className="text-[10px] text-slate-400 font-mono">· {threatResult.scanMode.toUpperCase()}</span>
+                    {threatResult.engineUsed && <span className="text-[10px] text-emerald-300 font-mono">· AI: {{ anthropic: 'Claude', gemini: 'Gemini', openrouter: 'OpenRouter', openai: 'OpenAI', deepseek: 'DeepSeek', heuristic: 'Quy tắc dự phòng' }[threatResult.engineUsed]}{threatResult.modelUsed ? ` · ${threatResult.modelUsed}` : ''}</span>}
+                    {threatResult.taskState && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/80 text-slate-300 text-[10px] font-mono border border-slate-700/60">
+                        <span>Trạng thái: {threatResult.taskState}</span>
+                      </span>
+                    )}
+                    {lastScanDuration !== null && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">
+                        <Zap className="w-3 h-3 text-emerald-400" />
+                        <span>{lastScanDuration.toFixed(1)}s</span>
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-bold text-white mt-0.5">{threatResult.providerComparison ? (threatResult.contextAnalysis?.title || threatResult.imageContentAnalysis?.contentType || 'Phân tích nội dung media') : threatResult.overallStatusLabel}</h3>
+                </div>
+
+                <span className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 ${
+                  threatResult.providerComparison
+                    ? threatResult.contextAnalysis?.riskAssessment?.level === 'high'
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                      : threatResult.contextAnalysis?.riskAssessment?.level === 'medium'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-cyan-500/10 text-cyan-200 border-cyan-500/30'
+                    : threatResult.overallStatus === 'suspicious'
+                      ? 'bg-[#CF5B65]/20 text-[#CF5B65] border-[#CF5B65]/40'
+                      : threatResult.overallStatus === 'inconclusive'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                }`}>
+                  {threatResult.providerComparison
+                    ? threatResult.contextAnalysis?.riskAssessment?.level === 'high'
+                      ? 'RỦI RO CAO'
+                      : threatResult.contextAnalysis?.riskAssessment?.level === 'medium'
+                        ? 'CẦN KIỂM TRA'
+                        : threatResult.contextAnalysis?.riskAssessment?.level === 'unverified'
+                          ? 'CẦN XÁC MINH'
+                          : 'ĐÃ PHÂN TÍCH NỘI DUNG'
+                    : threatResult.overallStatus === 'suspicious'
+                      ? 'CÓ DẤU HIỆU ĐÁNG NGỜ'
+                      : threatResult.overallStatus === 'inconclusive'
+                        ? 'CHƯA ĐỦ THÔNG TIN'
+                        : 'CHƯA PHÁT HIỆN BẤT THƯỜNG'}
+                </span>
+              </div>
+
+              {/* Matched Scenarios Badges */}
+              {threatResult.isHeuristicNotice && (
+                <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-xs leading-relaxed text-amber-100" role="status">
+                  <p className="font-bold mb-1">Chế độ dự phòng — chưa có kết quả giám định AI</p>
+                  <p>Máy chủ đang sử dụng quy tắc nhận diện từ văn bản. Phân tích hình ảnh bằng AI chưa hoàn tất; trạng thái này không chứng minh ảnh thật hay giả. Hãy dùng Evidence Lab và xác minh qua nguồn độc lập.</p>
+                </div>
+              )}
+              {threatResult.matchedScenarioCodes && threatResult.matchedScenarioCodes.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-[#101C32] border border-amber-500/40 space-y-1.5">
+                  <span className="text-[10px] uppercase font-bold text-amber-300 tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Mô hình rủi ro AI nhận thấy:</span>
+                  </span>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {threatResult.matchedScenarioCodes.map((scenarioLabel, index) => (
+                      <span key={`${scenarioLabel}-${index}`} className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-200 text-xs font-semibold border border-amber-500/30">
+                        {scenarioLabel.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {threatResult.providerComparison && (
+                <div className="rounded-2xl bg-[#101C32] border border-cyan-500/30 p-4 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-cyan-300">AI Context Intelligence · Báo cáo trọng tâm</p>
+                      <h4 className="text-base font-bold text-white mt-1">{threatResult.contextAnalysis?.title || 'Phân tích nội dung'}</h4>
+                      <p className="text-[10px] text-slate-400 mt-1">{threatResult.contextAnalysis?.contentCategory || threatResult.imageContentAnalysis?.contentType || 'Media'} · {threatResult.scanMode === 'video_frame' ? 'Video' : 'Ảnh'}</p>
+                    </div>
+                    <span className="text-[10px] rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-200 px-2 py-1 shrink-0">
+                      {threatResult.scanMode === 'video_frame' ? 'VIDEO' : 'IMAGE'}
+                    </span>
+                  </div>
+
+                  {threatResult.contextAnalysis?.userQuestionAnswer && (
+                    <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-blue-200 mb-1">Trả lời câu hỏi của bạn</p>
+                      <p className="text-sm text-white leading-relaxed">{threatResult.contextAnalysis.userQuestionAnswer}</p>
+                    </div>
+                  )}
+
+                  <p className="text-sm text-slate-100 leading-relaxed">
+                    {threatResult.contextAnalysis?.executiveSummary || threatResult.imageContentAnalysis?.description || 'Claude chưa trả phần tóm tắt nội dung.'}
+                  </p>
+
+                  {(threatResult.contextAnalysis?.keyFacts?.length ?? 0) > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-cyan-200">Thông tin quan trọng</p>
+                      <div className="divide-y divide-slate-700/70 rounded-xl border border-slate-700/70 bg-slate-900/50">
+                        {threatResult.contextAnalysis?.keyFacts?.slice(0, 6).map((fact, index) => (
+                          <div key={index} className="p-3 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[11px] text-slate-400">{fact.label}</p>
+                              <p className="text-sm font-semibold text-white mt-0.5">{fact.value}</p>
+                              {fact.evidence && <p className="text-[10px] text-slate-500 mt-1">Căn cứ: {fact.evidence}</p>}
+                            </div>
+                            <span className={`text-[9px] uppercase font-bold shrink-0 ${fact.sourceType === 'inferred' ? 'text-amber-300' : fact.sourceType === 'unclear' ? 'text-slate-400' : 'text-emerald-300'}`}>
+                              {fact.sourceType === 'inferred' ? 'Suy ra' : fact.sourceType === 'unclear' ? 'Chưa rõ' : 'Trong ảnh'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {threatResult.contextAnalysis?.financialAnalysis?.applicable && (
+                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] uppercase font-bold tracking-wider text-emerald-200">Đối chiếu tài chính</p>
+                        <span className="text-[10px] text-slate-400">{threatResult.contextAnalysis?.financialAnalysis?.currency || 'Đơn vị tiền tệ'}</span>
+                      </div>
+                      {(threatResult.contextAnalysis.financialAnalysis.amounts?.length ?? 0) > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {threatResult.contextAnalysis?.financialAnalysis?.amounts?.slice(0, 8).map((amount, index) => (
+                            <div key={index} className="rounded-lg bg-slate-900/70 p-2.5">
+                              <p className="text-[10px] text-slate-400">{amount.label}</p>
+                              <p className="text-sm font-bold text-white tabular-nums">
+                                {new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(amount.amount)} {amount.currency || threatResult.contextAnalysis?.financialAnalysis?.currency || ''}
+                              </p>
+                              <p className="text-[9px] mt-0.5 text-slate-500">
+                                {amount.sourceType === 'inferred' ? 'Khoản suy ra' : amount.sourceType === 'unclear' ? 'Cần xác minh' : 'Trích xuất từ nội dung'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(threatResult.contextAnalysis.financialAnalysis.calculations?.length ?? 0) > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-[10px] uppercase font-bold tracking-wider text-slate-300">Kiểm tra phép tính</p>
+                          {threatResult.contextAnalysis?.financialAnalysis?.calculations?.slice(0, 5).map((calculation, index) => (
+                            <div key={index} className="rounded-lg bg-slate-900/70 p-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-semibold text-white">{calculation.label}</p>
+                                <span className={`text-[9px] font-bold uppercase ${calculation.validation === 'mismatch' ? 'text-rose-300' : calculation.validation === 'verified' ? 'text-emerald-300' : 'text-slate-400'}`}>
+                                  {calculation.validation === 'mismatch' ? 'Lệch số liệu' : calculation.validation === 'verified' ? 'Khớp phép tính' : calculation.validation === 'computed' ? 'Đã tự tính' : 'Không đủ toán hạng'}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-300 mt-1">{calculation.explanation}</p>
+                              {calculation.calculatedResult !== null && (
+                                <p className="text-[11px] text-cyan-200 mt-1">
+                                  Kết quả máy tính: {new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(calculation.calculatedResult)} {threatResult.contextAnalysis?.financialAnalysis?.currency || ''}
+                                </p>
+                              )}
+                              {calculation.validation === 'mismatch' && (
+                                <p className="text-[10px] text-rose-200 mt-1">Kết quả AI đưa ra không khớp với phép tính do máy chủ kiểm tra lại.</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(threatResult.contextAnalysis?.financialAnalysis?.inconsistencies?.length ?? 0) > 0 && (
+                        <ul className="list-disc list-inside text-[11px] text-amber-200 space-y-1">
+                          {threatResult.contextAnalysis?.financialAnalysis?.inconsistencies?.slice(0, 4).map((item, index) => <li key={index}>{item}</li>)}
+                        </ul>
+                      )}
+                      {threatResult.contextAnalysis?.financialAnalysis?.note && (
+                        <p className="text-[10px] text-slate-400">{threatResult.contextAnalysis?.financialAnalysis?.note}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {(threatResult.contextAnalysis?.participants?.length ?? 0) > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-cyan-200">Các bên và hành động</p>
+                      <div className="space-y-1.5">
+                        {threatResult.contextAnalysis?.participants?.slice(0, 5).map((participant, index) => (
+                          <div key={index} className="rounded-lg bg-slate-900/60 px-3 py-2">
+                            <p className="text-[11px] font-semibold text-white">{participant.role}</p>
+                            <p className="text-[11px] text-slate-300">{participant.action}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(threatResult.contextAnalysis?.timeline?.length ?? 0) > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-cyan-200">Diễn biến</p>
+                      <div className="space-y-2">
+                        {threatResult.contextAnalysis?.timeline?.slice(0, 5).map((item, index) => (
+                          <div key={index} className="flex gap-3">
+                            <span className="text-[10px] font-mono text-cyan-300 shrink-0 w-12">{item.time || '—'}</span>
+                            <div className="min-w-0">
+                              <p className="text-[11px] text-white">{item.event}</p>
+                              {item.actorRole && <p className="text-[10px] text-slate-500">{item.actorRole}</p>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(threatResult.contextAnalysis?.inconsistencies?.length ?? 0) > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-amber-200">Điểm cần chú ý</p>
+                      {threatResult.contextAnalysis?.inconsistencies?.slice(0, 4).map((item, index) => (
+                        <div key={index} className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5">
+                          <p className="text-[11px] font-semibold text-amber-100">{item.title}</p>
+                          <p className="text-[10px] text-slate-300 mt-1">{item.evidence}</p>
+                          <p className="text-[10px] text-slate-400 mt-1">{item.whyItMatters}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {(threatResult.contextAnalysis?.recommendedActions?.length ?? 0) > 0 && (
+                    <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-cyan-200 mb-1">Nên làm tiếp</p>
+                      <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-1">
+                        {threatResult.contextAnalysis?.recommendedActions?.slice(0, 3).map((item, index) => <li key={index}>{item}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(threatResult.contextAnalysis?.openQuestions?.length ?? 0) > 0 && (
+                    <div className="rounded-xl bg-slate-900/60 p-3">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-slate-300 mb-1">Thông tin cần làm rõ</p>
+                      <ul className="list-disc list-inside text-[11px] text-slate-400 space-y-1">
+                        {threatResult.contextAnalysis?.openQuestions?.slice(0, 3).map((item, index) => <li key={index}>{item}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(threatResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-amber-200">Phát hiện bổ sung</p>
+                      {threatResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').slice(0, 3).map((item, index) => (
+                        <div key={index} className="rounded-lg bg-slate-900/60 px-3 py-2">
+                          <p className="text-[11px] font-semibold text-amber-200">{item.category}</p>
+                          <p className="text-[11px] text-slate-300">{item.evidence || item.explanation}</p>
+                          {item.recommendation && <p className="text-[10px] text-cyan-200 mt-1">{item.recommendation}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {threatResult.scanMode==='video_frame'&&(threatResult.providerComparison.sightengine?.frames?.length??0)>0&&(
+                    <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3 space-y-3">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider font-bold text-sky-200">Video · Các khung hình đã kiểm tra</p>
+                        <p className="text-[9px] text-slate-500">Các khung hình được Sightengine kiểm tra; phần mô tả bên dưới chỉ hiển thị dữ liệu thực sự có.</p>
+                      </div>
+
+                      {(threatResult.videoFrameAnalyses?.length??0)>0&&(
+                        <div className="space-y-2">
+                          <p className="text-[10px] font-semibold text-slate-200">Claude · Các khung đại diện thực sự đã xem</p>
+                          {threatResult.videoFrameAnalyses?.slice(0,8).map((frame,index)=>(
+                            <div key={index} className="flex gap-3 rounded-lg bg-slate-900/70 p-2.5">
+                              <span className="text-[10px] font-mono text-sky-200 shrink-0">{frame.timestampSeconds.toFixed(1)}s</span>
+                              <div>
+                                <p className="text-[11px] text-white">{frame.summary}</p>
+                                {frame.visualChanges.length>0&&<p className="text-[10px] text-slate-400 mt-1">{frame.visualChanges.join(' · ')}</p>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {(threatResult.mediaAuthenticityFindings?.length ?? 0) > 0 && (
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-2">
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-amber-200">Phân loại dấu hiệu xác thực media</p>
+                      {threatResult.mediaAuthenticityFindings?.slice(0,8).map((finding,index)=>(
+                        <div key={index} className="rounded-lg bg-slate-900/70 p-2.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-semibold text-white">{finding.label}</p>
+                            <span className="text-[9px] text-slate-400 uppercase">{finding.confidenceType==='qualitative_model_assessment'?'Claude quan sát':'Detector'}</span>
+                          </div>
+                          <p className="text-[11px] text-slate-300">{finding.evidence}</p>
+                          {finding.affectedArea&&<p className="text-[10px] text-slate-400">Vùng: {finding.affectedArea}</p>}
+                          {finding.caveat&&<p className="text-[10px] text-slate-500">{finding.caveat}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {(threatResult.imageContentAnalysis?.visualRegions?.length ?? 0)>0&&(
+                    <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-3 space-y-2">
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-blue-200">Phân tích theo vùng ảnh</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {threatResult.imageContentAnalysis?.visualRegions?.slice(0,12).map((region,index)=>(
+                          <div key={region.id||index} className="rounded-lg bg-slate-900/70 p-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold text-white">{region.label}</span>
+                              <span className="text-[9px] uppercase text-blue-200">{region.regionType}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-300 mt-1">{region.observation}</p>
+                            <p className="text-[9px] text-slate-500 mt-1">Tọa độ chuẩn hóa: {region.x},{region.y} · {region.width}×{region.height}/1000</p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[9px] text-slate-500">Tọa độ ước lượng của Claude, không phải đo đạc pháp chứng.</p>
+                    </div>
+                  )}
+                  {(threatResult.documentIntegrityChecks?.length ?? 0)>0&&(
+                    <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-3 space-y-2">
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-orange-200">Kiểm tra tài liệu / quảng cáo / sản phẩm</p>
+                      {threatResult.documentIntegrityChecks?.slice(0,6).map((check,index)=>(
+                        <div key={index} className="rounded-lg bg-slate-900/70 p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-semibold text-white">{check.title}</p>
+                            <span className="text-[9px] uppercase text-orange-200">{check.status==='needs_external_verification'?'Cần xác minh ngoài ảnh':check.status==='visual_cue'?'Có dấu hiệu thị giác':'Chưa quan sát thấy'}</span>
+                          </div>
+                          {check.evidence&&<p className="text-[11px] text-slate-300 mt-1">{check.evidence}</p>}
+                          <p className="text-[10px] text-slate-400 mt-1">{check.limitation}</p>
+                          {check.nextStep&&<p className="text-[10px] text-cyan-200 mt-1">Tiếp theo: {check.nextStep}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {threatResult.evidenceReport&&(
+                    <details className="rounded-xl border border-slate-700 bg-slate-900/40 p-3">
+                      <summary className="cursor-pointer text-[11px] font-semibold text-slate-200">Nguồn bằng chứng và giới hạn phân tích</summary>
+                      <div className="mt-3 space-y-2">
+                        {threatResult.evidenceReport.sources.map((source,index)=>(
+                          <div key={index} className="rounded-lg bg-slate-800/70 p-2">
+                            <p className="text-[11px] font-semibold text-white">{source.provider} · {source.role}</p>
+                            <p className="text-[10px] text-slate-400">Trạng thái: {source.status}{source.model?' · '+source.model:''}</p>
+                            {source.sampledFrameCount!=null&&<p className="text-[10px] text-slate-400">Khung Sightengine: {source.sampledFrameCount}</p>}
+                          </div>
+                        ))}
+                        <ul className="list-disc list-inside text-[10px] text-slate-400 space-y-1">
+                          {threatResult.evidenceReport.limitations.map((item,index)=><li key={index}>{item}</li>)}
+                        </ul>
+                      </div>
+                    </details>
+                  )}
+                  {(
+                    threatResult.providerComparison.sightengine?.aiGeneratedScore != null ||
+                    threatResult.providerComparison.sightengine?.deepfakeScore != null
+                  ) && (
+                    <div className={`rounded-xl border p-3 space-y-3 ${
+                      (threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
+                      (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
+                        ? 'border-amber-400/60 bg-amber-950/30 shadow-lg shadow-amber-950/20'
+                        : 'border-slate-700/70 bg-slate-900/40'
+                    }`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold text-white">KIỂM TRA AI-GENERATED / DEEPFAKE · SIGHTENGINE</p>
+                        {(threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
+                         (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
+                          ? <span className="rounded-full bg-amber-400/15 border border-amber-300/40 px-2 py-1 text-[10px] font-bold text-amber-200">CÓ TÍN HIỆU CẦN CHÚ Ý</span>
+                          : <span className="rounded-full bg-slate-700/60 px-2 py-1 text-[10px] text-slate-300">Chưa ghi nhận tín hiệu nổi bật</span>}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                        {threatResult.providerComparison.sightengine?.aiGeneratedScore != null && (
+                          <div className="rounded-lg bg-slate-900 p-2.5">
+                            <p className="text-[10px] text-emerald-300 uppercase font-bold">AI-generated</p>
+                            <p className="text-sm font-semibold text-white">
+                              {threatResult.providerComparison.sightengine.aiGeneratedScore >= 0.5 ? 'Có tín hiệu cần chú ý' : 'Chưa ghi nhận tín hiệu rõ'}
+                            </p>
+                          </div>
+                        )}
+                        {threatResult.providerComparison.sightengine?.deepfakeScore != null && (
+                          <div className="rounded-lg bg-slate-900 p-2.5">
+                            <p className="text-[10px] text-rose-300 uppercase font-bold">Deepfake / Face Swap</p>
+                            <p className="text-sm font-semibold text-white">
+                              {threatResult.providerComparison.sightengine.deepfakeScore >= 0.5 ? 'Có tín hiệu cần chú ý' : 'Chưa ghi nhận tín hiệu rõ'}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      {(threatResult.providerComparison.sightengine?.generatorScores?.length ?? 0) > 0 && (
+                        <div className="mt-2 rounded-lg bg-slate-900/70 p-2.5">
+                          <p className="text-[10px] font-semibold text-slate-300 mb-1">Model tạo sinh được detector gợi ý</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {threatResult.providerComparison.sightengine.generatorScores.slice(0,5).map((item:any,index:number)=>(
+                              <span key={index} className="text-[10px] rounded-md border border-slate-700 px-2 py-1 text-slate-200">
+                                {item.generator}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="text-[9px] text-slate-500 mt-1">Đây là gợi ý từ detector, không phải metadata xác minh nguồn gốc ảnh.</p>
+                        </div>
+                      )}
+                      {threatResult.scanMode === 'video_frame' && (
+                        <p className="text-[10px] text-slate-400 mt-2">
+                          {threatResult.providerComparison.sightengine?.summary?.sampledFrames || 0} khung hình đã lấy mẫu; {threatResult.providerComparison.sightengine?.summary?.reviewFramesCount || 0} khung cần xem lại.
+                        </p>
+                      )}
+                      {threatResult.providerComparison.sightengine?.reviewRanges?.length > 0 && (
+                        <p className="text-[10px] text-amber-200 mt-2">
+                          Mốc cần xem lại: {threatResult.providerComparison.sightengine.reviewRanges.slice(0, 6).map((range: any) => range.startSeconds == null ? 'khung hình' : `${range.startSeconds}s`).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-[10px] text-slate-500">
+                    Claude phân tích nội dung và bối cảnh; Sightengine hỗ trợ kiểm tra tín hiệu AI/Deepfake. Các tín hiệu này không tự chứng minh ảnh thật hay giả.
+                  </p>
+                </div>
+              )}
+
+              {!threatResult.providerComparison && (
+              <>
+              {/* 1. Tính xác thực hình ảnh (Collapsible) */}
+              <div className="rounded-xl bg-[#101C32] border border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('image')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-[#172941]/40 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-[#55DDF2]" />
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                      {threatResult.scanMode === 'video_frame' ? '1. Tính xác thực của video' : '1. Tính xác thực của hình ảnh'}
+                    </h4>
+                    <span className="text-[11px] text-[#A9D8F0] font-mono ml-2">
+                      ({threatResult.imageAuthenticity.statusLabel})
+                    </span>
+                  </div>
+                  {collapsedSections['image'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['image'] && (
+                  <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    <div className="space-y-2 pt-3">
+                      {threatResult.imageAuthenticity.observations.map((obs, idx) => (
+                        <div key={idx} className="flex items-start justify-between gap-3 text-xs p-2.5 rounded-lg bg-[#172941]/50 border border-slate-700/40">
+                          <div>
+                            <span className="font-semibold text-slate-200">{obs.category}: </span>
+                            <span className="text-slate-300 text-[11px]">{obs.observation}</span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                            obs.severity === 'high' ? 'text-[#CF5B65] bg-[#CF5B65]/10 border border-[#CF5B65]/30' : 'text-blue-300 bg-blue-500/10 border border-blue-500/30'
+                          }`}>
+                            {obs.severity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-slate-400 italic">
+                      * {threatResult.imageAuthenticity.technicalNote}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Rủi ro lừa đảo (Scam Risks) & Trích dẫn câu chữ cụ thể (Collapsible) */}
+              <div className={`rounded-xl border overflow-hidden ${
+                threatResult.scamRisks.detected
+                  ? 'bg-amber-950/20 border-amber-500/40'
+                  : 'bg-[#101C32] border-slate-800'
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => toggleSection('scam')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-black/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                      2. Rủi ro lừa đảo & Dấu hiệu thúc ép
+                    </h4>
+                    <span className="text-[10px] font-mono font-bold uppercase text-amber-400 ml-2">
+                      (Mức độ: {threatResult.scamRisks.riskLevel})
+                    </span>
+                  </div>
+                  {collapsedSections['scam'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['scam'] && (
+                  <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    <p className="text-xs text-slate-200 font-semibold pt-3">{threatResult.scamRisks.title}</p>
+
+                    {/* Exact Quotes Evidence */}
+                    {threatResult.scamRisks.exactQuotes && threatResult.scamRisks.exactQuotes.length > 0 && (
+                      <div className="p-3 rounded-lg bg-[#101C32] border border-amber-500/30 space-y-1">
+                        <span className="text-[10px] font-mono font-bold uppercase text-amber-400 flex items-center gap-1">
+                          <Quote className="w-3 h-3" />
+                          <span>Câu chữ cụ thể trích xuất làm căn cứ:</span>
+                        </span>
+                        {threatResult.scamRisks.exactQuotes.map((q, idx) => (
+                          <p key={idx} className="text-xs font-mono text-amber-200 italic pl-2 border-l-2 border-amber-400">
+                            "{q}"
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-xs text-slate-300 leading-relaxed">{threatResult.scamRisks.explanation}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Rủi ro mạo danh (Impersonation Risks) (Collapsible) */}
+              <div className="rounded-xl bg-[#101C32] border border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('impersonation')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-[#172941]/40 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-[#55DDF2]" />
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                      3. Rủi ro mạo danh danh tính
+                    </h4>
+                    <span className="text-[10px] font-mono text-slate-400 ml-2">
+                      (Mức độ: {threatResult.impersonationRisks.riskLevel})
+                    </span>
+                  </div>
+                  {collapsedSections['impersonation'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['impersonation'] && (
+                  <div className="p-4 pt-0 space-y-2 border-t border-slate-800/60">
+                    <ul className="space-y-1.5 text-xs text-slate-300 pt-3">
+                      {threatResult.impersonationRisks.suspiciousIndicators.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span className="text-amber-400 font-bold">·</span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Rủi ro đối với học sinh (Youth Safety, Bullying, Blackmail) (Collapsible) */}
+              <div className={`rounded-xl border overflow-hidden ${
+                threatResult.youthRisks.detected
+                  ? 'bg-[#CF5B65]/10 border-[#CF5B65]/40 text-white'
+                  : 'bg-[#101C32] border-slate-800'
+              }`}>
+                <button
+                  type="button"
+                  onClick={() => toggleSection('youth')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-black/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-[#CF5B65]" />
+                    <h4 className="text-xs font-bold text-[#CF5B65] uppercase tracking-wider">
+                      4. Cảnh báo bảo vệ an toàn học sinh
+                    </h4>
+                    <span className="text-[10px] font-mono text-[#CF5B65] font-bold ml-2">
+                      ({threatResult.youthRisks.riskLevel === 'high' ? 'NGUY CƠ CAO' : 'THEO DÕI'})
+                    </span>
+                  </div>
+                  {collapsedSections['youth'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['youth'] && (
+                  <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    <p className="text-xs sm:text-sm font-semibold text-slate-100 leading-relaxed pt-3">
+                      {threatResult.youthRisks.studentGuidance}
+                    </p>
+                    {threatResult.youthRisks.emergencyNotice && (
+                      <div className="p-2.5 rounded-lg bg-[#CF5B65]/20 text-xs text-white flex items-center justify-between">
+                        <span>{threatResult.youthRisks.emergencyNotice}</span>
+                        <a href="tel:111" className="font-bold underline text-white ml-2">Gọi 111 ngay</a>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 5. Nguồn, bằng chứng & Những điều chưa thể xác minh (Collapsible) */}
+              <div className="rounded-xl bg-[#101C32] border border-slate-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('evidence')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-[#172941]/40 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#55DDF2]" />
+                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                      5. Nguồn, Bằng chứng & Thông tin chưa thể xác minh
+                    </h4>
+                  </div>
+                  {collapsedSections['evidence'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['evidence'] && (
+                  <div className="p-4 pt-0 space-y-3 border-t border-slate-800/60">
+                    {threatResult.sourcesAndEvidence.extractedOcrText && (
+                      <div className="space-y-1 pt-3">
+                        <span className="text-[10px] font-mono uppercase text-slate-400 font-bold">Văn bản trích xuất (OCR):</span>
+                        <p className="text-xs text-slate-300 bg-[#172941]/60 p-2.5 rounded-lg border border-slate-700/60 font-mono">
+                          {threatResult.sourcesAndEvidence.extractedOcrText}
+                        </p>
+                      </div>
+                    )}
+
+                    {threatResult.sourcesAndEvidence.analyzedLinks && threatResult.sourcesAndEvidence.analyzedLinks.length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-mono uppercase text-amber-400 font-bold">Cảnh báo phân tích liên kết (Chỉ phân tích chuỗi, không truy cập URL):</span>
+                        {threatResult.sourcesAndEvidence.analyzedLinks.map((link, idx) => (
+                          <div key={idx} className="p-2.5 rounded-lg bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200">
+                            <p className="font-mono font-bold break-all">{link.url}</p>
+                            <p className="text-[11px] text-slate-300 mt-0.5">{link.warning}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Unverified Gaps */}
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[10px] font-mono uppercase text-slate-400 font-bold">Những thông tin chưa thể xác minh chỉ từ tệp này:</span>
+                      <ul className="space-y-1 text-xs text-slate-400">
+                        {threatResult.sourcesAndEvidence.unverifiedGaps.map((gap, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <span className="text-slate-500 font-bold">·</span>
+                            <span>{gap}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 6. Hướng dẫn hành động 4 bước (Collapsible) */}
+              <div className="rounded-xl bg-blue-950/30 border border-blue-900/60 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('guidance')}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-blue-900/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 text-[#55DDF2]" />
+                    <h4 className="text-xs font-bold text-[#A9D8F0] uppercase tracking-wider">
+                      6. Hướng dẫn hành động theo quy trình 4 bước
+                    </h4>
+                  </div>
+                  {collapsedSections['guidance'] ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+                </button>
+
+                {!collapsedSections['guidance'] && (
+                  <div className="p-4 pt-0 space-y-2 text-xs text-slate-200 border-t border-blue-900/40">
+                    <div className="space-y-2 pt-3">
+                      <div className="p-2.5 rounded-lg bg-[#101C32]">
+                        <strong className="text-[#55DDF2]">BƯỚC 1 - DỪNG LẠI: </strong>
+                        <span>{threatResult.actionGuidance.step1Stop}</span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[#101C32]">
+                        <strong className="text-emerald-400">BƯỚC 2 - KIỂM CHỨNG: </strong>
+                        <span>{threatResult.actionGuidance.step2Verify.join(' · ')}</span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[#101C32]">
+                        <strong className="text-amber-400">BƯỚC 3 - BẢO VỆ: </strong>
+                        <span>{threatResult.actionGuidance.step3Protect.join(' · ')}</span>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-[#101C32]">
+                        <strong className="text-[#CF5B65]">BƯỚC 4 - NHỜ HỖ TRỢ: </strong>
+                        <span>{threatResult.actionGuidance.step4GetHelp.join(' · ')}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              </>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap gap-2.5">
@@ -1121,7 +1780,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   className="px-4 py-2.5 rounded-xl bg-[#172941] border border-[#55DDF2]/40 text-white hover:bg-[#1f3554] text-xs font-semibold flex items-center gap-1.5 transition-all"
                 >
                   <Bot className="w-3.5 h-3.5 text-[#55DDF2]" />
-                  <span>Hỏi SafeBot giải thích thêm</span>
+                  <span>Hỏi SafeBot AI giải thích thêm</span>
                 </button>
 
                 <button
@@ -1129,7 +1788,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   className="px-4 py-2.5 rounded-xl bg-[#101C32] border border-[#CF5B65]/40 text-[#CF5B65] hover:bg-[#CF5B65]/10 text-xs font-semibold flex items-center gap-1.5 transition-all"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
-                  <span>Mở hướng dẫn trợ giúp khẩn cấp</span>
+                  <span>Danh bạ ứng phó khẩn (111)</span>
                 </button>
 
                 <button
@@ -1139,6 +1798,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   Kiểm tra nội dung khác
                 </button>
               </div>
+
+              {/* Scientific Disclaimer */}
+              {!threatResult.providerComparison && (
+                <p className="text-[10px] text-slate-400 italic pt-2 border-t border-slate-800">
+                  * {threatResult.scientificDisclaimer}
+                </p>
+              )}
 
               {threatResult.reportId && <ResultFeedback key={threatResult.reportId} module="scanner" resultId={threatResult.reportId} />}
             </div>
@@ -1158,7 +1824,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <span className="text-[10px] font-mono font-bold text-[#55DDF2]">TẦNG 1: THỊ GIÁC & OCR</span>
                   <h4 className="text-xs font-bold text-white">Giám định quang học & Đọc chữ</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Đọc chữ trong ảnh, ghi nhận những vùng cần chú ý và đối chiếu tín hiệu từ công cụ phát hiện hình ảnh.
+                    Trích xuất văn bản từ ảnh chụp màn hình, kiểm tra độ bất nhất mống mắt, viền cắt ghép và các dấu vết nội suy pixel AI.
                   </p>
                 </div>
 
@@ -1174,7 +1840,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <span className="text-[10px] font-mono font-bold text-blue-400">TẦNG 3: MẠO DANH & ĐỜI TƯ</span>
                   <h4 className="text-xs font-bold text-white">Xác minh tài khoản & Danh tính</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Nhận diện những dấu hiệu giả danh trong nội dung; danh tính thật vẫn cần được xác minh qua kênh độc lập.
+                    Phát hiện các tài khoản clone sao chép họ tên bạn bè, thầy cô hoặc người nổi tiếng để khai thác lòng tin của học sinh.
                   </p>
                 </div>
 
@@ -1188,7 +1854,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               </div>
 
               <div className="p-4 rounded-xl bg-[#101C32] border border-[#1f3554] flex items-center justify-between text-xs text-slate-300">
-                <span>Chọn loại nội dung cần kiểm tra hoặc dùng mẫu minh họa để xem cách hệ thống phân tích.</span>
+                <span>Chọn một trong 3 chế độ (A, B, C) ở trên hoặc nạp mẫu thử nghiệm ở cột bên trái để bắt đầu.</span>
                 <span className="text-[#55DDF2] font-semibold shrink-0 ml-2">← Thử ngay</span>
               </div>
             </div>
