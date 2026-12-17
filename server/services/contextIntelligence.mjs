@@ -8,7 +8,6 @@ function cleanList(value, max = MAX_LIST, itemMax = 220) {
   if (!Array.isArray(value)) return [];
   return value
     .filter((item) => typeof item === 'string' && item.trim())
-    .slice(0, max)
     .map((item) => cleanText(item, itemMax));
 }
 function safeNumber(value) {
@@ -36,7 +35,7 @@ function normalizeCalculation(raw, currency) {
     ? String(raw.operation)
     : 'unknown';
   const operands = Array.isArray(raw?.operands)
-    ? raw.operands.map(safeNumber).filter((value) => value !== null).slice(0, 6)
+    ? raw.operands.map(safeNumber).filter((value) => value !== null)
     : [];
   const calculatedResult = operation === 'unknown' ? null : evaluate(operation, operands);
   const claimedResult = safeNumber(raw?.claimedResult);
@@ -70,7 +69,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
     : {};
   const currency = cleanText(financialRaw.currency, 8).toUpperCase() || 'VND';
   const amounts = (Array.isArray(financialRaw.amounts) ? financialRaw.amounts : [])
-    .slice(0, 8)
     .map((item) => ({
       label: cleanText(item?.label, 90) || 'Khoản tiền',
       amount: safeNumber(item?.amount) ?? 0,
@@ -84,7 +82,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
     .filter((item) => item.amount > 0);
 
   const calculations = (Array.isArray(financialRaw.calculations) ? financialRaw.calculations : [])
-    .slice(0, 6)
     .map((item) => normalizeCalculation(item, currency));
   const autoMismatchNotes = calculations
     .filter((item) => item.validation === 'mismatch')
@@ -102,7 +99,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
       || 'Chưa thể tạo tóm tắt đáng tin cậy: Claude chưa trả về mô tả nội dung có thể kiểm chứng. Hãy thử ảnh rõ hơn hoặc quét lại.',
     userQuestionAnswer: cleanText(raw?.userQuestionAnswer, 520),
     keyFacts: (Array.isArray(raw?.keyFacts) ? raw.keyFacts : [])
-      .slice(0, 6)
       .map((item) => ({
         label: cleanText(item?.label, 80) || 'Thông tin',
         value: cleanText(item?.value, 180),
@@ -116,7 +112,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
       }))
       .filter((item) => item.value),
     participants: (Array.isArray(raw?.participants) ? raw.participants : [])
-      .slice(0, 6)
       .map((item) => ({
         role: cleanText(item?.role, 80),
         action: cleanText(item?.action, 220),
@@ -132,7 +127,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
       note: cleanText(financialRaw.note, 260),
     },
     timeline: (Array.isArray(raw?.timeline) ? raw.timeline : [])
-      .slice(0, 6)
       .map((item) => ({
         time: cleanText(item?.time, 40),
         actorRole: cleanText(item?.actorRole, 70),
@@ -141,7 +135,6 @@ export function normalizeContextIntelligence(raw, options = {}) {
       }))
       .filter((item) => item.event),
     inconsistencies: (Array.isArray(raw?.inconsistencies) ? raw.inconsistencies : [])
-      .slice(0, 5)
       .map((item) => ({
         title: cleanText(item?.title, 100),
         evidence: cleanText(item?.evidence, 200),
