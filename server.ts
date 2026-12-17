@@ -3039,8 +3039,8 @@ QUY TẮC ĐẦU RA:
       jsonMode: true,
       responseSchema: (hasImage || hasVideo) ? mediaResponseSchema : generateConfig.responseSchema,
       task: selectedScanTask,
-      maxOutputTokens: (hasImage || hasVideo) ? 3800 : 8000,
-      reasoningEffort: 'medium',
+      maxOutputTokens: (hasImage || hasVideo) ? 6000 : 8000,
+      reasoningEffort: (hasImage || hasVideo) ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
 
@@ -3066,12 +3066,16 @@ QUY TẮC ĐẦU RA:
 
     let parsedData: any = {};
     if (generated?.text) {
-      const rawText = String(generated.text).trim();
       try {
-        const cleanJson = rawText.replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`\s*$/i, '');
-        parsedData = JSON.parse(cleanJson);
-      } catch {
+        parsedData = parseAiJson(generated.text);
+        if (!parsedData || typeof parsedData !== 'object' || Array.isArray(parsedData)) parsedData = {};
+      } catch (error) {
         parsedData = {};
+        console.warn('[Scan] Claude media JSON could not be parsed', JSON.stringify({
+          model: generated.model,
+          responseLength: String(generated.text || '').length,
+          reason: shortAiError(error),
+        }));
       }
     }
 
@@ -3082,7 +3086,12 @@ QUY TẮC ĐẦU RA:
       const rawContent = parsedData.imageContentAnalysis || {};
       const contextAnalysis = normalizeContextIntelligence(parsedData.contextAnalysis, {
         mediaType: hasVideo ? 'video' : 'image',
-        fallbackDescription: String(rawContent.description || parsedData.summary || ''),
+        fallbackDescription: [
+          rawContent.description, rawContent.sceneContext,
+          Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Chữ đọc được: ' + rawContent.visibleText.slice(0, 3).join(' · ') : '',
+          Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Đối tượng chính: ' + rawContent.objectsAndEntities.slice(0, 4).join(', ') : '',
+          parsedData.summary,
+        ].filter((value) => typeof value === 'string' && value.trim()).join(' '),
         userQuestion: typeof contextualNotes === 'string' ? contextualNotes : '',
       });
       parsedData.contextAnalysis = contextAnalysis;
@@ -3093,7 +3102,7 @@ QUY TẮC ĐẦU RA:
       const claudeContent = {
         contentType: String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')).slice(0, 80),
         description: generated
-          ? String(rawContent.description || parsedData.summary || 'Claude chưa mô tả được nội dung rõ ràng.').slice(0, 520)
+          ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.slice(0, 3).join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.slice(0, 4).join(', ') : '') || 'Claude đã nhận ảnh nhưng chưa trích xuất được mô tả đáng tin cậy; hãy thử ảnh rõ hơn hoặc quét lại.').slice(0, 520)
           : 'Claude tạm thời không phản hồi; kết quả detector Sightengine vẫn được giữ riêng.',
         sceneContext: String(rawContent.sceneContext || '').slice(0, 260),
         objectsAndEntities: list(rawContent.objectsAndEntities, 6),
@@ -3125,7 +3134,11 @@ QUY TẮC ĐẦU RA:
       parsedData.imageAuthenticity = sightengineAuthenticity;
       parsedData.overallStatus = sightengineAuthenticity.status;
       parsedData.overallStatusLabel = sightengineAuthenticity.statusLabel;
-      parsedData.summary = String(contextAnalysis.executiveSummary || contextAnalysis.title || claudeContent.description).slice(0, 760);
+      parsedData.summary = String(
+        contextAnalysis.executiveSummary && !contextAnalysis.executiveSummary.startsWith('Chưa tạo được')
+          ? contextAnalysis.executiveSummary
+          : claudeContent.description || contextAnalysis.title || 'Chưa thể tạo tóm tắt đáng tin cậy từ dữ liệu Claude trả về.'
+      ).slice(0, 760);
       parsedData.overallStatusLabel = contextAnalysis.title || 'Đã phân tích nội dung';
       parsedData.contextAnalysisProvider = generated ? 'anthropic' : null;
       parsedData.detectorProvider = 'sightengine';
