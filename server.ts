@@ -166,9 +166,9 @@ function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions
 
 function getClaudeModelRouting() {
   return {
-    deepfakeImage: ANTHROPIC_OPUS_MODEL,
-    faceSwap: ANTHROPIC_OPUS_MODEL,
-    videoFrame: ANTHROPIC_OPUS_MODEL,
+    deepfakeImage: ANTHROPIC_SONNET_MODEL,
+    faceSwap: ANTHROPIC_SONNET_MODEL,
+    videoFrame: ANTHROPIC_SONNET_MODEL,
     complexCases: ANTHROPIC_OPUS_MODEL,
     messageAnalysis: ANTHROPIC_SONNET_MODEL,
     socialPostAnalysis: ANTHROPIC_SONNET_MODEL,
