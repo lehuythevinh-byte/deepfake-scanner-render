@@ -931,7 +931,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 <div>
                   <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#55DDF2] uppercase tracking-wider">
                     <Zap className="w-4 h-4 text-[#55DDF2] animate-bounce" />
-                    <span>TIẾN TRÌNH GIÁM ĐỊNH — ĐIỀU PHỐI ĐA AI</span>
+                    <span>TIẾN TRÌNH GIÁM ĐỊNH — CLAUDE OPUS / SONNET 5.5</span>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-white mt-1">
                     Hệ thống đang xử lý đa tầng (5 bước tuần tự)

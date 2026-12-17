@@ -7,6 +7,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { buildAnthropicRequestBody, readAnthropicStream } from './server/services/anthropicProviderCore.mjs';
+import { resolveScanClaudeTask } from './server/services/modelRouting.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -90,7 +91,9 @@ const getGeminiClient = () => {
 // Multi-provider AI failover: one provider per request, never parallel fan-out.
 type AiProvider = 'anthropic' | 'gemini' | 'openrouter' | 'openai' | 'deepseek';
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+type ClaudeTask = 'image_forensics' | 'complex_case' | 'text_analysis' | 'threat_intelligence' | 'safebot';
 type AiGenerateOptions = {
+  task?: ClaudeTask;
   systemPrompt: string;
   messages: AiMessage[];
   imageDataUri?: string;
@@ -122,8 +125,11 @@ const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_M
 const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 600000, 8000, 600000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
-const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
-// Claude Sonnet 5 supports up to 128k output tokens. This is a maximum allowance, not a target.
+const ANTHROPIC_SONNET_MODEL = (process.env.ANTHROPIC_SONNET_MODEL || process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
+const ANTHROPIC_OPUS_MODEL = (process.env.ANTHROPIC_OPUS_MODEL || 'claude-opus-5-5').trim();
+// Backward-compatible default: the text / general-purpose model is Sonnet 5.5.
+const ANTHROPIC_MODEL = ANTHROPIC_SONNET_MODEL;
+// Both configured Claude 5.5 models support up to 128k output tokens. Feature calls use smaller task-specific caps.
 const ANTHROPIC_MAX_OUTPUT_TOKENS = parseBoundedTimeout(process.env.ANTHROPIC_MAX_OUTPUT_TOKENS, 128000, 1024, 128000);
 const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
 // Search grounding may have a separate zero quota from text/image generation. Disabled unless explicitly enabled.
@@ -141,12 +147,29 @@ function getConfiguredAiProviders(): AiProvider[] {
   return isUsableApiKey(process.env.ANTHROPIC_API_KEY) ? ['anthropic'] : [];
 }
 
-function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri'>): string {
-  if (provider === 'anthropic') return ANTHROPIC_MODEL;
+function getProviderModel(provider: AiProvider, options?: Pick<AiGenerateOptions, 'webSearch' | 'imageDataUri' | 'task'>): string {
+  if (provider === 'anthropic') {
+    return options?.task === 'image_forensics' || options?.task === 'complex_case'
+      ? ANTHROPIC_OPUS_MODEL
+      : ANTHROPIC_SONNET_MODEL;
+  }
   if (provider === 'gemini') return GEMINI_MODEL;
   if (provider === 'openrouter') return options?.imageDataUri ? OPENROUTER_IMAGE_MODEL : OPENROUTER_TEXT_MODEL;
   if (provider === 'openai') return options?.webSearch ? OPENAI_WEB_SEARCH_MODEL : OPENAI_MODEL;
   return DEEPSEEK_MODEL;
+}
+
+function getClaudeModelRouting() {
+  return {
+    deepfakeImage: ANTHROPIC_OPUS_MODEL,
+    faceSwap: ANTHROPIC_OPUS_MODEL,
+    videoFrame: ANTHROPIC_OPUS_MODEL,
+    complexCases: ANTHROPIC_OPUS_MODEL,
+    messageAnalysis: ANTHROPIC_SONNET_MODEL,
+    socialPostAnalysis: ANTHROPIC_SONNET_MODEL,
+    safeBot: ANTHROPIC_SONNET_MODEL,
+    threatIntelligence: ANTHROPIC_SONNET_MODEL,
+  };
 }
 
 class AiProviderError extends Error {
@@ -734,7 +757,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
       const status = getAiErrorStatus(error);
       const reason = shortAiError(error);
       failures.push(`${provider}:${status || error?.code || 'error'}`);
-      console.warn('[AI] provider failed; trying next configured provider', JSON.stringify({
+      console.warn('[AI] configured provider request failed', JSON.stringify({
         provider, status: status ?? null, code: error?.code || null,
         elapsedMs: Math.round(performance.now() - startedAt),
         quotaMetric: error?.diagnostic?.quotaMetric || null,
@@ -1896,7 +1919,8 @@ app.get('/api/health', (_req, res) => {
     timestamp: new Date().toISOString(),
     aiConfigured: configuredProviders.includes('anthropic'),
     aiProvider: configuredProviders.includes('anthropic') ? 'anthropic' : null,
-    aiModel: configuredProviders.includes('anthropic') ? ANTHROPIC_MODEL : null,
+    aiModel: configuredProviders.includes('anthropic') ? ANTHROPIC_SONNET_MODEL : null,
+    aiModels: configuredProviders.includes('anthropic') ? getClaudeModelRouting() : null,
     databaseConfigured: Boolean(dbPool),
   });
 });
@@ -1920,6 +1944,7 @@ app.get('/api/admin/system-status', async (req, res) => {
       success: true,
       ai,
       aiModel: aiRuntime.lastModel || (aiConfigured ? `${configuredProviders[0]}:${getProviderModel(configuredProviders[0])}` : null),
+      aiModels: aiConfigured ? getClaudeModelRouting() : null,
       aiProvider: aiRuntime.lastProvider,
       aiAvailableProviders: configuredProviders,
       aiProviderCooldowns: configuredProviders.map((provider) => {
@@ -2259,8 +2284,9 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       jsonMode: true,
       responseSchema: schema,
       webSearch: true,
+      task: 'threat_intelligence',
       maxOutputTokens: 7000,
-      reasoningEffort: 'low',
+      reasoningEffort: 'medium',
       timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,
     });
     const response = generated;
@@ -2388,14 +2414,16 @@ Chỉ trích dẫn bằng chứng thực có trong nội dung, không bịa câu
     recentWebUpdatedThreatScenarios: latestScenarios,
     threatScenariosLastUpdatedAt: threatIntelligenceCache?.updatedAt || null,
   });
+  const messageTask = resolveScanClaudeTask({ hasImage: false, mediaType: 'text', scanMode: 'message_scam', evidenceText: message });
   try {
     const response = await generateAiWithFailover({
       systemPrompt: systemInstruction,
       messages: [{ role: 'user', content: contents }],
       jsonMode: true,
       responseSchema: threatMessageAnalysisSchema,
+      task: messageTask,
       maxOutputTokens: 3000,
-      reasoningEffort: 'low',
+      reasoningEffort: messageTask === 'complex_case' ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const parsed = parseAiJson(response.text);
@@ -2423,7 +2451,7 @@ Chỉ trích dẫn bằng chứng thực có trong nội dung, không bịa câu
   } catch (error: any) {
     console.warn('[ThreatIntel] Message analysis failed:', shortAiError(error));
     const status = getAiErrorStatus(error);
-    return res.status(status === 429 ? 429 : status === 503 ? 503 : 502).json({ error: 'AI_ANALYSIS_FAILED', message: status === 503 ? 'Các nhà cung cấp AI hiện đều tạm thời không khả dụng. Hãy thử lại sau.' : status === 429 ? 'Các nhà cung cấp AI đang chạm giới hạn lượt gọi. Hãy thử lại sau.' : 'AI chưa xử lý được nội dung này. Hãy thử lại sau hoặc dùng máy quét chính.' });
+    return res.status(status === 429 ? 429 : status === 503 ? 503 : 502).json({ error: 'AI_ANALYSIS_FAILED', message: status === 503 ? 'Claude API hiện tạm thời không khả dụng. Hãy thử lại sau.' : status === 429 ? 'Claude API đang chạm giới hạn lượt gọi. Hãy thử lại sau.' : 'AI chưa xử lý được nội dung này. Hãy thử lại sau hoặc dùng máy quét chính.' });
   }
 });
 
@@ -2432,6 +2460,8 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
   const requestStartedAt = performance.now();
   let usedModel = 'unavailable';
   let usedProvider: AiProvider = 'anthropic';
+  let selectedScanTask: ClaudeTask = 'text_analysis';
+  let requestedModel = ANTHROPIC_SONNET_MODEL;
   const { 
     scanMode = 'image', 
     imageBase64, 
@@ -2488,6 +2518,14 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       });
     }
     const hasText = userTextFields.some((value) => value.trim().length > 0);
+    selectedScanTask = resolveScanClaudeTask({
+      hasImage,
+      mediaType,
+      scanMode,
+      evidenceText: userTextFields.join('\n'),
+    });
+    requestedModel = getProviderModel('anthropic', { task: selectedScanTask });
+    console.info('[ScanModelRouting] selected', JSON.stringify({ scanMode, task: selectedScanTask, model: requestedModel }));
 
     if (!hasImage && !hasText) {
       return res.status(400).json({
@@ -2737,9 +2775,10 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       imageDataUri: hasImage ? `data:${mimeType};base64,${imageBase64.replace(/^data:[^;]+;base64,/i, '')}` : undefined,
       jsonMode: true,
       responseSchema: generateConfig.responseSchema,
-      // Image forensics needs more visual reasoning and room for evidence; text-only scans remain lighter.
+      task: selectedScanTask,
+      // Opus receives high effort for visual forensics and complex multi-signal cases; Sonnet stays lighter for text scans.
       maxOutputTokens: hasImage ? 16000 : 8000,
-      reasoningEffort: hasImage ? 'high' : 'medium',
+      reasoningEffort: selectedScanTask === 'image_forensics' || selectedScanTask === 'complex_case' ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const response: any = generated;
@@ -2841,7 +2880,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       ...(retryAfterMs ? { retryAfterMs } : {}),
       analysisMeta: {
         engine: 'anthropic',
-        model: usedModel === 'unavailable' ? ANTHROPIC_MODEL : usedModel,
+        model: usedModel === 'unavailable' ? requestedModel : usedModel,
         failed: true,
         totalMs,
       },
@@ -3201,6 +3240,7 @@ Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này kh
     const generated = await generateAiWithFailover({
       systemPrompt: systemInstruction,
       messages: chatMessages,
+      task: 'safebot',
       maxOutputTokens: 900,
       reasoningEffort: 'low',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,

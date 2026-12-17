@@ -14,7 +14,7 @@ Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô
 - Research Dashboard: khảo sát, biểu đồ và xuất dữ liệu CSV; dữ liệu minh họa được gắn nhãn rõ ràng.
 - Đăng ký/đăng nhập, tài khoản người dùng, Admin Dashboard, quản lý người dùng và nhật ký kiểm toán.
 - Website Editor cho quản trị viên, khảo sát chất lượng, phản hồi kết quả và trạng thái hệ thống.
-- AI engine: Claude (Anthropic) là nhà cung cấp duy nhất cho AI Scanner, phân tích bài đăng, khung hình video, tin nhắn, Threat Intelligence và SafeBot.
+- AI engine: chỉ dùng Claude (Anthropic), định tuyến theo tác vụ: Opus 5.5 cho ảnh Deepfake, Face Swap, khung hình video và ca nghi vấn đa tín hiệu phức tạp; Sonnet 5.5 cho tin nhắn, bài đăng, Threat Intelligence và SafeBot.
 - Không có Gemini/OpenRouter/OpenAI/DeepSeek fallback. Nếu Claude lỗi, hết quota hoặc thiếu key, hệ thống trả lỗi rõ ràng và không tạo kết quả AI giả.
 - Link Scanner tiếp tục phân tích cú pháp URL cục bộ, không gửi URL đến nhà cung cấp AI hoặc truy cập máy chủ đích.
 
@@ -44,7 +44,9 @@ Mở `http://localhost:3000`. Nếu cổng 3000 hoặc cổng WebSocket HMR 2467
 
 ## Môi trường
 - `ANTHROPIC_API_KEY` là khóa duy nhất được ứng dụng sử dụng.
-- `ANTHROPIC_MODEL=claude-sonnet-5` là model mặc định.
+- `ANTHROPIC_OPUS_MODEL=claude-opus-5-5` dành cho phân tích hình ảnh/video và ca nghi vấn phức tạp.
+- `ANTHROPIC_SONNET_MODEL=claude-sonnet-5-5` dành cho tin nhắn, bài đăng, Threat Intelligence và SafeBot.
+- `ANTHROPIC_MODEL=claude-sonnet-5-5` chỉ là alias tương thích cho model mặc định dạng văn bản.
 - `ANTHROPIC_API_VERSION=2026-10-21` là phiên bản Messages API.
 - Provider được khóa ở Anthropic trong mã máy chủ; biến cũ của Gemini hoặc các nhà cung cấp khác không thể kích hoạt fallback.
 - `DATABASE_URL` kết nối PostgreSQL/Supabase; `DATABASE_SSL=require` bật TLS cho Supabase cả khi chạy local. Trên Render, `render.yaml` khai báo sẵn các biến kết nối, nhưng giá trị `DATABASE_URL` phải được nhập riêng trong **Dashboard → Environment** (không lưu mật khẩu trong GitHub).

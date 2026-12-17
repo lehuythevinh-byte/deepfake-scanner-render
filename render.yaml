@@ -10,6 +10,10 @@ services:
         value: production
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: ANTHROPIC_OPUS_MODEL
+        value: claude-opus-5-5
+      - key: ANTHROPIC_SONNET_MODEL
+        value: claude-sonnet-5-5
       - key: ANTHROPIC_MODEL
         value: claude-sonnet-5-5
       - key: ANTHROPIC_API_VERSION
