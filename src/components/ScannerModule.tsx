@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, Suspense } from 'react';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
-const ScanResultReport = React.lazy(() => import('./ScanResultReport'));
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { 
   Upload, 
@@ -38,6 +37,8 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
+
+const ScanResultReport = React.lazy(() => import('./ScanResultReport'));
 
 export const SCAN_STAGES = [
   {
