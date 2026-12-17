@@ -1098,6 +1098,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               </div>
             </div>
           ) : threatResult ? (
+            <div className="space-y-5">
             {/* Báo cáo mới: Digital Safety Insight */}
             <ScanResultReport
               result={threatResult}
