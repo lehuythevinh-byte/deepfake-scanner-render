@@ -19,6 +19,7 @@
 | `ANTHROPIC_MODEL` | `claude-sonnet-5` |
 | `ANTHROPIC_API_VERSION` | `2026-10-21` |
 | `AI_PROVIDER_ORDER` | `anthropic` (giá trị mô tả; máy chủ khóa cứng provider) |
+| `AI_REQUEST_TIMEOUT_MS` | `90000` ms (90 giây) |
 
 Không commit API key, không đặt key trong React/Vite/client bundle, không gửi key qua chat. Chỉ nhập key trong Render Dashboard → Environment.
 
@@ -30,11 +31,16 @@ Không commit API key, không đặt key trong React/Vite/client bundle, không 
 - Claude Sonnet 5 chạy adaptive thinking với effort thấp cho tác vụ tình huống và trung bình cho quét nội dung; lượt quét được cấp tối đa 6.500 output tokens.
 - Máy khách vẫn nén/thu nhỏ ảnh trước khi gửi; máy chủ xác thực MIME/base64 trước khi gọi API.
 
+## Thời gian xử lý
+
+- AI Scanner và SafeBot chờ tối đa 90 giây cho mỗi request; ảnh và JSON dài có thể mất lâu hơn trên máy chủ Render gói miễn phí.
+- Khi quá 90 giây, request được dừng và trả lỗi; hệ thống không dựng kết quả giả.
+
 ## Xử lý lỗi
 
 - 401/403: kiểm tra key, quyền và trạng thái tài khoản Anthropic.
 - 429: kiểm tra usage/rate limits; máy chủ áp cooldown và không gửi cùng request sang Gemini/nhà cung cấp khác.
-- 5xx/timeout: trả lỗi Claude API; không giả lập kết quả. Timeout mặc định 80 giây, streaming nhận token dần.
+- 5xx/timeout: trả lỗi Claude API; không giả lập kết quả. Timeout tối đa 90 giây, streaming nhận token dần.
 - Thiếu key: health endpoint báo `aiConfigured=false`; giao diện hiển thị Claude chưa cấu hình.
 
 ## Kiểm tra sau triển khai
