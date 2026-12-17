@@ -755,7 +755,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
     try {
       const result = provider === 'anthropic' && (options.task === 'image_forensics' || options.task === 'complex_case')
         ? await requestWithAnthropicTruncationRetry(
-            (retryOptions) => requestAiProvider(provider, retryOptions),
+            (retryOptions: AiGenerateOptions) => requestAiProvider(provider, retryOptions),
             options,
             ANTHROPIC_MAX_OUTPUT_TOKENS,
           )
@@ -2325,7 +2325,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       normalizedScenarios.push({
         id: createHash('sha256').update(title).digest('hex').slice(0, 12),
         title,
-        evidenceType: provenance.evidenceType,
+        evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
         sourceUrls: provenance.sourceUrls,
         summary,
         exampleMessage: String(item?.exampleMessage || '').trim().slice(0, 1000),
