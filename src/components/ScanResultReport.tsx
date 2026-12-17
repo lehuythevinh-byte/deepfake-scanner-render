@@ -2,10 +2,7 @@ import React from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
   Clock3,
-  Eye,
   FileSearch,
   Fingerprint,
   Image as ImageIcon,
@@ -16,7 +13,6 @@ import {
   ScanEye,
   ShieldAlert,
   ShieldCheck,
-  UserRoundSearch,
 } from 'lucide-react';
 import type { ScanMode, ThreatScanResult, VisualRegionEvidence } from '../types';
 
@@ -296,11 +292,42 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
     });
   });
 
+  if (result.scamRisks.detected) {
+    signalCards.push({
+      title: textOr(result.scamRisks.title, 'Dấu hiệu có thể liên quan đến lừa đảo'),
+      evidence: textOr(result.scamRisks.explanation, result.scamRisks.deceptiveTactics.slice(0, 2).join(' · ')),
+      detail: result.scamRisks.exactQuotes.slice(0, 2).join(' · '),
+      tone: result.scamRisks.riskLevel === 'high' ? 'danger' : 'warning',
+      source: 'Phân tích nội dung và ngữ cảnh',
+    });
+  }
+
+  if (result.impersonationRisks.detected) {
+    signalCards.push({
+      title: 'Dấu hiệu giả danh người khác',
+      evidence: textOr(result.impersonationRisks.explanation, result.impersonationRisks.suspiciousIndicators.slice(0, 2).join(' · ')),
+      detail: result.impersonationRisks.accountVerificationNeeds.slice(0, 2).join(' · '),
+      tone: result.impersonationRisks.riskLevel === 'high' ? 'danger' : 'warning',
+      source: 'Phân tích ngữ cảnh',
+    });
+  }
+
+  if (result.youthRisks.detected) {
+    signalCards.push({
+      title: 'Rủi ro đối với an toàn cá nhân',
+      evidence: textOr(result.youthRisks.studentGuidance, result.youthRisks.riskTypes.map(riskTypeLabel).join(' · ')),
+      detail: textOr(result.youthRisks.emergencyNotice),
+      tone: result.youthRisks.riskLevel === 'high' ? 'danger' : 'warning',
+      source: 'Đánh giá an toàn học sinh',
+    });
+  }
+
   const uniqueSignals = signalCards.filter((item, index, all) =>
     all.findIndex((candidate) => candidate.title === item.title && candidate.evidence === item.evidence) === index
   );
 
   const contextRisk = context?.riskAssessment;
+  const hasMediaAnalysis = result.scanMode === 'image' || result.scanMode === 'video_frame' || Boolean(result.providerComparison || result.mediaAuthenticityFindings?.length || result.documentIntegrityChecks?.length || previewUrl);
   const contextRiskLabels: Record<string, { label: string; tone: Tone; description: string }> = {
     none: { label: 'Chưa ghi nhận rủi ro rõ ràng', tone: 'success', description: 'Phân tích ngữ cảnh chưa ghi nhận dấu hiệu rủi ro nổi bật.' },
     low: { label: 'Rủi ro ở mức thấp', tone: 'info', description: 'Có một vài điểm nên lưu ý, nhưng hiện chưa thấy dấu hiệu nghiêm trọng.' },
@@ -465,8 +492,8 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
         )}
       </Section>
 
-      {(result.providerComparison || result.mediaAuthenticityFindings?.length || result.imageAuthenticity || result.documentIntegrityChecks?.length || previewUrl) && (
-        <Section title="Kiểm tra dấu hiệu chỉnh sửa hình ảnh" subtitle="Kết quả detector và nhận định AI được trình bày riêng, không thay thế việc xác minh tệp gốc." icon={<ImageIcon className="h-4 w-4"/>}>
+      {hasMediaAnalysis && (
+        <Section title="Kiểm tra hình ảnh và dấu hiệu chỉnh sửa" subtitle="Kết quả detector và nhận định AI được trình bày riêng, không thay thế việc xác minh tệp gốc." icon={<ImageIcon className="h-4 w-4"/>}>
           {previewUrl && (
             <div className="overflow-hidden rounded-2xl border border-slate-700 bg-[#080f1b]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 px-3 py-2">
@@ -628,7 +655,7 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
         </Section>
       )}
 
-      {(result.scamRisks.detected || result.impersonationRisks.detected || result.youthRisks.detected || contextRisk || context?.riskAssessment?.flags?.length) && (
+      {Boolean(result.scamRisks.detected || result.impersonationRisks.detected || result.youthRisks.detected || contextRisk || context?.riskAssessment?.flags?.length) && (
         <Section title="Rủi ro liên quan đến an toàn cá nhân" subtitle="Phần này đánh giá ngữ cảnh, yêu cầu trong nội dung và khả năng gây ảnh hưởng đến người dùng." icon={<ShieldAlert className="h-4 w-4"/>} tone={contextRiskCopy?.tone || 'warning'}>
           {contextRiskCopy && (
             <div className={'rounded-xl border bg-gradient-to-br to-transparent p-3 ' + toneStyles[contextRiskCopy.tone].border + ' ' + toneStyles[contextRiskCopy.tone].panel}>
@@ -687,7 +714,7 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
         </Section>
       )}
 
-      {(context?.participants?.length || context?.timeline?.length || context?.financialAnalysis?.applicable || context?.recommendedActions?.length || context?.openQuestions?.length) && (
+      {Boolean(context?.participants?.length || context?.timeline?.length || context?.financialAnalysis?.applicable || context?.recommendedActions?.length || context?.openQuestions?.length) && (
         <Section title="Đối chiếu thông tin và diễn biến" subtitle="Các dữ kiện được trích xuất, phép tính và điểm chưa thống nhất." icon={<Fingerprint className="h-4 w-4"/>}>
           {(context?.participants?.length || 0) > 0 && (
             <div className="space-y-2">
