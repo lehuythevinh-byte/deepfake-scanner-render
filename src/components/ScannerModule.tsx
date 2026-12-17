@@ -1780,7 +1780,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   className="px-4 py-2.5 rounded-xl bg-[#172941] border border-[#55DDF2]/40 text-white hover:bg-[#1f3554] text-xs font-semibold flex items-center gap-1.5 transition-all"
                 >
                   <Bot className="w-3.5 h-3.5 text-[#55DDF2]" />
-                  <span>Hỏi SafeBot AI giải thích thêm</span>
+                  <span>Hỏi SafeBot giải thích thêm</span>
                 </button>
 
                 <button
@@ -1788,7 +1788,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   className="px-4 py-2.5 rounded-xl bg-[#101C32] border border-[#CF5B65]/40 text-[#CF5B65] hover:bg-[#CF5B65]/10 text-xs font-semibold flex items-center gap-1.5 transition-all"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
-                  <span>Danh bạ ứng phó khẩn (111)</span>
+                  <span>Mở hướng dẫn trợ giúp khẩn cấp</span>
                 </button>
 
                 <button
@@ -1798,13 +1798,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   Kiểm tra nội dung khác
                 </button>
               </div>
-
-              {/* Scientific Disclaimer */}
-              {!threatResult.providerComparison && (
-                <p className="text-[10px] text-slate-400 italic pt-2 border-t border-slate-800">
-                  * {threatResult.scientificDisclaimer}
-                </p>
-              )}
 
               {threatResult.reportId && <ResultFeedback key={threatResult.reportId} module="scanner" resultId={threatResult.reportId} />}
             </div>
@@ -1824,7 +1817,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <span className="text-[10px] font-mono font-bold text-[#55DDF2]">TẦNG 1: THỊ GIÁC & OCR</span>
                   <h4 className="text-xs font-bold text-white">Giám định quang học & Đọc chữ</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Trích xuất văn bản từ ảnh chụp màn hình, kiểm tra độ bất nhất mống mắt, viền cắt ghép và các dấu vết nội suy pixel AI.
+                    Đọc chữ trong ảnh, ghi nhận những vùng cần chú ý và đối chiếu tín hiệu từ công cụ phát hiện hình ảnh.
                   </p>
                 </div>
 
@@ -1840,7 +1833,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <span className="text-[10px] font-mono font-bold text-blue-400">TẦNG 3: MẠO DANH & ĐỜI TƯ</span>
                   <h4 className="text-xs font-bold text-white">Xác minh tài khoản & Danh tính</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Phát hiện các tài khoản clone sao chép họ tên bạn bè, thầy cô hoặc người nổi tiếng để khai thác lòng tin của học sinh.
+                    Nhận diện những dấu hiệu giả danh trong nội dung; danh tính thật vẫn cần được xác minh qua kênh độc lập.
                   </p>
                 </div>
 
@@ -1854,7 +1847,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               </div>
 
               <div className="p-4 rounded-xl bg-[#101C32] border border-[#1f3554] flex items-center justify-between text-xs text-slate-300">
-                <span>Chọn một trong 3 chế độ (A, B, C) ở trên hoặc nạp mẫu thử nghiệm ở cột bên trái để bắt đầu.</span>
+                <span>Chọn loại nội dung cần kiểm tra hoặc dùng mẫu minh họa để xem cách hệ thống phân tích.</span>
                 <span className="text-[#55DDF2] font-semibold shrink-0 ml-2">← Thử ngay</span>
               </div>
             </div>
