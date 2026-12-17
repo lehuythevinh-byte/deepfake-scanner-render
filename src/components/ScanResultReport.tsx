@@ -390,8 +390,8 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
     };
   };
   const detectorMetricItems = [
-    ...(aiGeneratedScore === null ? [] : [{ key: 'ai', label: 'Tín hiệu ảnh/video tạo sinh bằng AI', score: aiGeneratedScore, ...scoreExplanation(aiGeneratedScore) }]),
-    ...(deepfakeScore === null ? [] : [{ key: 'deepfake', label: 'Tín hiệu Deepfake / thay đổi khuôn mặt', score: deepfakeScore, ...scoreExplanation(deepfakeScore) }]),
+    ...(aiGeneratedScore === null ? [] : [{ key: 'ai', metricLabel: 'Tín hiệu ảnh/video tạo sinh bằng AI', score: aiGeneratedScore, ...scoreExplanation(aiGeneratedScore) }]),
+    ...(deepfakeScore === null ? [] : [{ key: 'deepfake', metricLabel: 'Tín hiệu Deepfake / thay đổi khuôn mặt', score: deepfakeScore, ...scoreExplanation(deepfakeScore) }]),
   ];
   const sampledFrameCount = Number(detector?.summary?.sampledFrames ?? detector?.frames?.length ?? result.videoEvidence?.sightengineFrames?.length ?? 0);
   const reviewFrameCount = Number(detector?.summary?.reviewFramesCount ?? 0);
@@ -569,7 +569,7 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
                   {detectorMetricItems.map((metric) => (
                     <div key={metric.key} className="rounded-xl border border-slate-700/70 bg-slate-900/65 p-3">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="max-w-[75%] text-xs font-bold leading-relaxed text-white">{metric.label}</p>
+                        <p className="max-w-[75%] text-xs font-bold leading-relaxed text-white">{metric.metricLabel}</p>
                         <Pill tone={metric.tone}>{metric.key === 'ai' ? 'AI-generated' : 'Deepfake'}</Pill>
                       </div>
                       <div className="mt-3 flex items-end justify-between gap-2">
