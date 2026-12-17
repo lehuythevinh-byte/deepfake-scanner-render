@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeSightengineImageResponse,
   normalizeSightengineVideoResponse,
+  buildSightengineAuthenticity,
   buildForensicComparison,
 } from '../server/services/sightengine.mjs';
 
@@ -17,6 +18,7 @@ test('normalizes image scores and generator attribution', () => {
   assert.equal(result.generatorScores[0].generator, 'midjourney');
   assert.equal(result.operations, 10);
 });
+
 test('normalizes video frames with timestamps and summaries', () => {
   const result = normalizeSightengineVideoResponse({
     status: 'success',
@@ -32,16 +34,62 @@ test('normalizes video frames with timestamps and summaries', () => {
   assert.equal(result.summary.deepfake.max, 0.7);
   assert.equal(result.summary.aiGenerated.sampledFrames, 3);
 });
-test('compares provider directions without averaging incompatible confidence scales', () => {
-  const detector = { status: 'completed', aiGeneratedScore: 0.8, deepfakeScore: 0.2 };
-  assert.equal(buildForensicComparison(detector, { status: 'completed', assessment: 'suspicious' }).status, 'consistent_signal');
-  assert.equal(buildForensicComparison(detector, { status: 'completed', assessment: 'no_obvious_anomalies' }).status, 'disagreement');
-  assert.equal(buildForensicComparison(detector, { status: 'completed', assessment: 'inconclusive' }).status, 'needs_review');
+
+test('Sightengine alone determines image AI/deepfake status from its scores', () => {
+  const detector = { status: 'completed', aiGeneratedScore: 0.82, deepfakeScore: 0.17 };
+  const result = buildSightengineAuthenticity(detector);
+  assert.equal(result.status, 'suspicious');
+  assert.equal(result.aiGeneratedScore, 0.82);
+  assert.equal(result.deepfakeScore, 0.17);
+  assert.match(result.technicalNote, /không chứng minh nội dung là thật/);
 });
-test('never converts provider failures or missing scores into a negative result', () => {
-  assert.equal(buildForensicComparison({ status: 'failed' }, { status: 'completed', assessment: 'suspicious' }).status, 'detector_unavailable');
-  assert.equal(buildForensicComparison({ status: 'completed', aiGeneratedScore: null, deepfakeScore: null }, { status: 'completed', assessment: 'suspicious' }).status, 'no_detector_score');
+
+test('low Sightengine scores are described as no signal above review threshold, not proof of authenticity', () => {
+  const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.12, deepfakeScore: 0.08 });
+  assert.equal(result.status, 'no_obvious_anomalies');
+  assert.match(result.statusLabel, /chưa phát hiện tín hiệu/);
 });
+
+test('missing or failed Sightengine scores remain inconclusive', () => {
+  assert.equal(buildSightengineAuthenticity({ status: 'failed' }).status, 'inconclusive');
+  assert.equal(buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.1, deepfakeScore: null }).status, 'inconclusive');
+});
+
+test('video uses maximum frame scores', () => {
+  const video = normalizeSightengineVideoResponse({
+    status: 'success',
+    request: { id: 'video_2' },
+    data: { frames: [
+      { info: { position: 0 }, type: { ai_generated: 0.1, deepfake: 0.1 } },
+      { info: { position: 4 }, type: { ai_generated: 0.7, deepfake: 0.2 } },
+    ] },
+  });
+  const result = buildSightengineAuthenticity(video);
+  assert.equal(result.status, 'suspicious');
+  assert.equal(result.aiGeneratedScore, 0.7);
+});
+
+test('Claude content analysis never votes on Sightengine authenticity', () => {
+  const detector = { status: 'completed', aiGeneratedScore: 0.8, deepfakeScore: 0.1 };
+  const result = buildForensicComparison(detector, {
+    status: 'completed',
+    assessment: 'no_obvious_anomalies',
+    summary: 'Ảnh chân dung một người trước nền tối.',
+  });
+  assert.equal(result.status, 'role_separated');
+  assert.equal(result.claude.assessment, 'content_analysis_only');
+  assert.match(result.label, /Sightengine phát hiện AI\/Deepfake/);
+  assert.match(result.note, /không bỏ phiếu/);
+});
+
+test('detector failures are not replaced by Claude content descriptions', () => {
+  const result = buildForensicComparison({ status: 'failed' }, {
+    status: 'completed',
+    summary: 'Ảnh chân dung.',
+  });
+  assert.equal(result.status, 'detector_unavailable');
+});
+
 test('rejects failed provider payloads instead of treating them as authentic media', () => {
   assert.throws(() => normalizeSightengineImageResponse({ status: 'failure' }), /SIGHTENGINE_REQUEST_FAILED/);
 });
