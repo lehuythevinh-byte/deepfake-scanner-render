@@ -117,6 +117,28 @@ export interface ActionGuidanceSection {
   step4GetHelp: string[];
 }
 
+export interface ImageContentAnalysisSection {
+  contentType: string;
+  description: string;
+  sceneContext: string;
+  objectsAndEntities: string[];
+  visibleText: string[];
+  additionalDetections: Array<{
+    category: string;
+    status: 'detected' | 'needs_verification' | 'not_observed';
+    evidence: string;
+    explanation: string;
+    recommendation: string;
+  }>;
+  privacyExposure: {
+    detected: boolean;
+    categories: string[];
+    note: string;
+  };
+  unverifiedClaims: string[];
+  recommendedChecks: string[];
+}
+
 export interface ThreatScanResult {
   reportId?: string;
   analyzedAt?: string;
@@ -132,6 +154,8 @@ export interface ThreatScanResult {
   summary: string;
   matchedScenarioCodes: string[]; // e.g. ['SCENARIO_1_CELEB_SCAM', 'SCENARIO_6_OTP_THEFT']
   imageAuthenticity: ImageAuthenticitySection;
+  /** Claude's visual content understanding; it does not classify AI-generated or deepfake media. */
+  imageContentAnalysis?: ImageContentAnalysisSection;
   scamRisks: ScamRiskSection;
   impersonationRisks: ImpersonationRiskSection;
   youthRisks: YouthRiskSection;
