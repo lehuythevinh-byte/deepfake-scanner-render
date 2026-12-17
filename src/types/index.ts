@@ -139,6 +139,105 @@ export interface ImageContentAnalysisSection {
   recommendedChecks: string[];
 }
 
+export interface ContextFinancialAmount {
+  label: string;
+  amount: number;
+  kind: string;
+  sourceType: 'visible' | 'inferred' | 'unclear';
+  evidence: string;
+}
+
+export interface ContextCalculation {
+  label: string;
+  operation: 'add' | 'subtract' | 'multiply' | 'divide' | 'unknown';
+  operands: number[];
+  claimedResult?: number;
+  calculatedResult: number | null;
+  matchesClaim: boolean | null;
+  evidence: string;
+  explanation: string;
+  validation: 'verified' | 'mismatch' | 'computed' | 'not_checkable';
+}
+
+export interface ContextAnalysisSection {
+  contentCategory: string;
+  title: string;
+  primaryTopic: string;
+  executiveSummary: string;
+  userQuestionAnswer: string;
+  keyFacts: Array<{
+    label: string;
+    value: string;
+    evidence: string;
+    sourceType: 'visible' | 'inferred' | 'unclear';
+    priority: 'high' | 'medium' | 'low';
+  }>;
+  participants: Array<{ role: string; action: string; evidence: string }>;
+  financialAnalysis: {
+    applicable: boolean;
+    currency: string;
+    amounts: ContextFinancialAmount[];
+    calculations: ContextCalculation[];
+    inconsistencies: string[];
+    note: string;
+  };
+  timeline: Array<{ time: string; actorRole: string; event: string; evidence: string }>;
+  inconsistencies: Array<{ title: string; evidence: string; whyItMatters: string; severity: 'low' | 'medium' | 'high' }>;
+  riskAssessment: { level: 'none' | 'low' | 'medium' | 'high' | 'unverified'; rationale: string; flags: string[] };
+  recommendedActions: string[];
+  openQuestions: string[];
+}
+
+export interface ContextFinancialAmount {
+  label: string;
+  amount: number;
+  currency?: string;
+  kind: string;
+  sourceType: 'visible' | 'inferred' | 'unclear';
+  evidence: string;
+}
+
+export interface ContextCalculation {
+  label: string;
+  operation: 'add' | 'subtract' | 'multiply' | 'divide' | 'unknown';
+  operands: number[];
+  claimedResult?: number | null;
+  calculatedResult: number | null;
+  matchesClaim: boolean | null;
+  evidence: string;
+  explanation: string;
+  validation: 'verified' | 'mismatch' | 'computed' | 'not_checkable';
+}
+
+export interface ContextAnalysisSection {
+  contentCategory: string;
+  title: string;
+  primaryTopic: string;
+  executiveSummary: string;
+  userQuestionAnswer: string;
+  keyFacts: Array<{
+    label: string;
+    value: string;
+    evidence: string;
+    sourceType: 'visible' | 'inferred' | 'unclear';
+    priority: 'high' | 'medium' | 'low';
+  }>;
+  participants: Array<{ role: string; action: string; evidence: string }>;
+  financialAnalysis: {
+    applicable: boolean;
+    currency: string;
+    amounts: ContextFinancialAmount[];
+    calculations: ContextCalculation[];
+    inconsistencies: string[];
+    note: string;
+  };
+  timeline: Array<{ time: string; actorRole: string; event: string; evidence: string }>;
+  inconsistencies: Array<{ title: string; evidence: string; whyItMatters: string; severity: 'low' | 'medium' | 'high' }>;
+  riskAssessment: { level: 'none' | 'low' | 'medium' | 'high' | 'unverified'; rationale: string; flags: string[] };
+  recommendedActions: string[];
+  openQuestions: string[];
+}
+
 export interface ThreatScanResult {
   reportId?: string;
   analyzedAt?: string;
@@ -156,6 +255,9 @@ export interface ThreatScanResult {
   imageAuthenticity: ImageAuthenticitySection;
   /** Claude's visual content understanding; it does not classify AI-generated or deepfake media. */
   imageContentAnalysis?: ImageContentAnalysisSection;
+  contextAnalysis?: ContextAnalysisSection;
+  /** Content-first interpretation and deterministic checks, independent of media authenticity scores. */
+  contextAnalysis?: ContextAnalysisSection;
   scamRisks: ScamRiskSection;
   impersonationRisks: ImpersonationRiskSection;
   youthRisks: YouthRiskSection;
