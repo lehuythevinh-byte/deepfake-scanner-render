@@ -1258,20 +1258,20 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     )}
                     {threatResult.imageContentAnalysis?.objectsAndEntities?.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {threatResult.imageContentAnalysis.objectsAndEntities.slice(0, 6).map((item, index) => (
+                        {threatResult.imageContentAnalysis?.objectsAndEntities?.slice(0, 6).map((item, index) => (
                           <span key={index} className="rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-100 px-2 py-1 text-[10px]">{item}</span>
                         ))}
                       </div>
                     )}
                     {threatResult.imageContentAnalysis?.visibleText?.length > 0 && (
                       <p className="text-[11px] text-slate-300">
-                        <span className="font-semibold text-slate-200">Chữ đọc được:</span> {threatResult.imageContentAnalysis.visibleText.slice(0, 3).join(' · ')}
+                        <span className="font-semibold text-slate-200">Chữ đọc được:</span> {threatResult.imageContentAnalysis?.visibleText?.slice(0, 3).join(' · ')}
                       </p>
                     )}
                     {threatResult.imageContentAnalysis?.additionalDetections?.filter((item: any) => item.status !== 'not_observed').length > 0 && (
                       <div className="space-y-1.5">
-                        {threatResult.imageContentAnalysis.additionalDetections
-                          .filter((item: any) => item.status !== 'not_observed')
+                        {threatResult.imageContentAnalysis?.additionalDetections
+                          ?.filter((item: any) => item.status !== 'not_observed')
                           .slice(0, 3)
                           .map((item: any, index: number) => (
                             <div key={index} className="rounded-lg bg-slate-900/70 px-3 py-2">
@@ -1284,7 +1284,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     )}
                     {threatResult.imageContentAnalysis?.privacyExposure?.detected && (
                       <p className="text-[11px] text-amber-300">
-                        <strong>Lưu ý riêng tư:</strong> {threatResult.imageContentAnalysis.privacyExposure.note || threatResult.imageContentAnalysis.privacyExposure.categories?.join(', ')}
+                        <strong>Lưu ý riêng tư:</strong> {threatResult.imageContentAnalysis?.privacyExposure?.note || threatResult.imageContentAnalysis?.privacyExposure?.categories?.join(', ')}
                       </p>
                     )}
                   </div>
@@ -1293,7 +1293,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <div className="rounded-lg bg-cyan-500/5 border border-cyan-500/20 px-3 py-2">
                       <p className="text-[10px] font-bold text-cyan-200 uppercase mb-1">Nên làm tiếp</p>
                       <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-0.5">
-                        {threatResult.imageContentAnalysis.recommendedChecks.slice(0, 2).map((item, index) => <li key={index}>{item}</li>)}
+                        {threatResult.imageContentAnalysis?.recommendedChecks?.slice(0, 2).map((item, index) => <li key={index}>{item}</li>)}
                       </ul>
                     </div>
                   )}
