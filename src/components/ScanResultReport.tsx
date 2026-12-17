@@ -125,6 +125,15 @@ const sourceLabel = (value?: string): string => {
   return textOr(value, 'Nguồn phân tích');
 };
 
+const providerStatusLabel = (value?: string): string => {
+  const status = String(value || '').toLowerCase();
+  if (['completed', 'success', 'ok', 'ready'].includes(status)) return 'Đã hoàn tất';
+  if (['not_configured', 'unavailable', 'disabled'].includes(status)) return 'Chưa khả dụng';
+  if (['error', 'failed', 'failure', 'timeout'].includes(status)) return 'Không hoàn tất';
+  if (['pending', 'processing', 'running'].includes(status)) return 'Đang xử lý';
+  return textOr(value, 'Không có thông tin');
+};
+
 const Section: React.FC<{
   title: string;
   subtitle?: string;
@@ -533,14 +542,14 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200">Sightengine</p>
-                <p className="mt-1 text-xs font-semibold text-white">{textOr(result.providerComparison.sightengine?.status, 'Trạng thái không được cung cấp')}</p>
+                <p className="mt-1 text-xs font-semibold text-white">{providerStatusLabel(result.providerComparison.sightengine?.status)}</p>
                 {typeof result.providerComparison.sightengine?.aiGeneratedScore === 'number' && <p className="mt-1 text-xs text-slate-300">Tín hiệu AI tạo sinh: <strong className="text-white">{Math.round(result.providerComparison.sightengine.aiGeneratedScore * 100)}%</strong></p>}
                 {typeof result.providerComparison.sightengine?.deepfakeScore === 'number' && <p className="mt-1 text-xs text-slate-300">Tín hiệu Deepfake: <strong className="text-white">{Math.round(result.providerComparison.sightengine.deepfakeScore * 100)}%</strong></p>}
                 <p className="mt-2 text-[10px] leading-relaxed text-slate-400">Đây là điểm confidence do detector trả về, không phải xác suất chắc chắn rằng nội dung là giả.</p>
               </div>
               <div className="rounded-xl border border-violet-400/20 bg-violet-400/5 p-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-violet-200">Claude</p>
-                <p className="mt-1 text-xs font-semibold text-white">{textOr(result.providerComparison.claude?.status, 'Trạng thái không được cung cấp')}</p>
+                <p className="mt-1 text-xs font-semibold text-white">{providerStatusLabel(result.providerComparison.claude?.status)}</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-300">{textOr(result.providerComparison.claude?.summary, textOr(result.providerComparison.claude?.assessment, 'Claude hỗ trợ diễn giải nội dung và ngữ cảnh, không tự xác minh nguồn gốc tệp.'))}</p>
               </div>
             </div>
