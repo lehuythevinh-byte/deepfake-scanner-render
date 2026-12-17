@@ -47,12 +47,12 @@ test('selects only threat-intelligence scenarios relevant to the evidence', asyn
 test('returns no irrelevant threat scenarios and never exceeds the configured limit', async () => {
   const { selectRelevantThreatScenarios } = await import('../server/services/modelRouting.mjs');
   const scenarios = Array.from({ length: 7 }, (_, index) => ({
-    title: 'Tình huống an toàn số ' + index,
+    title: 'Tài khoản giả mạo OTP an toàn số ' + index,
     evidenceType: 'proactive_scenario',
-    summary: 'Một chủ đề khác không liên quan.',
-    signs: ['Dấu hiệu chung'],
+    summary: 'Tài khoản giả mạo dùng OTP để chiếm quyền.',
+    signs: ['Giả mạo tài khoản', 'Yêu cầu mã OTP'],
   }));
   assert.deepEqual(selectRelevantThreatScenarios('Hôm nay trời đẹp.', scenarios, 3), []);
-  const related = selectRelevantThreatScenarios('Tình huống an toàn số', scenarios, 3);
+  const related = selectRelevantThreatScenarios('Tài khoản giả mạo OTP', scenarios, 3);
   assert.equal(related.length, 3);
 });
