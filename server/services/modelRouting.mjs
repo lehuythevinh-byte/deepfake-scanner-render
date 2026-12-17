@@ -68,7 +68,7 @@ export function selectRelevantThreatScenarios(evidenceText, scenarios, limit = 3
     for (const token of signTokens) if (evidenceTokens.has(token)) score += 2;
     for (const token of summaryTokens) if (evidenceTokens.has(token)) score += 1;
     return { scenario, index, score };
-  }).filter((item) => item.score > 0)
+  }).filter((item) => item.score >= 4)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .slice(0, safeLimit)
     .map(({ scenario }) => ({
