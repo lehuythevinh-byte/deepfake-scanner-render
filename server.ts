@@ -12,6 +12,10 @@ import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineV
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
+import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
+import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
+import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
+import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -2073,6 +2077,7 @@ type DynamicThreatScenario = {
   id: string;
   title: string;
   evidenceType: 'reported_pattern' | 'emerging_pattern' | 'proactive_scenario';
+  sourceUrls?: string[];
   summary: string;
   exampleMessage: string;
   signs: string[];
@@ -2224,12 +2229,13 @@ const threatScenarioResponseSchema: any = {
         properties: {
           title: { type: Type.STRING },
           evidenceType: { type: Type.STRING },
+          sourceUrls: { type: Type.ARRAY, items: { type: Type.STRING } },
           summary: { type: Type.STRING },
           exampleMessage: { type: Type.STRING },
           signs: { type: Type.ARRAY, items: { type: Type.STRING } },
           safetySteps: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ['title', 'evidenceType', 'summary', 'exampleMessage', 'signs', 'safetySteps'],
+        required: ['title', 'evidenceType', 'sourceUrls', 'summary', 'exampleMessage', 'signs', 'safetySteps'],
       },
     },
     methodologyNote: { type: Type.STRING },
@@ -2305,6 +2311,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const response = generated;
     const parsed = parseAiJson(response?.text);
     const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
+    const sources = Array.isArray(response.sources) ? response.sources : [];
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
     for (const item of rawScenarios) {
@@ -2312,14 +2319,14 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       const summary = String(item?.summary || '').trim().slice(0, 1200);
       if (!title || !summary || titles.has(title.toLocaleLowerCase('vi-VN'))) continue;
       titles.add(title.toLocaleLowerCase('vi-VN'));
-      const evidenceType = response.sources.length > 0 && ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(String(item?.evidenceType))
-        ? String(item.evidenceType) as DynamicThreatScenario['evidenceType'] : 'proactive_scenario';
+      const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
       const signs = (Array.isArray(item?.signs) ? item.signs : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
       const safetySteps = (Array.isArray(item?.safetySteps) ? item.safetySteps : []).map((v: unknown) => String(v).trim().slice(0, 300)).filter(Boolean).slice(0, 4);
       normalizedScenarios.push({
         id: createHash('sha256').update(title).digest('hex').slice(0, 12),
         title,
-        evidenceType,
+        evidenceType: provenance.evidenceType,
+        sourceUrls: provenance.sourceUrls,
         summary,
         exampleMessage: String(item?.exampleMessage || '').trim().slice(0, 1000),
         signs,
@@ -2337,7 +2344,6 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
         }
       }
     }
-    const sources = response.sources || [];
     const now = Date.now();
     const feed: ThreatIntelligenceFeed = {
       scenarios: normalizedScenarios,
@@ -2514,6 +2520,18 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const estimatedBytes = Math.floor(cleanBase64.length * 3 / 4) - padding;
     if (estimatedBytes > MAX_IMAGE_BYTES) {
       return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh vượt quá giới hạn 20MB.' });
+    }
+    const imageValidation = validateImageBuffer(Buffer.from(cleanBase64, 'base64'), mimeType, {
+      maxBytes: MAX_IMAGE_BYTES,
+      maxDimension: 8192,
+      maxPixels: 40_000_000,
+    });
+    if (!imageValidation.valid) {
+      return res.status(422).json({
+        error: 'IMAGE_CONTENT_INVALID',
+        message: 'Tệp không phải ảnh hợp lệ hoặc có kích thước không an toàn. Hãy xuất lại ảnh rồi tải lên.',
+        details: imageValidation.errors,
+      });
     }
   }
 
@@ -3347,6 +3365,7 @@ QUY TẮC ĐẦU RA:
         evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
       };
     } else {
+      parsedData = normalizeThreatScanResult(parsedData, scanMode, []);
       delete parsedData.imageContentAnalysis;
       parsedData.limitations = [
         `Phân tích văn bản từ ${usedProvider} (${usedModel}).`,
@@ -3484,10 +3503,11 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     return res.status(400).json({ error: 'UNSUPPORTED_PROTOCOL', message: 'Chỉ hỗ trợ liên kết web chuẩn HTTP hoặc HTTPS.' });
   }
 
-  const hostname = parsedUrl.hostname.toLowerCase();
+  const hostname = normalizeAnalysisHostname(parsedUrl.hostname);
   const pathname = parsedUrl.pathname.toLowerCase();
   const search = parsedUrl.search.toLowerCase();
-  const fullHref = parsedUrl.href;
+  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'access_token', 'api_key', 'apikey'];
+  const fullHref = sanitizeUrlForDisplay(parsedUrl, sensitiveParamKeywords);
 
   const findings: Array<{ type: 'danger' | 'warning' | 'info'; code: string; message: string }> = [];
   let riskScore = 0;
@@ -3614,8 +3634,8 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
 
   let hasSuspiciousKeywords = false;
   for (const brand of brandKeywords) {
-    const isMentionedInHost = hostname.includes(brand.key);
-    if (isMentionedInHost) {
+    const isMentionedInHost = hostnameHasBrandToken(hostname, brand.key);
+    if (isMentionedInHost && !findings.some((finding) => finding.code === 'BRAND_IMPERSONATION' && finding.message.includes('"' + brand.name + '"'))) {
       const allowed = officialDomains[brand.key] || [];
       const isOfficial = allowed.some(domain => hostname === domain || hostname.endsWith('.' + domain));
       if (!isOfficial) {
@@ -3636,20 +3656,23 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     'nap-the', 'napthe', 'nhan-qua', 'nhanqua', 'binh-chon', 'binhchon', 'vote', 'vote-idol', 'nhan-tien',
     'tro-cap', 'ho-tro', 'claim', 'free-gift', 'free-skin', 'tang-qua', 'khoa-tai-khoan'
   ];
-  const matchedPathKeywords = phishingPathKeywords.filter(k => hostname.includes(k) || pathname.includes(k));
+  const matchedPathKeywords = findUrlIntentKeywords(hostname, pathname, search, phishingPathKeywords);
   if (matchedPathKeywords.length > 0) {
     hasSuspiciousKeywords = true;
-    riskScore += 25;
+    const pathIntentRisk = classifyUrlIntentKeywordRisk(matchedPathKeywords);
+    const highRiskIntent = pathIntentRisk === 'high';
+    riskScore += highRiskIntent ? 25 : 10;
     findings.push({
-      type: 'warning',
-      code: 'PHISHING_INTENT_KEYWORDS',
-      message: `Đường dẫn chứa các từ khóa kích thích thao tác nhạy cảm: [${matchedPathKeywords.join(', ')}]. Kẻ xấu thường dùng để dụ người dùng đăng nhập hoặc gửi mã xác thực.`,
+      type: highRiskIntent ? 'warning' : 'info',
+      code: highRiskIntent ? 'PHISHING_INTENT_KEYWORDS' : 'CONTEXTUAL_URL_KEYWORDS',
+      message: highRiskIntent
+        ? `Đường dẫn chứa từ khóa thường gặp trong lời mời nhận quà, yêu cầu OTP hoặc thao tác bất thường: [${matchedPathKeywords.join(', ')}]. Đây là tín hiệu cảnh báo cần đối chiếu với nguồn gửi và nội dung thực tế.`
+        : `Đường dẫn có từ khóa ngữ cảnh như [${matchedPathKeywords.join(', ')}]. Những từ này cũng xuất hiện trong trang đăng nhập hoặc xác minh hợp lệ, nên riêng chúng không đủ để kết luận liên kết lừa đảo.`,
     });
   }
 
   // 7. Sensitive query parameters
-  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'code', 'access_token'];
-  const hasSensitiveParams = sensitiveParamKeywords.some(p => search.includes(p + '='));
+  const hasSensitiveParams = hasSensitiveQueryParameter(parsedUrl.search, sensitiveParamKeywords);
   if (hasSensitiveParams) {
     riskScore += 30;
     findings.push({
@@ -3659,7 +3682,17 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     });
   }
 
-  // 8. Protocol warning (HTTP instead of HTTPS)
+  // A URL can visually impersonate a trusted host by placing credentials before it.
+  if (urlContainsCredentials(parsedUrl)) {
+    riskScore += 30;
+    findings.push({
+      type: 'danger',
+      code: 'URL_EMBEDDED_CREDENTIALS',
+      message: 'Đường dẫn có username hoặc password nằm trước tên miền. Phần thông tin này đã được ẩn khỏi kết quả hiển thị.',
+    });
+  }
+
+  // 9. Protocol warning (HTTP instead of HTTPS)
   if (protocol === 'http:') {
     riskScore += 15;
     findings.push({
@@ -3725,7 +3758,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     data: {
       reportId: linkReportId,
       taskState: 'completed',
-      url: rawUrl,
+      url: fullHref,
       normalizedUrl: fullHref,
       protocol: protocol.replace(':', ''),
       hostname,
