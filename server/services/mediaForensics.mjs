@@ -1,6 +1,6 @@
 const FINDINGS = new Set(['ai_generated_or_ai_edited','ai_generated_portrait','composited_or_collage','face_swap_or_deepfake','ai_local_edit','local_retouch','screenshot_tampering','receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch','other_visual_manipulation']);
 const REGION_TYPES = new Set(['face','object','text','background','edit_boundary','document_area','other']);
-const text = (v,n=260) => typeof v==='string' ? v.trim().slice(0,n) : '';
+const text = (v,n=1400) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const validScore = v => v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1 ? Number(v) : null;
 const confidence = v => ['low','medium','high'].includes(String(v)) ? String(v) : 'low';
 
@@ -13,7 +13,7 @@ export function normalizeVisualRegions(raw, options={}) {
     return {id:text(v?.id,40)||'region-'+(i+1),label:text(v?.label,90)||'Vùng quan sát '+(i+1),
       regionType:REGION_TYPES.has(String(v?.regionType))?String(v.regionType):'other',
       x:Number(x.toFixed(1)),y:Number(y.toFixed(1)),width:Number(width.toFixed(1)),height:Number(height.toFixed(1)),
-      observation:text(v?.observation,260),confidenceLevel:confidence(v?.confidenceLevel),
+      observation:text(v?.observation,1200),confidenceLevel:confidence(v?.confidenceLevel),
       timestampSeconds:Number.isFinite(Number(v?.timestampSeconds))?Math.max(0,Number(v.timestampSeconds)):null,
       evidenceSource:'claude_visual_review',coordinateSpace:'normalized_0_to_1000'};
   }).filter(v=>v.width>0&&v.height>0&&v.observation);
@@ -29,10 +29,10 @@ export function buildMediaForensicsReport(options={}) {
     if(!FINDINGS.has(type)) continue;
     let status=['suspected','visual_cue','needs_external_verification','not_observed'].includes(String(raw?.status))?String(raw.status):'needs_external_verification';
     if(['receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch'].includes(type)&&status==='suspected') status='needs_external_verification';
-    findings.push({type,label:text(raw?.label,100)||type.replace(/_/g,' '),status,evidence:text(raw?.evidence,320),
+    findings.push({type,label:text(raw?.label,100)||type.replace(/_/g,' '),status,evidence:text(raw?.evidence,1400),
       affectedArea:text(raw?.affectedArea,140),confidenceLevel:confidence(raw?.confidenceLevel),
       confidenceType:'qualitative_model_assessment',detectorScore:null,evidenceSource:'claude_visual_review',
-      caveat:text(raw?.caveat,240)||'Đây là nhận định thị giác định tính, không phải detector score độc lập.'});
+      caveat:text(raw?.caveat,1000)||'Đây là nhận định thị giác định tính, không phải detector score độc lập.'});
   }
   const addDetector=(type,label,value,evidence,area)=>{
     if(value===null||value<0.5)return;
@@ -57,15 +57,15 @@ export function buildMediaForensicsReport(options={}) {
     const checkType=text(raw?.checkType,70)||'other';
     let status=['visual_cue','needs_external_verification','not_observed'].includes(String(raw?.status))?String(raw.status):'needs_external_verification';
     if(['receipt','invoice','advertisement','brand','product_listing'].includes(checkType)&&status==='visual_cue')status='needs_external_verification';
-    return {checkType,title:text(raw?.title,110)||'Kiểm tra tính toàn vẹn',status,evidence:text(raw?.evidence,300),
-      limitation:text(raw?.limitation,240)||'Cần đối chiếu nguồn phát hành hoặc dữ liệu gốc.',
-      nextStep:text(raw?.nextStep,220),evidenceSource:'claude_visual_review'};
+    return {checkType,title:text(raw?.title,110)||'Kiểm tra tính toàn vẹn',status,evidence:text(raw?.evidence,1400),
+      limitation:text(raw?.limitation,1000)||'Cần đối chiếu nguồn phát hành hoặc dữ liệu gốc.',
+      nextStep:text(raw?.nextStep,1000),evidenceSource:'claude_visual_review'};
   }).filter(x=>x.evidence||x.nextStep);
   const frameAnalyses=(Array.isArray(options.rawVideoFrameAnalyses)?options.rawVideoFrameAnalyses:[]).map(raw=>({
     timestampSeconds:Number.isFinite(Number(raw?.timestampSeconds))?Math.max(0,Number(raw.timestampSeconds)):0,
-    summary:text(raw?.summary,260),
-    visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.slice(0,4).map(x=>text(x,160)).filter(Boolean):[],
-    regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.slice(0,8).map(x=>text(x,40)).filter(Boolean):[],
+    summary:text(raw?.summary,1400),
+    visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.map(x=>text(x,800)).filter(Boolean):[],
+    regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.map(x=>text(x,80)).filter(Boolean):[],
     confidenceLevel:confidence(raw?.confidenceLevel),evidenceSource:'claude_visual_review'
   })).filter(x=>x.summary||x.visualChanges.length);
   const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{maxRegions:isVideo?12:18});
