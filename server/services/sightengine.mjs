@@ -164,20 +164,17 @@ export function buildSightengineAuthenticity(detector, options = {}) {
   const aiBand = scoreBand(aiScore, reviewThreshold, strongThreshold);
   const deepfakeBand = scoreBand(deepfakeScore, reviewThreshold, strongThreshold);
   const hasAnyScore = aiScore !== null || deepfakeScore !== null;
-  const pct = (value) => value === null ? '—' : Math.round(value * 100) + '%';
-
-  const observations = [
-    {
-      category: 'Ảnh/video tạo bởi AI',
-      observation: aiScore === null ? 'Sightengine không trả điểm cho mục này.' : pct(aiScore) + ' · ' + aiBand.label,
-      severity: aiBand.key === 'strong' ? 'high' : aiBand.key === 'review' ? 'medium' : 'low',
-    },
-    {
-      category: 'Khuôn mặt Deepfake',
-      observation: deepfakeScore === null ? 'Sightengine không trả điểm cho mục này.' : pct(deepfakeScore) + ' · ' + deepfakeBand.label,
-      severity: deepfakeBand.key === 'strong' ? 'high' : deepfakeBand.key === 'review' ? 'medium' : 'low',
-    },
-  ];
+  const observations = [];
+  if (aiScore !== null && aiBand.key !== 'low') observations.push({
+    category: 'Tạo sinh hoặc chỉnh sửa bằng AI',
+    observation: aiBand.key === 'strong' ? 'Detector ghi nhận tín hiệu đáng chú ý. Cần đối chiếu với tệp gốc và nguồn đăng.' : 'Detector ghi nhận tín hiệu cần kiểm chứng thêm.',
+    severity: aiBand.key === 'strong' ? 'high' : 'medium',
+  });
+  if (deepfakeScore !== null && deepfakeBand.key !== 'low') observations.push({
+    category: 'Thao túng khuôn mặt hoặc Deepfake',
+    observation: deepfakeBand.key === 'strong' ? 'Detector ghi nhận tín hiệu đáng chú ý liên quan đến khuôn mặt. Cần đối chiếu với nguồn gốc video/ảnh.' : 'Detector ghi nhận tín hiệu cần kiểm chứng thêm.',
+    severity: deepfakeBand.key === 'strong' ? 'high' : 'medium',
+  });
 
   let status = 'inconclusive';
   let statusLabel = 'Chưa đủ dữ liệu detector';
@@ -214,8 +211,7 @@ export function buildSightengineAuthenticity(detector, options = {}) {
         statusLabel = 'Chưa thấy tín hiệu vượt ngưỡng ở khung hình đã lấy mẫu';
         confidenceLevel = 'low';
       }
-      detectorSummary = 'AI tối đa ' + pct(aiScore) + '; Deepfake tối đa ' + pct(deepfakeScore)
-        + '; ' + reviewFrameCount + '/' + frames.length + ' khung hình vượt ngưỡng rà soát.';
+      detectorSummary = reviewFrameCount > 0 ? 'Có khung hình cần được kiểm chứng thêm.' : 'Chưa ghi nhận tín hiệu vượt ngưỡng ở các khung hình đã lấy mẫu.';
     } else {
       if (maxBand.key === 'strong') {
         status = 'suspicious';
@@ -230,7 +226,7 @@ export function buildSightengineAuthenticity(detector, options = {}) {
         statusLabel = 'Chưa thấy tín hiệu vượt ngưỡng rà soát';
         confidenceLevel = 'low';
       }
-      detectorSummary = 'AI-generated ' + pct(aiScore) + '; Deepfake ' + pct(deepfakeScore) + '.';
+      detectorSummary = 'Detector đã hoàn tất rà soát ảnh.';
     }
   }
 
