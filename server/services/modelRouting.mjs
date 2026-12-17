@@ -34,3 +34,49 @@ export function resolveScanClaudeTask({
   }
   return hasMultipleIndependentRiskSignals(evidenceText) ? 'complex_case' : 'text_analysis';
 }
+
+
+const SCENARIO_STOP_WORDS = new Set([
+  'anh','chị','em','bạn','của','các','cho','có','cần','đang','được','để','đến','đó','đây',
+  'do','gì','hay','khi','không','là','lại','làm','mà','một','này','nếu','như','những',
+  'ra','rằng','sau','sẽ','theo','thì','trong','trên','từ','và','với','về','vào','rất',
+  'nội','dung','thông','tin','trường','hợp','người','yêu','cầu','hệ','thống','tình','huống','danh',
+]);
+
+function tokenizeScenarioText(value) {
+  const matches = String(value ?? '').normalize('NFC').toLocaleLowerCase('vi-VN').match(/[\p{L}\p{N}]{3,}/gu) || [];
+  return new Set(matches.filter((token) => !SCENARIO_STOP_WORDS.has(token)));
+}
+
+/**
+ * Keep only the few threat-intelligence notes that overlap with the actual
+ * user evidence. The user evidence itself is never truncated or rewritten.
+ * These notes are background hints, not a whitelist of known scam patterns.
+ */
+export function selectRelevantThreatScenarios(evidenceText, scenarios, limit = 3) {
+  const safeLimit = Number.isInteger(limit) ? Math.max(0, Math.min(5, limit)) : 3;
+  if (!safeLimit || !Array.isArray(scenarios) || scenarios.length === 0) return [];
+  const evidenceTokens = tokenizeScenarioText(evidenceText);
+  if (evidenceTokens.size === 0) return [];
+
+  return scenarios.map((scenario, index) => {
+    const titleTokens = tokenizeScenarioText(scenario?.title);
+    const summaryTokens = tokenizeScenarioText(scenario?.summary);
+    const signTokens = tokenizeScenarioText(Array.isArray(scenario?.signs) ? scenario.signs.join(' ') : '');
+    let score = 0;
+    for (const token of titleTokens) if (evidenceTokens.has(token)) score += 3;
+    for (const token of signTokens) if (evidenceTokens.has(token)) score += 2;
+    for (const token of summaryTokens) if (evidenceTokens.has(token)) score += 1;
+    return { scenario, index, score };
+  }).filter((item) => item.score >= 5)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, safeLimit)
+    .map(({ scenario }) => ({
+      title: String(scenario.title || '').slice(0, 120),
+      evidenceType: ['reported_pattern', 'emerging_pattern', 'proactive_scenario'].includes(scenario.evidenceType)
+        ? scenario.evidenceType : 'proactive_scenario',
+      summary: String(scenario.summary || '').slice(0, 180),
+      signs: (Array.isArray(scenario.signs) ? scenario.signs : []).slice(0, 2)
+        .map((sign) => String(sign).slice(0, 120)),
+    }));
+}

@@ -24,3 +24,35 @@ test('keeps ordinary text analysis on Sonnet when evidence is simple or only one
 test('does not classify generic urgency as a complex case by itself', () => {
   assert.equal(resolveScanClaudeTask({ evidenceText: 'Hãy làm ngay hôm nay để không bỏ lỡ.' }), 'text_analysis');
 });
+
+
+test('selects only threat-intelligence scenarios relevant to the evidence', async () => {
+  const { selectRelevantThreatScenarios } = await import('../server/services/modelRouting.mjs');
+  const scenarios = [
+    { title: 'Giả danh ngân hàng xin OTP', evidenceType: 'reported_pattern', summary: 'Tin nhắn giả danh ngân hàng yêu cầu mã OTP để chiếm tài khoản.', signs: ['Yêu cầu OTP', 'Đường dẫn đăng nhập giả', 'Đe dọa khóa tài khoản'] },
+    { title: 'Mạo danh người thân bằng giọng nói', evidenceType: 'emerging_pattern', summary: 'Kẻ gian dùng giọng nói giả để yêu cầu chuyển tiền gấp.', signs: ['Giọng nói bất thường', 'Yêu cầu chuyển tiền'] },
+    { title: 'Tin giả về lịch nghỉ học', evidenceType: 'proactive_scenario', summary: 'Thông báo lịch học giả mạo lan truyền trong nhóm lớp.', signs: ['Không có nguồn trường học', 'Ảnh chụp thông báo bị chỉnh sửa'] },
+  ];
+  const selected = selectRelevantThreatScenarios(
+    'Người gửi giả danh ngân hàng và yêu cầu em cung cấp mã OTP để tránh khóa tài khoản.',
+    scenarios,
+    2,
+  );
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].title, 'Giả danh ngân hàng xin OTP');
+  assert.ok(selected[0].summary.length <= 180);
+  assert.ok(selected[0].signs.length <= 2);
+});
+
+test('returns no irrelevant threat scenarios and never exceeds the configured limit', async () => {
+  const { selectRelevantThreatScenarios } = await import('../server/services/modelRouting.mjs');
+  const scenarios = Array.from({ length: 7 }, (_, index) => ({
+    title: 'Tài khoản giả mạo OTP an toàn số ' + index,
+    evidenceType: 'proactive_scenario',
+    summary: 'Tài khoản giả mạo dùng OTP để chiếm quyền.',
+    signs: ['Giả mạo tài khoản', 'Yêu cầu mã OTP'],
+  }));
+  assert.deepEqual(selectRelevantThreatScenarios('Hôm nay trời đẹp.', scenarios, 3), []);
+  const related = selectRelevantThreatScenarios('Tài khoản giả mạo OTP', scenarios, 3);
+  assert.equal(related.length, 3);
+});

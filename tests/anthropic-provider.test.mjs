@@ -14,7 +14,11 @@ test('builds a Messages API request with system separated from conversation turn
     maxOutputTokens: 3500, temperature: 0.1, reasoningEffort: 'medium',
   });
   assert.equal(body.model, 'claude-sonnet-5');
-  assert.equal(body.system, 'Return valid JSON.');
+  assert.deepEqual(body.system, [{
+    type: 'text',
+    text: 'Return valid JSON.',
+    cache_control: { type: 'ephemeral' },
+  }]);
   assert.equal(body.messages.length, 3);
   assert.deepEqual(body.messages.map((message) => message.role), ['user', 'assistant', 'user']);
   assert.equal(body.max_tokens, 3500);
@@ -107,10 +111,10 @@ test('extracts only text blocks from a Messages API response', () => {
 
 test('reads Anthropic SSE text deltas and captures model/stop reason', async () => {
   const frames = [
-    'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5"}}\n\n',
+    'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5","usage":{"input_tokens":1200,"cache_creation_input_tokens":1200,"cache_read_input_tokens":0}}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"{\\\"ok\\\":"}}\n\n',
     'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"true}"}}\n\n',
-    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n',
+    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}\n\n',
     'event: message_stop\ndata: {"type":"message_stop"}\n\n',
   ];
   const stream = new ReadableStream({
@@ -123,6 +127,12 @@ test('reads Anthropic SSE text deltas and captures model/stop reason', async () 
   assert.equal(parsed.text, '{"ok":true}');
   assert.equal(parsed.model, 'claude-sonnet-5');
   assert.equal(parsed.stopReason, 'end_turn');
+  assert.deepEqual(parsed.usage, {
+    inputTokens: 1200,
+    outputTokens: 42,
+    cacheCreationInputTokens: 1200,
+    cacheReadInputTokens: 0,
+  });
 });
 
 test('turns Anthropic streaming error events into a safe error object', async () => {

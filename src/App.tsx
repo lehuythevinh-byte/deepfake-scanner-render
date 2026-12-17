@@ -2,19 +2,19 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ActiveTab, AuthUser } from './types';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { LandingPage } from './components/LandingPage';
-import { UserDashboard } from './components/UserDashboard';
-import { ScannerModule } from './components/ScannerModule';
-import { LinkScannerModule } from './components/LinkScannerModule';
-import { EvidenceLabModule } from './components/EvidenceLabModule';
-import { AcademyModule } from './components/AcademyModule';
-import { SimulatorModule } from './components/SimulatorModule';
-import { SafeBotModule } from './components/SafeBotModule';
-import { ResearchDashboardModule } from './components/ResearchDashboardModule';
-import { EmergencyModule } from './components/EmergencyModule';
-import { AccountModule } from './components/AccountModule';
-import { HistoryModule } from './components/HistoryModule';
-import { SurveyModal } from './components/SurveyModal';
+const LandingPage = React.lazy(() => import('./components/LandingPage').then((module) => ({ default: module.LandingPage })));
+const UserDashboard = React.lazy(() => import('./components/UserDashboard').then((module) => ({ default: module.UserDashboard })));
+const ScannerModule = React.lazy(() => import('./components/ScannerModule').then((module) => ({ default: module.ScannerModule })));
+const LinkScannerModule = React.lazy(() => import('./components/LinkScannerModule').then((module) => ({ default: module.LinkScannerModule })));
+const EvidenceLabModule = React.lazy(() => import('./components/EvidenceLabModule').then((module) => ({ default: module.EvidenceLabModule })));
+const AcademyModule = React.lazy(() => import('./components/AcademyModule').then((module) => ({ default: module.AcademyModule })));
+const SimulatorModule = React.lazy(() => import('./components/SimulatorModule').then((module) => ({ default: module.SimulatorModule })));
+const SafeBotModule = React.lazy(() => import('./components/SafeBotModule').then((module) => ({ default: module.SafeBotModule })));
+const ResearchDashboardModule = React.lazy(() => import('./components/ResearchDashboardModule').then((module) => ({ default: module.ResearchDashboardModule })));
+const EmergencyModule = React.lazy(() => import('./components/EmergencyModule').then((module) => ({ default: module.EmergencyModule })));
+const AccountModule = React.lazy(() => import('./components/AccountModule').then((module) => ({ default: module.AccountModule })));
+const HistoryModule = React.lazy(() => import('./components/HistoryModule').then((module) => ({ default: module.HistoryModule })));
+const SurveyModal = React.lazy(() => import('./components/SurveyModal').then((module) => ({ default: module.SurveyModal })));
 import { TAB_PATHS, pathToTab, isPublicTab, loginUrlFor, getSafeNextTab } from './lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from './lib/siteConfig';
 
@@ -195,6 +195,9 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1">
+        <React.Suspense
+          fallback={<div className="min-h-[45vh] flex items-center justify-center text-sm text-slate-400" role="status">Đang tải chức năng…</div>}
+        >
         {/* Protected route while the session is still being verified / redirecting: render nothing sensitive */}
         {needsLogin && (!authLoaded || !currentUser) ? (
           <div className="py-24 text-center text-sm text-slate-400" role="status">Đang kiểm tra phiên đăng nhập…</div>
@@ -276,6 +279,7 @@ export default function App() {
           />
         )}
         </>)}
+        </React.Suspense>
       </main>
 
       {/* Unified Global Footer */}

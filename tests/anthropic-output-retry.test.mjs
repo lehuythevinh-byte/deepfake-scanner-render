@@ -39,3 +39,18 @@ test('never retries beyond the configured Anthropic output cap', async () => {
   }, { maxOutputTokens: 24000 }, 24000), /output truncated/);
   assert.equal(attempts, 1);
 });
+
+test('keeps the default text scan retry budget smaller than a full forensic retry', async () => {
+  const budgets = [];
+  const result = await requestWithAnthropicTruncationRetry(async (options) => {
+    budgets.push(options.maxOutputTokens);
+    if (budgets.length === 1) {
+      const error = new Error('output truncated');
+      error.code = 'max_tokens';
+      throw error;
+    }
+    return { text: 'complete', budget: options.maxOutputTokens };
+  }, { maxOutputTokens: 4500 }, 128000);
+  assert.deepEqual(budgets, [4500, 9000]);
+  assert.equal(result.text, 'complete');
+});

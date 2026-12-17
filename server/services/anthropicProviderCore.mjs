@@ -39,7 +39,9 @@ export function buildAnthropicRequestBody(options) {
   return {
     model,
     max_tokens: maxTokens,
-    system,
+    // The system prompt and response schema are stable across scans of the same task.
+    // Cache this prefix for Anthropic's default 5-minute ephemeral window.
+    system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages: normalizedMessages,
     stream: true,
     thinking: { type: 'adaptive' },
@@ -59,6 +61,12 @@ export async function readAnthropicStream(response) {
   let text = '';
   let model = '';
   let stopReason = null;
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
 
   const dispatch = () => {
     if (!dataLines.length) {
@@ -88,12 +96,18 @@ export async function readAnthropicStream(response) {
     }
     if (payload?.type === 'message_start' && payload?.message?.model) {
       model = String(payload.message.model);
+      const messageUsage = payload.message.usage || {};
+      usage.inputTokens = Number(messageUsage.input_tokens) || 0;
+      usage.cacheCreationInputTokens = Number(messageUsage.cache_creation_input_tokens) || 0;
+      usage.cacheReadInputTokens = Number(messageUsage.cache_read_input_tokens) || 0;
     }
     if (payload?.type === 'content_block_delta' && payload?.delta?.type === 'text_delta') {
       text += String(payload.delta.text || '');
     }
-    if (payload?.type === 'message_delta' && payload?.delta?.stop_reason) {
-      stopReason = String(payload.delta.stop_reason);
+    if (payload?.type === 'message_delta') {
+      if (payload?.delta?.stop_reason) stopReason = String(payload.delta.stop_reason);
+      const messageUsage = payload.usage || {};
+      usage.outputTokens = Number(messageUsage.output_tokens) || usage.outputTokens;
     }
     eventName = '';
   };
@@ -125,7 +139,7 @@ export async function readAnthropicStream(response) {
     try { reader.releaseLock(); } catch { /* stream already closed */ }
   }
 
-  return { text: text.trim(), model, stopReason };
+  return { text: text.trim(), model, stopReason, usage };
 }
 
 export function extractAnthropicResponseText(payload) {
