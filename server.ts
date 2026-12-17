@@ -3138,8 +3138,8 @@ QUY TẮC ĐẦU RA:
         mediaType: hasVideo ? 'video' : 'image',
         fallbackDescription: [
           rawContent.description, rawContent.sceneContext,
-          Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Chữ đọc được: ' + rawContent.visibleText.slice(0, 3).join(' · ') : '',
-          Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Đối tượng chính: ' + rawContent.objectsAndEntities.slice(0, 4).join(', ') : '',
+          Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Chữ đọc được: ' + rawContent.visibleText.join(' · ') : '',
+          Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Đối tượng chính: ' + rawContent.objectsAndEntities.join(', ') : '',
           parsedData.summary,
         ].filter((value) => typeof value === 'string' && value.trim()).join(' '),
         userQuestion: typeof contextualNotes === 'string' ? contextualNotes : '',
@@ -3150,25 +3150,25 @@ QUY TẮC ĐẦU RA:
         : [];
       const rawFindings = Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections : [];
       const claudeContent = {
-        contentType: String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')).slice(0, 80),
+        contentType: String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')),
         description: generated
-          ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.slice(0, 3).join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.slice(0, 4).join(', ') : '') || 'Claude đã nhận ảnh nhưng chưa trích xuất được mô tả đáng tin cậy; hãy thử ảnh rõ hơn hoặc quét lại.').slice(0, 520)
+          ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.join(', ') : '') || 'Claude đã nhận ảnh nhưng chưa trích xuất được mô tả đáng tin cậy; hãy thử ảnh rõ hơn hoặc quét lại.')
           : 'Claude tạm thời không phản hồi; kết quả detector Sightengine vẫn được giữ riêng.',
-        sceneContext: String(rawContent.sceneContext || '').slice(0, 260),
+        sceneContext: String(rawContent.sceneContext || ''),
         objectsAndEntities: list(rawContent.objectsAndEntities, 6),
         visibleText: list(rawContent.visibleText, 5),
         additionalDetections: rawFindings.map((item: any) => ({
-          category: String(item?.category || 'Dấu hiệu cần kiểm tra').slice(0, 80),
+          category: String(item?.category || 'Dấu hiệu cần kiểm tra'),
           status: ['detected', 'needs_verification', 'not_observed'].includes(String(item?.status))
             ? String(item.status) : 'needs_verification',
-          evidence: String(item?.evidence || '').slice(0, 240),
-          explanation: String(item?.explanation || '').slice(0, 260),
-          recommendation: String(item?.recommendation || '').slice(0, 220),
+          evidence: String(item?.evidence || ''),
+          explanation: String(item?.explanation || ''),
+          recommendation: String(item?.recommendation || ''),
         })).filter((item: any) => item.evidence || item.explanation),
         privacyExposure: {
           detected: Boolean(rawContent.privacyExposure?.detected),
           categories: list(rawContent.privacyExposure?.categories, 5),
-          note: String(rawContent.privacyExposure?.note || '').slice(0, 220),
+          note: String(rawContent.privacyExposure?.note || ''),
         },
         unverifiedClaims: list(rawContent.unverifiedClaims, 3),
         recommendedChecks: list(rawContent.recommendedChecks, 3),
@@ -3189,7 +3189,7 @@ QUY TẮC ĐẦU RA:
         contextAnalysis.executiveSummary && !contextAnalysis.executiveSummary.startsWith('Chưa tạo được')
           ? contextAnalysis.executiveSummary
           : claudeContent.description || contextAnalysis.title || 'Chưa thể tạo tóm tắt đáng tin cậy từ dữ liệu Claude trả về.'
-      ).slice(0, 760);
+      );
       parsedData.overallStatusLabel = contextAnalysis.title || 'Đã phân tích nội dung';
       parsedData.contextAnalysisProvider = generated ? 'anthropic' : null;
       parsedData.detectorProvider = 'sightengine';
@@ -3210,7 +3210,7 @@ QUY TẮC ĐẦU RA:
       parsedData.sourcesAndEvidence = parsedData.sourcesAndEvidence || { analyzedLinks: [], unverifiedGaps: [] };
       parsedData.actionGuidance = parsedData.actionGuidance || {
         step1Stop: 'Chưa cần hành động khẩn cấp chỉ dựa trên ảnh/video này.',
-        step2Verify: claudeContent.recommendedChecks.slice(0, 2),
+        step2Verify: claudeContent.recommendedChecks,
         step3Protect: claudeContent.privacyExposure.detected ? ['Che thông tin cá nhân trước khi chia sẻ.'] : ['Không phát tán nội dung khi chưa rõ nguồn.'],
         step4GetHelp: [],
       };
@@ -3249,10 +3249,10 @@ QUY TẮC ĐẦU RA:
         ...mediaForensics.evidenceReport.limitations,
       ];
       parsedData.verificationGuidance = [
-        ...contextAnalysis.openQuestions.slice(0, 2),
-        ...contextAnalysis.recommendedActions.slice(0, 2),
-        ...claudeContent.recommendedChecks.slice(0, 2),
-      ].slice(0, 5);
+        ...contextAnalysis.openQuestions,
+        ...contextAnalysis.recommendedActions,
+        ...claudeContent.recommendedChecks,
+      ];
       parsedData.providerComparison = providerComparison;
       if (hasVideo) parsedData.videoEvidence = {
         durationSeconds: Number(videoDurationSeconds),
