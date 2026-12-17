@@ -34,10 +34,17 @@ Không commit API key, không đặt key trong React/Vite/client bundle, không 
 - `max_tokens` là giới hạn tổng cho phần thinking và nội dung trả lời nhìn thấy. Quét thông thường dùng adaptive thinking với effort `low` để giảm độ trễ.
 - Máy khách vẫn nén/thu nhỏ ảnh trước khi gửi; máy chủ xác thực MIME/base64 trước khi gọi API.
 
+## Độ chính xác giám định ảnh
+
+- Không kết luận face-swap chỉ từ da mịn, ảnh đẹp hoặc một dấu hiệu đơn lẻ.
+- Yêu cầu các dấu hiệu độc lập có thể quan sát được; khi ảnh mờ/nén/thiếu tham chiếu, trả về `inconclusive` thay vì đoán.
+- Một ảnh đơn lẻ không xác thực được danh tính người trong ảnh.
+
 ## Tối ưu tốc độ
 
 - Model mặc định: `claude-sonnet-5-5`, được Anthropic xếp mức latency Fast.
-- Các lượt quét tiêu chuẩn sử dụng adaptive thinking với effort `low`; tác vụ ngắn không được cấp toàn bộ ngân sách 128k.
+- Quét ảnh/khung hình dùng adaptive thinking effort `high` và tối đa 16.000 output tokens; quét văn bản dùng effort `medium` và tối đa 8.000 tokens.
+- Ảnh được giữ độ phân giải tối đa 2.576 px cạnh dài và chất lượng WebP 0,90 để không làm mất quá nhiều chi tiết khuôn mặt.
 - Khi cần đầu ra dài, có thể tăng ngân sách riêng của tính năng đó mà không làm mọi request khác chậm theo.
 
 ## Thời gian xử lý

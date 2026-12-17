@@ -33,6 +33,19 @@ test('defaults to the full Claude Sonnet 5 output allowance when no feature cap 
   assert.equal(body.max_tokens, 128000);
 });
 
+test('supports high adaptive thinking effort for image-forensics requests', () => {
+  const body = buildAnthropicRequestBody({
+    model: 'claude-sonnet-5-5',
+    systemPrompt: 'Perform careful image forensics.',
+    messages: [{ role: 'user', content: 'Inspect the image.' }],
+    maxOutputTokens: 16000,
+    reasoningEffort: 'high',
+  });
+  assert.equal(body.max_tokens, 16000);
+  assert.deepEqual(body.thinking, { type: 'adaptive' });
+  assert.deepEqual(body.output_config, { effort: 'high' });
+});
+
 test('attaches a supported base64 image to the last user turn before its text', () => {
   const body = buildAnthropicRequestBody({
     model: 'claude-sonnet-5', systemPrompt: 'Analyze.',

@@ -211,7 +211,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             const frameUrl = URL.createObjectURL(sampledFrameFile);
             setPreviewUrl(frameUrl);
 
-            compressImage(sampledFrameFile, 1280, 0.82)
+            compressImage(sampledFrameFile, 2576, 0.9)
               .then((res) => setCompressionStats(res))
               .catch((err) => console.warn('Lỗi nén khung hình video:', err));
           }, 'image/jpeg', 0.85);
@@ -236,7 +236,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setPreviewUrl(url);
 
     // Chuẩn bị tính toán trước dung lượng nén để hiển thị thông số tối ưu cho người dùng
-    compressImage(file, 1280, 0.82)
+    compressImage(file, 2576, 0.9)
       .then((res) => {
         setCompressionStats(res);
       })
@@ -417,7 +417,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       if (selectedFile) {
         let comp = compressionStats;
         if (!comp) {
-          comp = await compressImage(selectedFile, 1280, 0.82);
+          comp = await compressImage(selectedFile, 2576, 0.9);
           setCompressionStats(comp);
         }
         base64Data = comp.base64;
