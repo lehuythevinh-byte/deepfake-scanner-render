@@ -80,6 +80,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [contextualNotes, setContextualNotes] = useState<string>('');
   const [isVideoSampling, setIsVideoSampling] = useState<boolean>(false);
   const [originalVideoName, setOriginalVideoName] = useState<string | null>(null);
+  const [selectedVideoFile, setSelectedVideoFile] = useState<File | null>(null);
+  const [videoDurationSeconds, setVideoDurationSeconds] = useState<number | null>(null);
+  const [videoFrameSamples, setVideoFrameSamples] = useState<Array<{ file: File; timestampSeconds: number; previewUrl: string }>>([]);
 
   // Mode B: Social Post inputs
   const [postPlatform, setPostPlatform] = useState<string>('TikTok');
@@ -152,99 +155,141 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   // Clean preview URL when file changes
   useEffect(() => {
     return () => {
-      if (previewUrl && previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrl);
-      }
+      if (previewUrl && previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
+  useEffect(() => () => {
+    videoFrameSamples.forEach((sample) => {
+      if (sample.previewUrl && sample.previewUrl.startsWith('blob:')) URL.revokeObjectURL(sample.previewUrl);
+    });
+  }, [videoFrameSamples]);
+
   const handleFileSelection = (file: File) => {
-    if (file.size > 50 * 1024 * 1024) {
-      setScanError('Tệp quá lớn. Vui lòng chọn tệp nhỏ hơn 50MB.');
+    const isVideo = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name);
+    if (isVideo && file.size > 25 * 1024 * 1024) {
+      setScanError('Video quá lớn. Vui lòng chọn video nhỏ hơn 25MB.');
       return;
     }
-    const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+    if (!isVideo && file.size > 20 * 1024 * 1024) {
+      setScanError('Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 20MB.');
+      return;
+    }
     const validImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!isVideo && !validImageTypes.includes(file.type)) {
-      setScanError('Định dạng không được hỗ trợ. Vui lòng chọn ảnh PNG, JPEG, WEBP hoặc video MP4, WEBM.');
+      setScanError('Định dạng không được hỗ trợ. Vui lòng chọn PNG, JPEG, WEBP hoặc video MP4/WEBM.');
       return;
     }
     setScanError(null);
     setThreatResult(null);
+    setSelectedVideoFile(null);
+    setVideoDurationSeconds(null);
+    setVideoFrameSamples([]);
+    setIsVideoSampling(false);
+    setOriginalVideoName(null);
 
     if (isVideo) {
-      setScanError('Đang trích xuất khung hình tiêu biểu từ video...');
+      setScanError('Đang đọc video và trích xuất tối đa 5 khung hình có timestamp...');
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setCompressionStats(null);
       const video = document.createElement('video');
       video.preload = 'metadata';
       video.muted = true;
       video.playsInline = true;
       const videoBlobUrl = URL.createObjectURL(file);
+
+      const waitForMetadata = new Promise<void>((resolve, reject) => {
+        const onLoaded = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error('Không thể giải mã video.')); };
+        const cleanup = () => {
+          video.removeEventListener('loadedmetadata', onLoaded);
+          video.removeEventListener('error', onError);
+        };
+        video.addEventListener('loadedmetadata', onLoaded, { once: true });
+        video.addEventListener('error', onError, { once: true });
+      });
+
       video.src = videoBlobUrl;
+      video.load();
 
-      video.onloadedmetadata = () => {
-        video.currentTime = Math.min(1.0, video.duration > 0 ? video.duration / 2 : 0.5);
+      const extractFrame = async (timestampSeconds: number, index: number): Promise<{ file: File; timestampSeconds: number }> => {
+        if (Math.abs(video.currentTime - timestampSeconds) >= 0.04) await new Promise<void>((resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            video.removeEventListener('seeked', onSeeked);
+            reject(new Error('Quá thời gian đọc khung hình video.'));
+          }, 10000);
+          const onSeeked = () => {
+            window.clearTimeout(timeout);
+            resolve();
+          };
+          video.addEventListener('seeked', onSeeked, { once: true });
+          video.currentTime = timestampSeconds;
+        });
+        const sourceWidth = video.videoWidth || 640;
+        const sourceHeight = video.videoHeight || 360;
+        const scale = Math.min(1, 1280 / Math.max(sourceWidth, sourceHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Trình duyệt không hỗ trợ xử lý khung hình video.');
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        if (!blob) throw new Error('Không thể xuất khung hình video.');
+        const baseName = file.name.replace(/\.[^/.]+$/, '');
+        return {
+          file: new File([blob], 'frame_' + index + '_' + baseName + '.jpg', { type: 'image/jpeg' }),
+          timestampSeconds,
+        };
       };
 
-      video.onseeked = () => {
+      void (async () => {
         try {
-          const canvas = document.createElement('canvas');
-          canvas.width = video.videoWidth || 640;
-          canvas.height = video.videoHeight || 360;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            URL.revokeObjectURL(videoBlobUrl);
-            setScanError('Trình duyệt không hỗ trợ dựng khung hình video.');
-            return;
+          await waitForMetadata;
+          const duration = Number(video.duration);
+          if (!Number.isFinite(duration) || duration <= 0) throw new Error('Không đọc được thời lượng video.');
+          if (duration >= 60) throw new Error('Phiên bản hiện tại hỗ trợ video ngắn dưới 60 giây để Sightengine trả kết quả đồng bộ.');
+          const targetTimes = [0.05, 0.25, 0.5, 0.75, 0.95]
+            .map((ratio) => Math.max(0, Math.min(Math.max(0, duration - 0.03), duration * ratio)))
+            .filter((time, index, values) => index === 0 || time - values[index - 1] >= 0.2);
+          const samples: Array<{ file: File; timestampSeconds: number }> = [];
+          for (let index = 0; index < targetTimes.length; index++) {
+            samples.push(await extractFrame(targetTimes[index], index + 1));
           }
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob((blob) => {
-            URL.revokeObjectURL(videoBlobUrl);
-            if (!blob) {
-              setScanError('Không thể xuất khung hình từ video.');
-              return;
-            }
-            const sampledFrameFile = new File([blob], `frame_${file.name.replace(/\.[^/.]+$/, '')}.jpg`, { type: 'image/jpeg' });
-            setSelectedFile(sampledFrameFile);
-            setIsVideoSampling(true);
-            setOriginalVideoName(file.name);
-            setScanError(null);
-            const frameUrl = URL.createObjectURL(sampledFrameFile);
-            setPreviewUrl(frameUrl);
-
-            compressImage(sampledFrameFile, 2576, 0.9)
-              .then((res) => setCompressionStats(res))
-              .catch((err) => console.warn('Lỗi nén khung hình video:', err));
-          }, 'image/jpeg', 0.85);
-        } catch (err: any) {
+          if (!samples.length) throw new Error('Không trích xuất được khung hình nào.');
+          setSelectedVideoFile(file);
+          setVideoDurationSeconds(duration);
+          const previewSamples = samples.map((sample) => ({ ...sample, previewUrl: URL.createObjectURL(sample.file) }));
+          setVideoFrameSamples(previewSamples);
+          setSelectedFile(samples[0].file);
+          setIsVideoSampling(true);
+          setOriginalVideoName(file.name);
+          setPreviewUrl(previewSamples[0].previewUrl);
+          const firstCompressed = await compressImage(samples[0].file, 1280, 0.9);
+          setCompressionStats(firstCompressed);
+          setScanError(null);
+        } catch (error: any) {
+          setScanError(error?.message || 'Không thể trích xuất khung hình từ video.');
+          setSelectedVideoFile(null);
+          setVideoFrameSamples([]);
+        } finally {
           URL.revokeObjectURL(videoBlobUrl);
-          setScanError('Không thể trích xuất khung hình video: ' + (err.message || 'Lỗi xử lý'));
+          video.removeAttribute('src');
+          video.load();
         }
-      };
-
-      video.onerror = () => {
-        URL.revokeObjectURL(videoBlobUrl);
-        setScanError('Không thể giải mã tệp video. Vui lòng thử lại với định dạng MP4 tiêu chuẩn.');
-      };
+      })();
       return;
     }
 
-    setIsVideoSampling(false);
-    setOriginalVideoName(null);
     setSelectedFile(file);
     setCompressionStats(null);
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
-
-    // Chuẩn bị tính toán trước dung lượng nén để hiển thị thông số tối ưu cho người dùng
     compressImage(file, 2576, 0.9)
-      .then((res) => {
-        setCompressionStats(res);
-      })
-      .catch((err) => {
-        console.warn('Lỗi xem trước nén ảnh:', err);
-      });
+      .then((result) => setCompressionStats(result))
+      .catch((error) => console.warn('Lỗi xem trước nén ảnh:', error));
   };
-
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
@@ -254,6 +299,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
   const cancelSelection = () => {
     setSelectedFile(null);
+    setSelectedVideoFile(null);
+    setVideoDurationSeconds(null);
+    setVideoFrameSamples([]);
+    setIsVideoSampling(false);
+    setOriginalVideoName(null);
     setPreviewUrl(null);
     setThreatResult(null);
     setScanError(null);
@@ -411,10 +461,25 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     let progressInterval: any = null;
 
     try {
+      const isVideoScan = Boolean(selectedVideoFile && videoFrameSamples.length > 0);
       let base64Data = '';
       let fileMime = '';
+      let rawVideoBase64 = '';
+      let compressedVideoFrames: Array<{ timestampSeconds: number; imageDataUri: string }> = [];
 
-      if (selectedFile) {
+      if (isVideoScan && selectedVideoFile) {
+        const videoDataUri = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Không đọc được tệp video.'));
+          reader.readAsDataURL(selectedVideoFile);
+        });
+        rawVideoBase64 = videoDataUri.replace(/^data:video\/[^;]+;base64,/i, '');
+        compressedVideoFrames = await Promise.all(videoFrameSamples.map(async (sample) => {
+          const compressed = await compressImage(sample.file, 1280, 0.9);
+          return { timestampSeconds: sample.timestampSeconds, imageDataUri: compressed.base64 };
+        }));
+      } else if (selectedFile) {
         let comp = compressionStats;
         if (!comp) {
           comp = await compressImage(selectedFile, 2576, 0.9);
@@ -433,7 +498,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep('Bước 3/5: AI đang phân tích kịch bản mở, gồm cả biến thể mới...');
+      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude phân tích khung hình độc lập...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
 
       // Incremental progress ticker while awaiting AI server response
       progressInterval = setInterval(() => {
@@ -444,10 +509,15 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scanMode,
-          imageBase64: base64Data,
-          mimeType: fileMime,
-          fileName: selectedFile?.name || 'input_content',
+          scanMode: isVideoScan ? 'video_frame' : scanMode,
+          mediaType: isVideoScan ? 'video' : 'image',
+          imageBase64: isVideoScan ? undefined : base64Data,
+          mimeType: isVideoScan ? undefined : fileMime,
+          videoBase64: isVideoScan ? rawVideoBase64 : undefined,
+          videoMimeType: isVideoScan ? (selectedVideoFile?.type || (/\.webm$/i.test(selectedVideoFile?.name || '') ? 'video/webm' : 'video/mp4')) : undefined,
+          videoDurationSeconds: isVideoScan ? videoDurationSeconds : undefined,
+          videoFrames: isVideoScan ? compressedVideoFrames : undefined,
+          fileName: isVideoScan ? (selectedVideoFile?.name || 'uploaded-video') : (selectedFile?.name || 'input_content'),
           contextualNotes: contextualNotes.trim(),
           postData: scanMode === 'social_post' ? {
             platform: postPlatform,
@@ -644,7 +714,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <Upload className="w-5 h-5" />
                   </div>
                   <p className="text-xs font-semibold text-white">Kéo thả ảnh chụp hoặc video ngắn vào đây để phân tích</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Hỗ trợ PNG, JPG, WEBP và video MP4/WEBM (tự động trích xuất khung hình mẫu)</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Hỗ trợ ảnh PNG/JPG/WEBP tối đa 20MB; video MP4/WEBM dưới 60 giây, tối đa 25MB.</p>
                 </div>
               ) : (
                 <div className="relative rounded-xl overflow-hidden border border-[#55DDF2]/40 bg-[#101C32] p-2 space-y-2">
@@ -652,7 +722,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <div className="bg-indigo-950/60 border border-indigo-500/30 rounded-lg p-2 text-[11px] text-indigo-200 flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
                       <span>
-                        <strong>Đã trích xuất khung hình từ video:</strong> {originalVideoName} (Khung hình đại diện — Không phân tích toàn bộ luồng video thời gian thực).
+                        <strong>Đã chuẩn bị video:</strong> {originalVideoName}. Sightengine quét theo nhịp 1 giây; Claude phân tích độc lập {videoFrameSamples.length} khung hình có timestamp.
                       </span>
                     </div>
                   )}
@@ -667,7 +737,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <div className="truncate max-w-[220px]">
                       <span className="text-white font-medium block truncate">{selectedFile.name}</span>
                       <span className="text-[10px] text-slate-400">
-                        Gốc: {formatBytes(selectedFile.size)}
+                        Gốc: {formatBytes(selectedVideoFile?.size || selectedFile.size)}
                         {compressionStats && compressionStats.wasCompressed && (
                           <span className="text-emerald-400 font-mono ml-1.5 font-semibold">
                             ➔ Nén: {formatBytes(compressionStats.compressedSize)} (-{compressionStats.compressionRatio}%)
@@ -679,7 +749,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       onClick={cancelSelection}
                       className="text-[11px] text-[#CF5B65] hover:underline shrink-0"
                     >
-                      Xóa ảnh
+                      Xóa tệp
                     </button>
                   </div>
 
@@ -687,7 +757,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <div className="flex items-center justify-between bg-[#172941]/70 px-2.5 py-1.5 rounded-lg border border-[#55DDF2]/20 text-[11px]">
                     <div className="flex items-center gap-1.5 text-slate-300">
                       <Zap className="w-3.5 h-3.5 text-[#55DDF2]" />
-                      <span>Tối ưu nén ảnh trước khi gửi:</span>
+                      <span>{isVideoSampling ? 'Tối ưu khung hình mẫu cho Claude:' : 'Tối ưu nén ảnh trước khi gửi:'}</span>
                     </div>
                     <span className="text-emerald-400 font-medium font-mono text-[10px]">
                       {compressionStats?.wasCompressed ? `Đã nén (-${compressionStats.compressionRatio}%)` : 'Tối ưu siêu tốc'}
@@ -1021,7 +1091,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               <div className="p-3 rounded-xl bg-[#101C32]/80 border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#55DDF2]" />
-                  <span>Động cơ AI: <strong className="text-white">Claude API</strong></span>
+                  <span>Động cơ AI: <strong className="text-white">Sightengine + Claude song song</strong></span>
                 </div>
                 <span className="text-[10px] text-emerald-400 font-mono">Chỉ hiển thị kết quả AI hợp lệ</span>
               </div>
@@ -1099,6 +1169,69 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {threatResult.providerComparison && (
+                <div className="p-4 rounded-xl bg-[#101C32] border border-cyan-500/30 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold text-cyan-200 uppercase tracking-wider">Evidence Lab · Đối chiếu hai hệ thống AI</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Không gộp trung bình confidence score</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-slate-900/70 border border-emerald-500/20 p-3 space-y-1">
+                      <p className="text-xs font-bold text-emerald-300">Sightengine · Detector chuyên dụng</p>
+                      <p className="text-[11px] text-slate-300">Trạng thái: {threatResult.providerComparison.sightengine?.status || 'không có dữ liệu'}</p>
+                      {threatResult.providerComparison.sightengine?.aiGeneratedScore !== undefined && (
+                        <p className="text-[11px] text-slate-300">AI-generated: {threatResult.providerComparison.sightengine.aiGeneratedScore === null ? 'N/A' : (threatResult.providerComparison.sightengine.aiGeneratedScore * 100).toFixed(1) + '%'}</p>
+                      )}
+                      {threatResult.providerComparison.sightengine?.deepfakeScore !== undefined && (
+                        <p className="text-[11px] text-slate-300">Deepfake: {threatResult.providerComparison.sightengine.deepfakeScore === null ? 'N/A' : (threatResult.providerComparison.sightengine.deepfakeScore * 100).toFixed(1) + '%'}</p>
+                      )}
+                      {threatResult.providerComparison.sightengine?.summary && (
+                        <p className="text-[11px] text-slate-300">Video AI max: {threatResult.providerComparison.sightengine.summary.aiGenerated?.max === null ? 'N/A' : (threatResult.providerComparison.sightengine.summary?.aiGenerated?.max * 100).toFixed(1) + '%'} · Deepfake max: {threatResult.providerComparison.sightengine.summary.deepfake?.max === null ? 'N/A' : (threatResult.providerComparison.sightengine.summary?.deepfake?.max * 100).toFixed(1) + '%'}</p>
+                      )}
+                      {threatResult.providerComparison.sightengine?.message && <p className="text-[11px] text-amber-300">{threatResult.providerComparison.sightengine.message}</p>}
+                    </div>
+                    <div className="rounded-lg bg-slate-900/70 border border-blue-500/20 p-3 space-y-1">
+                      <p className="text-xs font-bold text-blue-300">Claude · Phân tích độc lập</p>
+                      <p className="text-[11px] text-slate-300">Model: {threatResult.providerComparison.claude?.model || 'N/A'}</p>
+                      <p className="text-[11px] text-slate-300">Nhận định: {threatResult.providerComparison.claude?.assessment || 'Chưa đủ dữ liệu'}</p>
+                      <p className="text-[11px] text-slate-300">{threatResult.providerComparison.claude?.summary || ''}</p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3">
+                    <p className="text-xs font-bold text-white">{threatResult.providerComparison.label}</p>
+                    <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{threatResult.providerComparison.note}</p>
+                  </div>
+                  {isVideoSampling && videoFrameSamples.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold text-white">Khung hình Claude đã phân tích độc lập</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                        {videoFrameSamples.map((sample, index) => (
+                          <div key={sample.timestampSeconds + '-' + index} className="rounded-lg overflow-hidden border border-slate-700 bg-slate-900">
+                            <img src={sample.previewUrl} alt={'Khung hình tại ' + sample.timestampSeconds.toFixed(1) + ' giây'} className="w-full aspect-video object-contain bg-black" />
+                            <p className="px-2 py-1 text-[10px] text-cyan-200 font-mono">{sample.timestampSeconds.toFixed(1)}s · Claude</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {Array.isArray(threatResult.providerComparison.sightengine?.frames) && threatResult.providerComparison.sightengine.frames.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold text-white">Các khung hình cần xem lại (điểm từ 0,5 trở lên)</p>
+                      <div className="flex flex-wrap gap-2">
+                        {threatResult.providerComparison.sightengine.frames
+                          .filter((frame: any) => (frame.aiGeneratedScore !== null && frame.aiGeneratedScore >= 0.5) || (frame.deepfakeScore !== null && frame.deepfakeScore >= 0.5))
+                          .slice(0, 12)
+                          .map((frame: any) => (
+                            <span key={frame.frameIndex} className="px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-200 font-mono">
+                              {frame.timestampSeconds === null ? 'Frame ' + frame.frameIndex : frame.timestampSeconds.toFixed(1) + 's'} · AI {frame.aiGeneratedScore === null ? 'N/A' : (frame.aiGeneratedScore * 100).toFixed(0) + '%'} · DF {frame.deepfakeScore === null ? 'N/A' : (frame.deepfakeScore * 100).toFixed(0) + '%'}
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

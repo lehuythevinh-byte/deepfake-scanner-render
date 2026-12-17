@@ -140,6 +140,19 @@ export interface ThreatScanResult {
   scientificDisclaimer: string;
   limitations?: string[];
   verificationGuidance?: string[];
+  providerComparison?: {
+    status: string;
+    label: string;
+    note: string;
+    referenceThreshold?: number;
+    sightengine?: any;
+    claude?: { status?: string; model?: string | null; assessment?: string; summary?: string };
+  };
+  videoEvidence?: {
+    durationSeconds: number;
+    claudeAnalyzedFrames: Array<{ timestampSeconds: number }>;
+    sightengineFrames: Array<{ frameIndex: number; timestampSeconds: number | null; aiGeneratedScore: number | null; deepfakeScore: number | null }>;
+  };
 }
 
 // Backward-compatible alias for existing components

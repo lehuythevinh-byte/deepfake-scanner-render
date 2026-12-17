@@ -26,10 +26,15 @@ export function buildAnthropicRequestBody(options) {
   const normalizedMessages = messages.filter((message) => message && (message.role === 'user' || message.role === 'assistant')).map((message) => ({ role: message.role, content: String(message.content || '') }));
   const lastUserIndex = normalizedMessages.map((message) => message.role).lastIndexOf('user');
   if (lastUserIndex < 0) throw new TypeError('ANTHROPIC_USER_MESSAGE_REQUIRED');
-  if (options?.imageDataUri) {
-    const imageBlock = parseAnthropicImageDataUri(options.imageDataUri);
+  const imageDataUris = [
+    ...(options?.imageDataUri ? [options.imageDataUri] : []),
+    ...(Array.isArray(options?.imageDataUris) ? options.imageDataUris : []),
+  ].filter((value) => typeof value === 'string' && value.length > 0);
+  if (imageDataUris.length > 6) throw new RangeError('ANTHROPIC_TOO_MANY_IMAGES');
+  if (imageDataUris.length) {
+    const imageBlocks = imageDataUris.map((imageDataUri) => parseAnthropicImageDataUri(imageDataUri));
     const userMessage = normalizedMessages[lastUserIndex];
-    normalizedMessages[lastUserIndex] = { ...userMessage, content: [imageBlock, { type: 'text', text: userMessage.content }] };
+    normalizedMessages[lastUserIndex] = { ...userMessage, content: [...imageBlocks, { type: 'text', text: userMessage.content }] };
   }
   return {
     model,

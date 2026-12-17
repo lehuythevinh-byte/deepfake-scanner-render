@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 import { GoogleGenAI, Type } from '@google/genai';
 import { buildAnthropicRequestBody, readAnthropicStream } from './server/services/anthropicProviderCore.mjs';
 import { resolveScanClaudeTask } from './server/services/modelRouting.mjs';
+import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildForensicComparison } from './server/services/sightengine.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -20,10 +21,12 @@ const app = express();
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
 
-app.use(express.json({ limit: '30mb' }));
+app.use(express.json({ limit: '45mb' }));
 app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+const ALLOWED_VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/webm']);
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_SCAN_MODES = new Set(['image', 'social_post', 'message_scam', 'video_frame', 'link']);
 const getValidGeminiModel = (): string => {
@@ -97,6 +100,8 @@ type AiGenerateOptions = {
   systemPrompt: string;
   messages: AiMessage[];
   imageDataUri?: string;
+  imageDataUris?: string[];
+  modelOverride?: string;
   maxOutputTokens?: number;
   temperature?: number;
   jsonMode?: boolean;
@@ -434,7 +439,7 @@ async function readOpenRouterStream(response: Response): Promise<OpenRouterStrea
 }
 
 async function requestAiProvider(provider: AiProvider, options: AiGenerateOptions): Promise<AiGenerateResult> {
-  const model = getProviderModel(provider, options);
+  const model = options.modelOverride || getProviderModel(provider, options);
   const timeoutMs = options.timeoutMs || AI_REQUEST_TIMEOUT_MS;
   const searchUnavailable = options.webSearch && (
     provider === 'anthropic' || provider === 'deepseek' || (provider === 'gemini' && !GEMINI_SEARCH_GROUNDING_ENABLED)
@@ -449,7 +454,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
     { role: 'system', content: systemPrompt },
     ...options.messages.filter((message) => message.role !== 'system'),
   ];
-  if (options.imageDataUri) {
+  if (options.imageDataUri || (options.imageDataUris && options.imageDataUris.length > 0)) {
     const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
     if (lastUserIndex >= 0) messages[lastUserIndex] = { ...messages[lastUserIndex], content: `${messages[lastUserIndex].content}\nHãy phân tích thêm ảnh được đính kèm.` };
   }
@@ -585,6 +590,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       model, systemPrompt,
       messages: messages.filter((message) => message.role !== 'system'),
       imageDataUri: options.imageDataUri,
+      imageDataUris: options.imageDataUris,
       // Keep 128k as the global model ceiling, but respect smaller budgets for short tasks.
       // Scanner (6.5k), Threat Intel (7k), message analysis (3k), and SafeBot (900)
       // should not all be allowed to spend a 128k thinking/output budget.
@@ -968,6 +974,7 @@ async function ensureDatabase(): Promise<void> {
         ALTER TABLE scan_audit ADD COLUMN IF NOT EXISTS risk_level TEXT;
         ALTER TABLE scan_audit ADD COLUMN IF NOT EXISTS summary_label TEXT;
         ALTER TABLE scan_audit ADD COLUMN IF NOT EXISTS file_name TEXT;
+        ALTER TABLE scan_audit ADD COLUMN IF NOT EXISTS forensics_json JSONB;
       `);
       await dbPool.query('CREATE INDEX IF NOT EXISTS scan_audit_created_at_idx ON scan_audit(created_at DESC)');
       await dbPool.query('CREATE INDEX IF NOT EXISTS scan_audit_user_id_idx ON scan_audit(user_id)');
@@ -1152,45 +1159,31 @@ function createRateLimiter(maxRequests: number, windowMs: number, name: string) 
 const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'scan');
 const chatRateLimiter = createRateLimiter(60, 60 * 1000, 'chat');
 
-function recordScanAudit(
+async function recordScanAudit(
   req: express.Request,
   scanMode: string,
   engine: string,
   model: string | null,
   durationMs: number,
   details?: {
-    reportId?: string;
-    status?: string;
-    riskLevel?: string;
-    summaryLabel?: string;
-    fileName?: string;
+    reportId?: string; status?: string; riskLevel?: string; summaryLabel?: string; fileName?: string; forensicsJson?: any;
   }
-): void {
+): Promise<void> {
   if (!dbPool || !hasSessionCookie(req)) return;
-  void (async () => {
-    try {
-      const user = await getRequestUser(req);
-      if (!user) return;
-      await dbPool!.query(
-        `INSERT INTO scan_audit(user_id, scan_mode, engine, model, duration_ms, report_id, status, risk_level, summary_label, file_name)
-         VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [
-          user.id,
-          scanMode,
-          engine,
-          model,
-          Math.max(0, Math.min(600000, Math.round(durationMs))),
-          details?.reportId || null,
-          details?.status || 'completed',
-          details?.riskLevel || null,
-          details?.summaryLabel ? String(details.summaryLabel).slice(0, 255) : null,
-          details?.fileName ? String(details.fileName).slice(0, 150) : null,
-        ],
-      );
-    } catch (error: any) {
-      console.warn('[AdminAudit] Unable to record scan metadata:', String(error?.message || error).slice(0, 160));
-    }
-  })();
+  try {
+    const user = await getRequestUser(req);
+    if (!user) return;
+    await dbPool.query(
+      "INSERT INTO scan_audit(user_id, scan_mode, engine, model, duration_ms, report_id, status, risk_level, summary_label, file_name, forensics_json) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)",
+      [user.id, scanMode, engine, model, Math.max(0, Math.min(600000, Math.round(durationMs))),
+       details?.reportId || null, details?.status || 'completed', details?.riskLevel || null,
+       details?.summaryLabel ? String(details.summaryLabel).slice(0, 255) : null,
+       details?.fileName ? String(details.fileName).slice(0, 150) : null,
+       details?.forensicsJson ? JSON.stringify(details.forensicsJson) : null],
+    );
+  } catch (error: any) {
+    console.warn('[AdminAudit] Unable to record scan metadata:', String(error?.message || error).slice(0, 160));
+  }
 }
 
 // Auth API. Passwords are scrypt-hashed; browser sessions are opaque, random, HttpOnly cookies.
@@ -1369,7 +1362,7 @@ app.get('/api/auth/scans', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'AUTH_REQUIRED', message: 'Vui lòng đăng nhập để xem lịch sử của mình.' });
 
     const mode = typeof req.query.mode === 'string' ? req.query.mode.trim() : '';
-    let query = `SELECT id, scan_mode, engine, model, duration_ms, created_at, report_id, status, risk_level, summary_label, file_name
+    let query = `SELECT id, scan_mode, engine, model, duration_ms, created_at, report_id, status, risk_level, summary_label, file_name, forensics_json
                  FROM scan_audit WHERE user_id = $1`;
     const params: any[] = [user.id];
     if (mode && mode !== 'all') {
@@ -1393,6 +1386,7 @@ app.get('/api/auth/scans', async (req, res) => {
         riskLevel: row.risk_level || 'unknown',
         summaryLabel: row.summary_label || '',
         fileName: row.file_name || 'Không có tên tệp',
+        forensicsReport: row.forensics_json || null,
       })),
     });
   } catch (error: any) {
@@ -1922,6 +1916,9 @@ app.get('/api/health', (_req, res) => {
     aiModel: configuredProviders.includes('anthropic') ? ANTHROPIC_SONNET_MODEL : null,
     aiModels: configuredProviders.includes('anthropic') ? getClaudeModelRouting() : null,
     databaseConfigured: Boolean(dbPool),
+    sightengineConfigured: hasSightengineCredentials(),
+    dualEngineReady: Boolean(getConfiguredAiProviders().includes('anthropic') && hasSightengineCredentials()),
+    sightengineVideoMaxSeconds: 60,
   });
 });
 
@@ -2468,6 +2465,10 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     mimeType, 
     fileName, 
     mediaType = 'image', 
+    videoBase64,
+    videoMimeType,
+    videoDurationSeconds,
+    videoFrames,
     contextualNotes = '',
     postData,
     messageData 
@@ -2500,9 +2501,36 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     }
   }
 
+  const normalizedVideoBase64 = typeof videoBase64 === 'string'
+    ? videoBase64.replace(/^data:video\/[^;]+;base64,/i, '')
+    : '';
+  const hasVideoPayload = normalizedVideoBase64.length > 0;
+  if (hasVideoPayload) {
+    if (typeof videoMimeType !== 'string' || !ALLOWED_VIDEO_MIME_TYPES.has(videoMimeType.toLowerCase())) {
+      return res.status(415).json({ error: 'UNSUPPORTED_VIDEO_TYPE', message: 'Sightengine hiện hỗ trợ video MP4 hoặc WEBM trong luồng quét này.' });
+    }
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(normalizedVideoBase64) || normalizedVideoBase64.length % 4 === 1) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DATA', message: 'Dữ liệu video không hợp lệ. Vui lòng tải lại tệp.' });
+    }
+    const padding = normalizedVideoBase64.endsWith('==') ? 2 : normalizedVideoBase64.endsWith('=') ? 1 : 0;
+    const estimatedBytes = Math.floor(normalizedVideoBase64.length * 3 / 4) - padding;
+    if (estimatedBytes > MAX_VIDEO_BYTES) {
+      return res.status(413).json({ error: 'VIDEO_TOO_LARGE', message: 'Video vượt quá giới hạn 25MB của luồng quét đồng bộ.' });
+    }
+    const duration = Number(videoDurationSeconds);
+    if (!Number.isFinite(duration) || duration <= 0 || duration >= 60) {
+      return res.status(422).json({ error: 'VIDEO_DURATION_UNSUPPORTED', message: 'Phiên bản này quét video ngắn dưới 60 giây. Video dài hơn cần luồng xử lý bất đồng bộ.' });
+    }
+    if (!Array.isArray(videoFrames) || videoFrames.length < 1 || videoFrames.length > 5 ||
+        videoFrames.some((frame: any) => typeof frame?.imageDataUri !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(frame.imageDataUri) || !Number.isFinite(Number(frame.timestampSeconds)))) {
+      return res.status(400).json({ error: 'VIDEO_FRAMES_INVALID', message: 'Không đọc được các khung hình đại diện của video.' });
+    }
+  }
+
   try {
     // Check if at least an image or text content is provided
-    const hasImage = Boolean(imageBase64 && mimeType);
+    const hasVideo = mediaType === 'video' && hasVideoPayload;
+    const hasImage = Boolean(imageBase64 && mimeType && !hasVideo);
     const userTextFields = [
       contextualNotes,
       postData?.platform, postData?.accountName, postData?.handle, postData?.profileBio,
@@ -2519,15 +2547,15 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     }
     const hasText = userTextFields.some((value) => value.trim().length > 0);
     selectedScanTask = resolveScanClaudeTask({
-      hasImage,
+      hasImage: hasImage || hasVideo,
       mediaType,
-      scanMode,
+      scanMode: hasVideo ? 'video_frame' : scanMode,
       evidenceText: userTextFields.join('\n'),
     });
-    requestedModel = getProviderModel('anthropic', { task: selectedScanTask });
+    requestedModel = (hasImage || hasVideo) ? ANTHROPIC_SONNET_MODEL : getProviderModel('anthropic', { task: selectedScanTask });
     console.info('[ScanModelRouting] selected', JSON.stringify({ scanMode, task: selectedScanTask, model: requestedModel }));
 
-    if (!hasImage && !hasText) {
+    if (!hasImage && !hasText && !hasVideo) {
       return res.status(400).json({
         error: 'INVALID_INPUT',
         message: 'Vui lòng tải lên hình ảnh chụp màn hình hoặc nhập nội dung văn bản để phân tích.',
@@ -2538,7 +2566,9 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
 
     // Keep system instructions separate from user-supplied evidence to reduce prompt-injection risk.
     let modeGuidance = '';
-    if (scanMode === 'social_post') {
+    if (hasVideo) {
+      modeGuidance = 'Chế độ GIÁM ĐỊNH VIDEO: đánh giá chuỗi khung hình có dấu thời gian được đính kèm. So sánh tính nhất quán giữa các khung hình, khuôn mặt, vùng hòa trộn, ánh sáng, chuyển động có thể quan sát và dấu hiệu sinh ảnh. Không khẳng định âm thanh đã được xác minh vì luồng này chỉ phân tích hình ảnh video.';
+    } else if (scanMode === 'social_post') {
       modeGuidance = `Chế độ phân tích: BÀI ĐĂNG MẠNG XÃ HỘI (Social Post Scanner). Rà soát dấu hiệu mạo danh người nổi tiếng/tổ chức, quảng cáo lừa đảo, dùng ảnh/video Deepfake tạo lòng tin, ngôn ngữ gây sợ hãi hoặc câu tương tác giật gân, bôi nhọ bạn bè.`;
     } else if (scanMode === 'message_scam') {
       modeGuidance = `Chế độ phân tích: TIN NHẮN & CUỘC GỌI ĐÁNG NGỜ (Message & Scam Scanner). Phân tích mở mọi kiểu thao túng: giả bối cảnh đáng tin, chuỗi liên hệ nhiều bước, chuyển kênh, giả giọng/hình ảnh, tín hiệu kỹ thuật bất thường, khai thác cảm xúc và các biến thể mới chưa có trong mẫu cũ. Không chỉ tìm từ khóa; trích dẫn đúng bằng chứng có trong nội dung.`;
@@ -2547,8 +2577,9 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     }
 
     const analysisEvidence = {
-      scanMode,
+      scanMode: hasVideo ? 'video_frame' : scanMode,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
+      video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
       postData: scanMode === 'social_post' ? {
         platform: postData?.platform || 'Chưa chỉ định',
         accountName: postData?.accountName || '',
@@ -2769,18 +2800,52 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
         },
       };
 
-    const generated = await generateAiWithFailover({
+    const sightenginePromise = (async () => {
+      if (!hasImage && !hasVideo) return { status: 'not_applicable' as const };
+      if (!hasSightengineCredentials()) return { status: 'not_configured' as const, message: 'Chưa cấu hình Sightengine API credentials trên Render.' };
+      try {
+        if (hasVideo) {
+          return await analyzeSightengineVideo({
+            buffer: Buffer.from(normalizedVideoBase64, 'base64'),
+            mimeType: String(videoMimeType),
+            fileName: String(fileName || 'uploaded-video'),
+            intervalSeconds: 1,
+            timeoutMs: parseBoundedTimeout(process.env.SIGHTENGINE_TIMEOUT_MS, 120000, 15000, 180000),
+          });
+        }
+        const cleanImage = imageBase64.replace(/^data:[^;]+;base64,/i, '');
+        return await analyzeSightengineImage({
+          buffer: Buffer.from(cleanImage, 'base64'),
+          mimeType: String(mimeType),
+          fileName: String(fileName || 'uploaded-image'),
+          timeoutMs: parseBoundedTimeout(process.env.SIGHTENGINE_TIMEOUT_MS, 120000, 15000, 180000),
+        });
+      } catch (error: any) {
+        console.warn('[Sightengine] detector request failed', JSON.stringify({
+          status: Number(error?.status) || null,
+          code: String(error?.code || error?.message || 'provider_error').slice(0, 80),
+        }));
+        return { status: 'failed' as const, message: 'Sightengine chưa trả về kết quả hợp lệ. Không xem lỗi detector là kết quả ảnh/video thật.' };
+      }
+    })();
+
+    const [generated, sightengineResult] = await Promise.all([
+      generateAiWithFailover({
       systemPrompt: systemPrompt,
       messages: [{ role: 'user', content: parts.filter((part) => typeof part?.text === 'string').map((part) => part.text).join('\n') }],
       imageDataUri: hasImage ? `data:${mimeType};base64,${imageBase64.replace(/^data:[^;]+;base64,/i, '')}` : undefined,
+      imageDataUris: hasVideo ? videoFrames.map((frame: any) => frame.imageDataUri) : undefined,
+      modelOverride: (hasImage || hasVideo) ? ANTHROPIC_SONNET_MODEL : undefined,
       jsonMode: true,
       responseSchema: generateConfig.responseSchema,
       task: selectedScanTask,
-      // Opus receives high effort for visual forensics and complex multi-signal cases; Sonnet stays lighter for text scans.
-      maxOutputTokens: hasImage ? 16000 : 8000,
+      // Dual-engine image/video reports explicitly use Sonnet 5.5 with high adaptive effort.
+      maxOutputTokens: (hasImage || hasVideo) ? 16000 : 8000,
       reasoningEffort: selectedScanTask === 'image_forensics' || selectedScanTask === 'complex_case' ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
-    });
+      }),
+      sightenginePromise,
+    ]);
     const response: any = generated;
     usedModel = generated.model;
     usedProvider = generated.provider;
@@ -2795,9 +2860,23 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     }
 
     const totalMs = Math.round(performance.now() - requestStartedAt);
+    const providerComparison = (hasImage || hasVideo)
+      ? buildForensicComparison(sightengineResult, {
+          status: 'completed', model: generated.model,
+          assessment: String(parsedData?.overallStatus || parsedData?.imageAuthenticity?.status || 'inconclusive'),
+          summary: String(parsedData?.summary || ''),
+        })
+      : null;
+    if (providerComparison) parsedData.providerComparison = providerComparison;
+    if (hasVideo) parsedData.videoEvidence = {
+      durationSeconds: Number(videoDurationSeconds),
+      claudeAnalyzedFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })),
+      sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
+    };
     const reportId = `REP-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`;
     const analyzedIso = new Date().toISOString();
 
+    parsedData.scanMode = hasVideo ? 'video_frame' : scanMode;
     parsedData.reportId = reportId;
     parsedData.analyzedAt = analyzedIso;
     parsedData.taskState = 'completed';
@@ -2815,20 +2894,24 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
     ];
 
     console.info('[ScanTiming] completed', JSON.stringify({
-      scanMode,
+      scanMode: hasVideo ? 'video_frame' : scanMode,
       reportId,
       engine: usedProvider,
       model: usedModel,
       totalMs,
       imageBytes: hasImage ? Math.round((imageBase64.replace(/^data:[^;]+;base64,/i, '').length * 3) / 4) : 0,
+      videoBytes: hasVideo ? Math.round(normalizedVideoBase64.length * 3 / 4) : 0,
+      sightengineStatus: sightengineResult?.status || 'not_applicable',
+      claudeModel: generated.model,
     }));
     noteAiOutcome(true, undefined, { provider: usedProvider as AiProvider, model: usedModel });
-    recordScanAudit(req, scanMode, usedProvider, usedModel, totalMs, {
+    await recordScanAudit(req, hasVideo ? 'video_frame' : scanMode, usedProvider, usedModel, totalMs, {
       reportId,
       status: 'completed',
       riskLevel: parsedData.overallStatus,
       summaryLabel: parsedData.summary,
       fileName: fileName || 'content_sample',
+      forensicsJson: (hasImage || hasVideo) ? parsedData : null,
     });
     res.json({
       success: true,
@@ -2836,9 +2919,9 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       data: parsedData,
       analyzedAt: analyzedIso,
       fileName: fileName || 'content_sample',
-      scanMode,
+      scanMode: hasVideo ? 'video_frame' : scanMode,
       taskState: 'completed',
-      analysisMeta: { engine: usedProvider, model: usedModel, totalMs },
+      analysisMeta: { engine: usedProvider, model: usedModel, totalMs, providerComparison },
     });
   } catch (error: any) {
     const totalMs = Math.round(performance.now() - requestStartedAt);
@@ -3141,7 +3224,7 @@ app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
     ? `CẢNH GIÁC CAO: Phát hiện các đặc điểm đáng ngờ (rút gọn link, tên miền lạ hoặc từ khóa nhạy cảm). Cần kiểm chứng cẩn trọng trước khi mở.`
     : `MỨC ĐỘ RỦI RO THẤP: Cú pháp và cấu trúc tên miền không biểu hiện các dấu hiệu lừa đảo phổ biến. Vẫn cần tự bảo vệ thông tin cá nhân.`;
 
-  recordScanAudit(req, 'link_scan', 'heuristic_syntax', null, totalMs, {
+  await recordScanAudit(req, 'link_scan', 'heuristic_syntax', null, totalMs, {
     reportId: linkReportId,
     status: 'completed',
     riskLevel,

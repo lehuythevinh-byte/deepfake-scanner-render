@@ -6,7 +6,7 @@ export function parseAnthropicImageDataUri(imageDataUri: string): AnthropicImage
 export function buildAnthropicRequestBody(options: {
   model: string; systemPrompt: string;
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
-  imageDataUri?: string; maxOutputTokens?: number; temperature?: number; reasoningEffort?: 'low' | 'medium' | 'high';
+  imageDataUri?: string; imageDataUris?: string[]; maxOutputTokens?: number; temperature?: number; reasoningEffort?: 'low' | 'medium' | 'high';
 }): {
   model: string; max_tokens: number; system: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string | Array<AnthropicImageBlock | { type: 'text'; text: string }> }>;

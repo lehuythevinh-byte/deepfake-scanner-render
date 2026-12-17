@@ -58,6 +58,24 @@ test('attaches a supported base64 image to the last user turn before its text', 
   assert.deepEqual(blocks[1], { type: 'text', text: 'Inspect the image.' });
 });
 
+test('attaches multiple timestamped video frames to the last Claude user turn', () => {
+  const body = buildAnthropicRequestBody({
+    model: 'claude-sonnet-5-5',
+    systemPrompt: 'Analyze the video frames.',
+    messages: [{ role: 'user', content: 'Inspect frames at 1s and 3s.' }],
+    imageDataUris: [
+      'data:image/jpeg;base64,YWJj',
+      'data:image/webp;base64,ZGVm',
+    ],
+    maxOutputTokens: 16000,
+  });
+  const blocks = body.messages[0].content;
+  assert.equal(blocks.length, 3);
+  assert.deepEqual(blocks[0].source, { type: 'base64', media_type: 'image/jpeg', data: 'YWJj' });
+  assert.deepEqual(blocks[1].source, { type: 'base64', media_type: 'image/webp', data: 'ZGVm' });
+  assert.deepEqual(blocks[2], { type: 'text', text: 'Inspect frames at 1s and 3s.' });
+});
+
 test('validates image MIME type and data URI structure', () => {
   assert.equal(parseAnthropicImageDataUri('data:image/png;base64,YWJj').source.media_type, 'image/png');
   assert.throws(() => parseAnthropicImageDataUri('data:image/svg+xml;base64,PHN2Zz4='), /MEDIA_TYPE_UNSUPPORTED/);

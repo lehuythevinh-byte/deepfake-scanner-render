@@ -13,6 +13,7 @@ interface ScanItem {
   riskLevel: string;
   summaryLabel: string;
   fileName: string;
+  forensicsReport?: any;
 }
 
 interface HistoryModuleProps {
@@ -376,6 +377,17 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
                 <div className="p-2.5 bg-[#0d1626] rounded-xl border border-slate-800">
                   <div className="text-slate-400 text-[10px]">Nhận định tóm tắt</div>
                   <div className="text-slate-200 mt-0.5 leading-relaxed">{selectedScan.summaryLabel}</div>
+                </div>
+              )}
+              {selectedScan.forensicsReport?.providerComparison && (
+                <div className="p-3 bg-[#0d1626] rounded-xl border border-cyan-500/20 space-y-2">
+                  <div className="text-cyan-200 text-[10px] uppercase font-bold">Đối chiếu đa AI đã lưu</div>
+                  <div className="text-white font-semibold">{selectedScan.forensicsReport.providerComparison?.label || 'Đã lưu báo cáo giám định đa AI'}</div>
+                  <div className="text-slate-300 text-[11px]">Sightengine: {selectedScan.forensicsReport.providerComparison?.sightengine?.status || 'không có dữ liệu'}</div>
+                  <div className="text-slate-300 text-[11px]">Claude: {selectedScan.forensicsReport.providerComparison?.claude?.model || selectedScan.forensicsReport.modelUsed || 'không có dữ liệu'}</div>
+                  {Array.isArray(selectedScan.forensicsReport.videoEvidence?.sightengineFrames) && (
+                    <div className="text-slate-300 text-[11px]">Đã lưu {selectedScan.forensicsReport.videoEvidence.sightengineFrames.length} khung hình có điểm số từ video.</div>
+                  )}
                 </div>
               )}
               <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
