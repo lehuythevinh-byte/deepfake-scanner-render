@@ -40,7 +40,7 @@ const SCENARIO_STOP_WORDS = new Set([
   'anh','chị','em','bạn','của','các','cho','có','cần','đang','được','để','đến','đó','đây',
   'do','gì','hay','khi','không','là','lại','làm','mà','một','này','nếu','như','những',
   'ra','rằng','sau','sẽ','theo','thì','trong','trên','từ','và','với','về','vào','rất',
-  'nội','dung','thông','tin','trường','hợp','người','yêu','cầu','hệ','thống','tình','huống',
+  'nội','dung','thông','tin','trường','hợp','người','yêu','cầu','hệ','thống','tình','huống','danh',
 ]);
 
 function tokenizeScenarioText(value) {
