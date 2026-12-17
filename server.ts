@@ -11,6 +11,7 @@ import { resolveScanClaudeTask } from './server/services/modelRouting.mjs';
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
+import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -748,7 +749,13 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
   for (const provider of ordered) {
     const startedAt = performance.now();
     try {
-      const result = await requestAiProvider(provider, options);
+      const result = provider === 'anthropic' && (options.task === 'image_forensics' || options.task === 'complex_case')
+        ? await requestWithAnthropicTruncationRetry(
+            (retryOptions) => requestAiProvider(provider, retryOptions),
+            options,
+            ANTHROPIC_MAX_OUTPUT_TOKENS,
+          )
+        : await requestAiProvider(provider, options);
       if (options.jsonMode) {
         try {
           parseAiJson(result.text);
@@ -928,11 +935,18 @@ async function ensureDatabase(): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   if (!databaseInitPromise) {
     databaseInitPromise = (async () => {
-      // 1. Chạy tự động script migration idempotency (bảo toàn 100% dữ liệu hiện có)
+      // Run every numbered migration before the application uses survey/admin tables.
+      // The runner is transactional and idempotent; failures are logged without hiding the
+      // database issue or taking down the public scanner.
       try {
-        await runMigrations(dbPool);
+        const migrationResult = await runMigrations(dbPool);
+        console.info('[Postgres] Migration runner completed', JSON.stringify({
+          applied: migrationResult.applied.length,
+          skipped: migrationResult.skipped.length,
+          appliedVersions: migrationResult.applied.map((item: any) => item.version),
+        }));
       } catch (migErr: any) {
-        console.warn('[Postgres] Automated migration notice:', migErr?.message || migErr);
+        console.error('[Postgres] Automated migration failed:', String(migErr?.message || migErr).slice(0, 240));
       }
 
       await dbPool.query(`
@@ -3032,8 +3046,66 @@ QUY TẮC ĐẦU RA:
             'riskAssessment', 'recommendedActions', 'openQuestions',
           ],
         },
+        scamRisks: {
+          type: Type.OBJECT,
+          properties: {
+            detected: { type: Type.BOOLEAN },
+            riskLevel: { type: Type.STRING },
+            title: { type: Type.STRING },
+            deceptiveTactics: { type: Type.ARRAY, items: { type: Type.STRING } },
+            exactQuotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+            explanation: { type: Type.STRING },
+          },
+          required: ['detected', 'riskLevel', 'title', 'deceptiveTactics', 'exactQuotes', 'explanation'],
+        },
+        impersonationRisks: {
+          type: Type.OBJECT,
+          properties: {
+            detected: { type: Type.BOOLEAN },
+            riskLevel: { type: Type.STRING },
+            suspiciousIndicators: { type: Type.ARRAY, items: { type: Type.STRING } },
+            accountVerificationNeeds: { type: Type.ARRAY, items: { type: Type.STRING } },
+            explanation: { type: Type.STRING },
+          },
+          required: ['detected', 'riskLevel', 'suspiciousIndicators', 'accountVerificationNeeds', 'explanation'],
+        },
+        youthRisks: {
+          type: Type.OBJECT,
+          properties: {
+            detected: { type: Type.BOOLEAN },
+            riskLevel: { type: Type.STRING },
+            riskTypes: { type: Type.ARRAY, items: { type: Type.STRING } },
+            studentGuidance: { type: Type.STRING },
+            emergencyNotice: { type: Type.STRING },
+          },
+          required: ['detected', 'riskLevel', 'riskTypes', 'studentGuidance', 'emergencyNotice'],
+        },
+        sourcesAndEvidence: {
+          type: Type.OBJECT,
+          properties: {
+            extractedOcrText: { type: Type.STRING },
+            analyzedLinks: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  url: { type: Type.STRING },
+                  warning: { type: Type.STRING },
+                  isDeceptiveOrShortened: { type: Type.BOOLEAN },
+                },
+                required: ['url', 'warning', 'isDeceptiveOrShortened'],
+              },
+            },
+            unverifiedGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ['extractedOcrText', 'analyzedLinks', 'unverifiedGaps'],
+        },
       },
-      required: ['summary', 'imageContentAnalysis', 'mediaAuthenticityFindings', 'documentIntegrityChecks', 'videoFrameAnalyses', 'contextAnalysis'],
+      required: [
+        'summary', 'imageContentAnalysis', 'mediaAuthenticityFindings',
+        'documentIntegrityChecks', 'videoFrameAnalyses', 'contextAnalysis',
+        'scamRisks', 'impersonationRisks', 'youthRisks', 'sourcesAndEvidence',
+      ],
     };
 
     const sightenginePromise = (async () => {
@@ -3074,7 +3146,7 @@ QUY TẮC ĐẦU RA:
       jsonMode: true,
       responseSchema: (hasImage || hasVideo) ? mediaResponseSchema : generateConfig.responseSchema,
       task: selectedScanTask,
-      maxOutputTokens: (hasImage || hasVideo) ? 8500 : 8000,
+      maxOutputTokens: (hasImage || hasVideo) ? 16000 : 8000,
       reasoningEffort: (hasImage || hasVideo) ? 'high' : 'medium',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
@@ -3207,7 +3279,19 @@ QUY TẮC ĐẦU RA:
       parsedData.youthRisks = parsedData.youthRisks || {
         detected: false, riskLevel: 'low', riskTypes: [], studentGuidance: 'Không có khuyến nghị đặc biệt từ nội dung này.',
       };
-      parsedData.sourcesAndEvidence = parsedData.sourcesAndEvidence || { analyzedLinks: [], unverifiedGaps: [] };
+      const rawSources = parsedData.sourcesAndEvidence && typeof parsedData.sourcesAndEvidence === 'object'
+        ? parsedData.sourcesAndEvidence
+        : {};
+      parsedData.sourcesAndEvidence = {
+        extractedOcrText: typeof rawSources.extractedOcrText === 'string' ? rawSources.extractedOcrText.trim() : '',
+        analyzedLinks: Array.isArray(rawSources.analyzedLinks) ? rawSources.analyzedLinks.filter((item: any) =>
+          item && typeof item.url === 'string' && typeof item.warning === 'string'
+          && typeof item.isDeceptiveOrShortened === 'boolean'
+        ) : [],
+        unverifiedGaps: Array.isArray(rawSources.unverifiedGaps)
+          ? rawSources.unverifiedGaps.filter((item: any) => typeof item === 'string' && item.trim()).map((item: string) => item.trim())
+          : [],
+      };
       parsedData.actionGuidance = parsedData.actionGuidance || {
         step1Stop: 'Chưa cần hành động khẩn cấp chỉ dựa trên ảnh/video này.',
         step2Verify: claudeContent.recommendedChecks,
