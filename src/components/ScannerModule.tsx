@@ -1361,8 +1361,19 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     </div>
                   )}
 
-                  <details className="rounded-xl border border-slate-700/70 bg-slate-900/40 p-3">
-                    <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">Kiểm tra AI-generated / Deepfake (Sightengine)</summary>
+                  <div className={`rounded-xl border p-3 space-y-3 ${
+                    (threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
+                    (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
+                      ? 'border-amber-400/60 bg-amber-950/30 shadow-lg shadow-amber-950/20'
+                      : 'border-slate-700/70 bg-slate-900/40'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold text-white">KIỂM TRA AI-GENERATED / DEEPFAKE · SIGHTENGINE</p>
+                      {(threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
+                       (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
+                        ? <span className="rounded-full bg-amber-400/15 border border-amber-300/40 px-2 py-1 text-[10px] font-bold text-amber-200">CÓ TÍN HIỆU CẦN CHÚ Ý</span>
+                        : <span className="rounded-full bg-slate-700/60 px-2 py-1 text-[10px] text-slate-300">Kết quả detector</span>}
+                    </div>
                     <div className="grid grid-cols-2 gap-2 mt-3">
                       <div className="rounded-lg bg-slate-900 p-2.5">
                         <p className="text-[10px] text-emerald-300 uppercase font-bold">AI-generated</p>
@@ -1388,7 +1399,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       </p>
                     )}
                     <p className="text-[10px] text-slate-500 mt-2">Điểm detector không phải kết luận tuyệt đối; điểm thấp không chứng minh nội dung là thật.</p>
-                  </details>
+                  </div>
                   <p className="text-[10px] text-slate-500">
                     Claude hiểu nội dung và bối cảnh; Sightengine kiểm tra AI-generated/Deepfake. Các khoản suy ra được đánh dấu riêng.
                   </p>
