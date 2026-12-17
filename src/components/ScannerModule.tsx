@@ -1111,7 +1111,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               scanDurationSeconds={lastScanDuration}
             />
 
-              {{/* Action Buttons */}
+              {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap gap-2.5">
                 <button
                   onClick={() => onTabChange('safebot')}
