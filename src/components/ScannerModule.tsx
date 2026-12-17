@@ -1256,19 +1256,19 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     {threatResult.imageContentAnalysis?.sceneContext && (
                       <p className="text-[11px] text-slate-400">{threatResult.imageContentAnalysis.sceneContext}</p>
                     )}
-                    {threatResult.imageContentAnalysis?.objectsAndEntities?.length > 0 && (
+                    {(threatResult.imageContentAnalysis?.objectsAndEntities?.length ?? 0) > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {threatResult.imageContentAnalysis?.objectsAndEntities?.slice(0, 6).map((item, index) => (
                           <span key={index} className="rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-100 px-2 py-1 text-[10px]">{item}</span>
                         ))}
                       </div>
                     )}
-                    {threatResult.imageContentAnalysis?.visibleText?.length > 0 && (
+                    {(threatResult.imageContentAnalysis?.visibleText?.length ?? 0) > 0 && (
                       <p className="text-[11px] text-slate-300">
                         <span className="font-semibold text-slate-200">Chữ đọc được:</span> {threatResult.imageContentAnalysis?.visibleText?.slice(0, 3).join(' · ')}
                       </p>
                     )}
-                    {threatResult.imageContentAnalysis?.additionalDetections?.filter((item: any) => item.status !== 'not_observed').length > 0 && (
+                    {(threatResult.imageContentAnalysis?.additionalDetections?.filter((item: any) => item.status !== 'not_observed').length ?? 0) > 0 && (
                       <div className="space-y-1.5">
                         {threatResult.imageContentAnalysis?.additionalDetections
                           ?.filter((item: any) => item.status !== 'not_observed')
@@ -1289,7 +1289,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     )}
                   </div>
 
-                  {threatResult.imageContentAnalysis?.recommendedChecks?.length > 0 && (
+                  {(threatResult.imageContentAnalysis?.recommendedChecks?.length ?? 0) > 0 && (
                     <div className="rounded-lg bg-cyan-500/5 border border-cyan-500/20 px-3 py-2">
                       <p className="text-[10px] font-bold text-cyan-200 uppercase mb-1">Nên làm tiếp</p>
                       <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-0.5">
