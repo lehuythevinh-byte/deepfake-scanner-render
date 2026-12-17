@@ -3233,7 +3233,7 @@ QUY TẮC ĐẦU RA:
       if (hasConfirmedSuspicion) {
         parsedData.overallStatus = 'suspicious';
         parsedData.overallStatusLabel = 'Đáng ngờ';
-      } else if (hasReviewCue || sightengineAuthenticity.status === 'inconclusive') {
+      } else if (hasReviewCue || (detectorHasUsableData && sightengineAuthenticity.status === 'inconclusive')) {
         parsedData.overallStatus = 'inconclusive';
         parsedData.overallStatusLabel = 'Chưa đủ căn cứ';
       } else if (detectorHasUsableData && sightengineAuthenticity.status === 'no_obvious_anomalies') {
