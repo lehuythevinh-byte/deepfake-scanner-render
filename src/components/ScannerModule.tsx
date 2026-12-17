@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense } from 'react';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
-import ScanResultReport from './ScanResultReport';
+const ScanResultReport = React.lazy(() => import('./ScanResultReport'));
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { 
   Upload, 
@@ -1100,16 +1100,18 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           ) : threatResult ? (
             <div className="space-y-5">
             {/* Báo cáo mới: Digital Safety Insight */}
-            <ScanResultReport
-              result={threatResult}
-              previewUrl={previewUrl}
-              fileName={originalVideoName || selectedFile?.name || selectedVideoFile?.name || null}
-              videoSamples={videoFrameSamples.map((sample) => ({
-                timestampSeconds: sample.timestampSeconds,
-                previewUrl: sample.previewUrl,
-              }))}
-              scanDurationSeconds={lastScanDuration}
-            />
+            <Suspense fallback={<div className="rounded-xl border border-slate-700/60 bg-[#101C32] p-6 text-center text-sm text-slate-400">Đang tải báo cáo phân tích…</div>}>
+              <ScanResultReport
+                result={threatResult}
+                previewUrl={previewUrl}
+                fileName={originalVideoName || selectedFile?.name || selectedVideoFile?.name || null}
+                videoSamples={videoFrameSamples.map((sample) => ({
+                  timestampSeconds: sample.timestampSeconds,
+                  previewUrl: sample.previewUrl,
+                }))}
+                scanDurationSeconds={lastScanDuration}
+              />
+            </Suspense>
 
               {/* Action Buttons */}
               <div className="pt-2 flex flex-wrap gap-2.5">
