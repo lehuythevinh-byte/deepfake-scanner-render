@@ -24,6 +24,15 @@ test('builds a Messages API request with system separated from conversation turn
   assert.deepEqual(body.output_config, { effort: 'medium' });
 });
 
+test('defaults to the full Claude Sonnet 5 output allowance when no feature cap is supplied', () => {
+  const body = buildAnthropicRequestBody({
+    model: 'claude-sonnet-5',
+    systemPrompt: 'Return the complete result.',
+    messages: [{ role: 'user', content: 'Analyze this input.' }],
+  });
+  assert.equal(body.max_tokens, 128000);
+});
+
 test('attaches a supported base64 image to the last user turn before its text', () => {
   const body = buildAnthropicRequestBody({
     model: 'claude-sonnet-5', systemPrompt: 'Analyze.',

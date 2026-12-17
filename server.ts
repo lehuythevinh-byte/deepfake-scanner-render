@@ -119,10 +119,12 @@ function getProviderCooldownKey(provider: AiProvider, options: AiGenerateOptions
 }
 const AI_PROVIDER_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_PROVIDER_COOLDOWN_MS, 90000, 15000, 900000);
 const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_MS, 900000, 60000, 900000);
-const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 80000, 8000, 90000);
+const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 600000, 8000, 600000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
 const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5').trim();
+// Claude Sonnet 5 supports up to 128k output tokens. This is a maximum allowance, not a target.
+const ANTHROPIC_MAX_OUTPUT_TOKENS = parseBoundedTimeout(process.env.ANTHROPIC_MAX_OUTPUT_TOKENS, 128000, 1024, 128000);
 const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
 // Search grounding may have a separate zero quota from text/image generation. Disabled unless explicitly enabled.
 const GEMINI_SEARCH_GROUNDING_ENABLED = process.env.GEMINI_SEARCH_GROUNDING_ENABLED === 'true';
@@ -560,7 +562,8 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       model, systemPrompt,
       messages: messages.filter((message) => message.role !== 'system'),
       imageDataUri: options.imageDataUri,
-      maxOutputTokens: options.maxOutputTokens || 2500,
+      // Claude-only: override legacy per-feature caps (900/3,000/6,500) with the full supported model allowance.
+      maxOutputTokens: ANTHROPIC_MAX_OUTPUT_TOKENS,
       temperature: options.temperature,
       reasoningEffort: options.reasoningEffort || 'low',
     });

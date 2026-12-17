@@ -14,6 +14,8 @@ services:
         value: claude-sonnet-5
       - key: ANTHROPIC_API_VERSION
         value: '2026-10-21'
+      - key: ANTHROPIC_MAX_OUTPUT_TOKENS
+        value: '128000'
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_SSL
@@ -23,7 +25,7 @@ services:
       - key: AI_PROVIDER_ORDER
         value: anthropic
       - key: AI_REQUEST_TIMEOUT_MS
-        value: '90000'
+        value: '600000'
       - key: AI_QUOTA_COOLDOWN_MS
         value: '900000'
       - key: AI_AUTH_BILLING_COOLDOWN_MS

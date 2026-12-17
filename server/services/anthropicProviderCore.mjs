@@ -17,7 +17,7 @@ export function buildAnthropicRequestBody(options) {
   const model = String(options?.model || '').trim();
   const system = String(options?.systemPrompt || '').trim();
   const messages = Array.isArray(options?.messages) ? options.messages : [];
-  const maxTokens = Number(options?.maxOutputTokens ?? 2500);
+  const maxTokens = Number(options?.maxOutputTokens ?? 128000);
   const requestedEffort = String(options?.reasoningEffort || 'low');
   const effort = ['low', 'medium', 'high'].includes(requestedEffort) ? requestedEffort : 'low';
   if (!model) throw new TypeError('ANTHROPIC_MODEL_REQUIRED');
