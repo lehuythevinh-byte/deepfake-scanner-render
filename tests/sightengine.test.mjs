@@ -126,3 +126,23 @@ test('failed or incomplete detector response never becomes a negative result', (
   assert.equal(buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: null, deepfakeScore: null }).status, 'inconclusive');
   assert.throws(() => normalizeSightengineImageResponse({ status: 'failure' }), /SIGHTENGINE_REQUEST_FAILED/);
 });
+
+test('mixed video preserves timestamps and groups only adjacent suspicious frames',()=>{
+ const result=normalizeSightengineVideoResponse({
+  status:'success',
+  request:{id:'mixed_video',operations:25},
+  data:{frames:[
+   {info:{position:0},type:{ai_generated:.08,deepfake:.06}},
+   {info:{position:2},type:{ai_generated:.12,deepfake:.09}},
+   {info:{position:4},type:{ai_generated:.87,deepfake:.82,ai_generators:{sora:.74}}},
+   {info:{position:5},type:{ai_generated:.91,deepfake:.88,ai_generators:{sora:.8}}},
+   {info:{position:9},type:{ai_generated:.1,deepfake:.07}}
+  ]}
+ });
+ assert.deepEqual(result.frames.map(x=>x.timestampSeconds),[0,2,4,5,9]);
+ assert.equal(result.reviewRanges.length,1);
+ assert.equal(result.reviewRanges[0].startSeconds,4);
+ assert.equal(result.reviewRanges[0].endSeconds,5);
+ assert.equal(result.reviewRanges[0].frameCount,2);
+ assert.equal(result.frames[2].generatorScores[0].generator,'sora');
+});

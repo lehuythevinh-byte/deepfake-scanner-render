@@ -1,4 +1,4 @@
-const FINDINGS = new Set(['fully_ai_generated','ai_generated_portrait','composited_or_collage','face_swap_or_deepfake','ai_local_edit','local_retouch','screenshot_tampering','receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch','other_visual_manipulation']);
+const FINDINGS = new Set(['ai_generated_or_ai_edited','ai_generated_portrait','composited_or_collage','face_swap_or_deepfake','ai_local_edit','local_retouch','screenshot_tampering','receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch','other_visual_manipulation']);
 const REGION_TYPES = new Set(['face','object','text','background','edit_boundary','document_area','other']);
 const text = (v,n=260) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const validScore = v => v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1 ? Number(v) : null;
@@ -40,11 +40,11 @@ export function buildMediaForensicsReport(options={}) {
       confidenceType:'native_detector_score',detectorScore:value,evidenceSource:'sightengine',
       caveat:'Confidence score của detector, không phải kết luận tuyệt đối.'});
   };
-  addDetector('fully_ai_generated','Tín hiệu AI-generated',ai,'Sightengine genai score: '+Math.round(ai*100)+'%.','Toàn ảnh/video; detector không cung cấp hộp vùng.');
+  addDetector('ai_generated_or_ai_edited','Tín hiệu tạo sinh hoặc chỉnh sửa bằng AI',ai,'Sightengine genai score: '+Math.round(ai*100)+'%.','Toàn ảnh/video; detector không cung cấp hộp vùng.');
   addDetector('face_swap_or_deepfake','Tín hiệu Deepfake / thao túng khuôn mặt',deepfake,'Sightengine deepfake score: '+Math.round(deepfake*100)+'%.','Khuôn mặt/khung hình; detector response không kèm bounding box.');
   if(/portrait|chân dung|ảnh người|headshot/i.test(String(options.contentCategory||''))&&ai!==null&&ai>=0.5){
-    findings.push({type:'ai_generated_portrait',label:'Chân dung có tín hiệu tạo sinh AI',status:'suspected',
-      evidence:'Danh mục nội dung là chân dung; Sightengine genai score '+Math.round(ai*100)+'%.',
+    findings.push({type:'ai_generated_portrait',label:'Chân dung có tín hiệu tạo sinh/chỉnh sửa bằng AI',status:'suspected',
+      evidence:'Danh mục nội dung là chân dung; Sightengine genai score (có thể phản ánh ảnh tạo sinh hoặc chỉnh sửa bằng AI) '+Math.round(ai*100)+'%.',
       affectedArea:'Toàn ảnh chân dung',confidenceLevel:ai>=0.8?'high':'medium',
       confidenceType:'native_detector_score_with_context',detectorScore:ai,evidenceSource:'sightengine+claude_context',
       caveat:'Điểm genai không xác minh danh tính và không khẳng định mọi thành phần đều được tạo sinh.'});
@@ -74,7 +74,14 @@ export function buildMediaForensicsReport(options={}) {
     sources:[
       {provider:'Sightengine',role:'AI-generated and deepfake detector',status:detector.status||'unknown',
        requestId:text(detector.requestId,100),operations:Number.isFinite(Number(detector.operations))?Number(detector.operations):null,
-       nativeScores:{aiGenerated:ai,deepfake},sampledFrameCount:isVideo&&Array.isArray(detector.frames)?detector.frames.length:null},
+       nativeScores:{aiGenerated:ai,deepfake},
+       generatorAttribution:Array.isArray(detector.generatorScores)?detector.generatorScores.slice(0,5):[],
+       sampledFrameCount:isVideo&&Array.isArray(detector.frames)?detector.frames.length:null,
+       frameEvidence:isVideo&&Array.isArray(detector.frames)?detector.frames.slice(0,600).map(frame=>({
+         frameIndex:frame.frameIndex,timestampSeconds:frame.timestampSeconds,
+         aiGeneratedScore:validScore(frame.aiGeneratedScore),deepfakeScore:validScore(frame.deepfakeScore),
+         generatorScores:Array.isArray(frame.generatorScores)?frame.generatorScores.slice(0,3):[]
+       })):[]},
       {provider:'Anthropic',model:text(options.claudeModel,100)||null,role:'Visual regions, content, document cues and context',
        status:claudeReady?'completed':'unavailable',analyzedFrameTimestamps:frameAnalyses.map(x=>x.timestampSeconds)}
     ],

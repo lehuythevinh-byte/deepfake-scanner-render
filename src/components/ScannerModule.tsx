@@ -1491,6 +1491,19 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                         </p>
                       </div>
                     </div>
+                    {(threatResult.providerComparison.sightengine?.generatorScores?.length ?? 0) > 0 && (
+                      <div className="mt-2 rounded-lg bg-slate-900/70 p-2.5">
+                        <p className="text-[10px] font-semibold text-slate-300 mb-1">Model tạo sinh được detector gợi ý</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {threatResult.providerComparison.sightengine.generatorScores.slice(0,5).map((item:any,index:number)=>(
+                            <span key={index} className="text-[10px] rounded-md border border-slate-700 px-2 py-1 text-slate-200">
+                              {item.generator} · {(item.score*100).toFixed(0)}%
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-[9px] text-slate-500 mt-1">Đây là model nguồn được Sightengine ước lượng, không phải metadata xác minh nguồn gốc.</p>
+                      </div>
+                    )}
                     {threatResult.scanMode === 'video_frame' && (
                       <p className="text-[10px] text-slate-400 mt-2">
                         {threatResult.providerComparison.sightengine?.summary?.sampledFrames || 0} khung hình đã lấy mẫu; {threatResult.providerComparison.sightengine?.summary?.reviewFramesCount || 0} khung cần xem lại.
