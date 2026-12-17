@@ -760,7 +760,7 @@ async function generateAiWithFailover(options: AiGenerateOptions): Promise<AiGen
   for (const provider of ordered) {
     const startedAt = performance.now();
     try {
-      const result = provider === 'anthropic' && (options.task === 'image_forensics' || options.task === 'complex_case')
+      const result = provider === 'anthropic' && (options.task === 'image_forensics' || options.task === 'complex_case' || options.task === 'text_analysis')
         ? await requestWithAnthropicTruncationRetry(
             (retryOptions: AiGenerateOptions) => requestAiProvider(provider, retryOptions),
             options,
