@@ -99,7 +99,7 @@ export function normalizeContextIntelligence(raw, options = {}) {
     primaryTopic: cleanText(raw?.primaryTopic, 180),
     executiveSummary: cleanText(raw?.executiveSummary, 700)
       || cleanText(options.fallbackDescription, 520)
-      || 'Chưa tạo được phần tóm tắt nội dung.',
+      || 'Chưa thể tạo tóm tắt đáng tin cậy: Claude chưa trả về mô tả nội dung có thể kiểm chứng. Hãy thử ảnh rõ hơn hoặc quét lại.',
     userQuestionAnswer: cleanText(raw?.userQuestionAnswer, 520),
     keyFacts: (Array.isArray(raw?.keyFacts) ? raw.keyFacts : [])
       .slice(0, 6)
