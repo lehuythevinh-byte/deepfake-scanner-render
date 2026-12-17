@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
-import { ScanResultReport } from './ScanResultReport';
+import ScanResultReport from './ScanResultReport';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { 
   Upload, 
