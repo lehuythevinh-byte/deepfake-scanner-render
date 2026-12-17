@@ -1,19 +1,19 @@
 const FINDINGS = new Set(['ai_generated_or_ai_edited','ai_generated_portrait','composited_or_collage','face_swap_or_deepfake','ai_local_edit','local_retouch','screenshot_tampering','receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch','other_visual_manipulation']);
 const REGION_TYPES = new Set(['face','object','text','background','edit_boundary','document_area','other']);
-const text = (v,n=260) => typeof v==='string' ? v.trim().slice(0,n) : '';
+const text = (v,n=1400) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const validScore = v => v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1 ? Number(v) : null;
 const confidence = v => ['low','medium','high'].includes(String(v)) ? String(v) : 'low';
 
 export function normalizeVisualRegions(raw, options={}) {
   if(!Array.isArray(raw)) return [];
-  return raw.slice(0,options.maxRegions||18).map((v,i)=>{
+  return raw.map((v,i)=>{
     const n=x=>Number.isFinite(Number(x))?Number(x):0;
     const x=Math.max(0,Math.min(1000,n(v?.x))), y=Math.max(0,Math.min(1000,n(v?.y)));
     const width=Math.max(0,Math.min(1000-x,n(v?.width))), height=Math.max(0,Math.min(1000-y,n(v?.height)));
     return {id:text(v?.id,40)||'region-'+(i+1),label:text(v?.label,90)||'Vùng quan sát '+(i+1),
       regionType:REGION_TYPES.has(String(v?.regionType))?String(v.regionType):'other',
       x:Number(x.toFixed(1)),y:Number(y.toFixed(1)),width:Number(width.toFixed(1)),height:Number(height.toFixed(1)),
-      observation:text(v?.observation,260),confidenceLevel:confidence(v?.confidenceLevel),
+      observation:text(v?.observation,1200),confidenceLevel:confidence(v?.confidenceLevel),
       timestampSeconds:Number.isFinite(Number(v?.timestampSeconds))?Math.max(0,Number(v.timestampSeconds)):null,
       evidenceSource:'claude_visual_review',coordinateSpace:'normalized_0_to_1000'};
   }).filter(v=>v.width>0&&v.height>0&&v.observation);
@@ -24,46 +24,48 @@ export function buildMediaForensicsReport(options={}) {
   const ai=validScore(isVideo?detector?.summary?.aiGenerated?.max:detector?.aiGeneratedScore);
   const deepfake=validScore(isVideo?detector?.summary?.deepfake?.max:detector?.deepfakeScore);
   const findings=[];
-  for(const raw of (Array.isArray(options.rawAuthenticityFindings)?options.rawAuthenticityFindings:[]).slice(0,10)){
+  for(const raw of (Array.isArray(options.rawAuthenticityFindings)?options.rawAuthenticityFindings:[])){
     const type=String(raw?.type||'other_visual_manipulation');
     if(!FINDINGS.has(type)) continue;
     let status=['suspected','visual_cue','needs_external_verification','not_observed'].includes(String(raw?.status))?String(raw.status):'needs_external_verification';
     if(['receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch'].includes(type)&&status==='suspected') status='needs_external_verification';
-    findings.push({type,label:text(raw?.label,100)||type.replace(/_/g,' '),status,evidence:text(raw?.evidence,320),
+    findings.push({type,label:text(raw?.label,100)||type.replace(/_/g,' '),status,evidence:text(raw?.evidence,1400),
       affectedArea:text(raw?.affectedArea,140),confidenceLevel:confidence(raw?.confidenceLevel),
       confidenceType:'qualitative_model_assessment',detectorScore:null,evidenceSource:'claude_visual_review',
-      caveat:text(raw?.caveat,240)||'Đây là nhận định thị giác định tính, không phải detector score độc lập.'});
+      caveat:text(raw?.caveat,1000)||'Đây là nhận định thị giác định tính, không phải detector score độc lập.'});
   }
   const addDetector=(type,label,value,evidence,area)=>{
     if(value===null||value<0.5)return;
-    findings.push({type,label,status:'suspected',evidence,affectedArea:area,confidenceLevel:value>=0.8?'high':'medium',
-      confidenceType:'native_detector_score',detectorScore:value,evidenceSource:'sightengine',
-      caveat:'Confidence score của detector, không phải kết luận tuyệt đối.'});
+    const strong=value>=0.8;
+    findings.push({type,label,status:strong?'suspected':'needs_external_verification',
+      evidence:strong?'Detector ghi nhận tín hiệu đáng chú ý liên quan đến '+label.toLowerCase()+'.':'Detector ghi nhận dấu hiệu cần được đối chiếu thêm liên quan đến '+label.toLowerCase()+'.',
+      affectedArea:area,confidenceLevel:strong?'high':'medium',confidenceType:'native_detector_score',detectorScore:value,
+      evidenceSource:'sightengine',caveat:'Đây là tín hiệu sàng lọc tự động, không phải kết luận chắc chắn về nguồn gốc nội dung.'});
   };
-  addDetector('ai_generated_or_ai_edited','Tín hiệu tạo sinh hoặc chỉnh sửa bằng AI',ai,'Sightengine genai score: '+Math.round(ai*100)+'%.','Toàn ảnh/video; detector không cung cấp hộp vùng.');
-  addDetector('face_swap_or_deepfake','Tín hiệu Deepfake / thao túng khuôn mặt',deepfake,'Sightengine deepfake score: '+Math.round(deepfake*100)+'%.','Khuôn mặt/khung hình; detector response không kèm bounding box.');
+  addDetector('ai_generated_or_ai_edited','tạo sinh hoặc chỉnh sửa bằng AI',ai,'','Toàn ảnh/video; detector không cung cấp hộp vùng.');
+  addDetector('face_swap_or_deepfake','Deepfake hoặc thao túng khuôn mặt',deepfake,'','Khuôn mặt/khung hình; detector response không kèm bounding box.');
   if(/portrait|chân dung|ảnh người|headshot/i.test(String(options.contentCategory||''))&&ai!==null&&ai>=0.5){
-    findings.push({type:'ai_generated_portrait',label:'Chân dung có tín hiệu tạo sinh/chỉnh sửa bằng AI',status:'suspected',
-      evidence:'Danh mục nội dung là chân dung; Sightengine genai score (có thể phản ánh ảnh tạo sinh hoặc chỉnh sửa bằng AI) '+Math.round(ai*100)+'%.',
+    findings.push({type:'ai_generated_portrait',label:'Chân dung có tín hiệu tạo sinh/chỉnh sửa bằng AI',status:ai>=0.8?'suspected':'needs_external_verification',
+      evidence:'Detector ghi nhận tín hiệu cần đối chiếu trên ảnh chân dung; kết quả không xác minh danh tính hoặc nguồn gốc ảnh.',
       affectedArea:'Toàn ảnh chân dung',confidenceLevel:ai>=0.8?'high':'medium',
       confidenceType:'native_detector_score_with_context',detectorScore:ai,evidenceSource:'sightengine+claude_context',
       caveat:'Điểm genai không xác minh danh tính và không khẳng định mọi thành phần đều được tạo sinh.'});
   }
   const unique=[],seen=new Set();
   for(const f of findings){const k=f.type+'|'+f.evidence;if(!seen.has(k)){seen.add(k);unique.push(f);}}
-  const integrityChecks=(Array.isArray(options.rawIntegrityChecks)?options.rawIntegrityChecks:[]).slice(0,8).map(raw=>{
+  const integrityChecks=(Array.isArray(options.rawIntegrityChecks)?options.rawIntegrityChecks:[]).map(raw=>{
     const checkType=text(raw?.checkType,70)||'other';
     let status=['visual_cue','needs_external_verification','not_observed'].includes(String(raw?.status))?String(raw.status):'needs_external_verification';
     if(['receipt','invoice','advertisement','brand','product_listing'].includes(checkType)&&status==='visual_cue')status='needs_external_verification';
-    return {checkType,title:text(raw?.title,110)||'Kiểm tra tính toàn vẹn',status,evidence:text(raw?.evidence,300),
-      limitation:text(raw?.limitation,240)||'Cần đối chiếu nguồn phát hành hoặc dữ liệu gốc.',
-      nextStep:text(raw?.nextStep,220),evidenceSource:'claude_visual_review'};
+    return {checkType,title:text(raw?.title,110)||'Kiểm tra tính toàn vẹn',status,evidence:text(raw?.evidence,1400),
+      limitation:text(raw?.limitation,1000)||'Cần đối chiếu nguồn phát hành hoặc dữ liệu gốc.',
+      nextStep:text(raw?.nextStep,1000),evidenceSource:'claude_visual_review'};
   }).filter(x=>x.evidence||x.nextStep);
-  const frameAnalyses=(Array.isArray(options.rawVideoFrameAnalyses)?options.rawVideoFrameAnalyses:[]).slice(0,12).map(raw=>({
+  const frameAnalyses=(Array.isArray(options.rawVideoFrameAnalyses)?options.rawVideoFrameAnalyses:[]).map(raw=>({
     timestampSeconds:Number.isFinite(Number(raw?.timestampSeconds))?Math.max(0,Number(raw.timestampSeconds)):0,
-    summary:text(raw?.summary,260),
-    visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.slice(0,4).map(x=>text(x,160)).filter(Boolean):[],
-    regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.slice(0,8).map(x=>text(x,40)).filter(Boolean):[],
+    summary:text(raw?.summary,1400),
+    visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.map(x=>text(x,800)).filter(Boolean):[],
+    regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.map(x=>text(x,80)).filter(Boolean):[],
     confidenceLevel:confidence(raw?.confidenceLevel),evidenceSource:'claude_visual_review'
   })).filter(x=>x.summary||x.visualChanges.length);
   const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{maxRegions:isVideo?12:18});
@@ -94,5 +96,5 @@ export function buildMediaForensicsReport(options={}) {
       ...(!claudeReady?['Claude không hoàn tất phân tích trong lượt quét này.']:[])
     ]
   };
-  return {authenticityFindings:unique.slice(0,14),integrityChecks,visualRegions,videoFrameAnalyses:frameAnalyses,evidenceReport};
+  return {authenticityFindings:unique,integrityChecks,visualRegions,videoFrameAnalyses:frameAnalyses,evidenceReport};
 }

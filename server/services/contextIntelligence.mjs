@@ -1,14 +1,13 @@
-const MAX_TEXT = 320;
+const MAX_TEXT = 1400;
 const MAX_LIST = 8;
 
 function cleanText(value, max = MAX_TEXT) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
-function cleanList(value, max = MAX_LIST, itemMax = 220) {
+function cleanList(value, _max = MAX_LIST, itemMax = 1200) {
   if (!Array.isArray(value)) return [];
   return value
     .filter((item) => typeof item === 'string' && item.trim())
-    .slice(0, max)
     .map((item) => cleanText(item, itemMax));
 }
 function safeNumber(value) {
@@ -36,7 +35,7 @@ function normalizeCalculation(raw, currency) {
     ? String(raw.operation)
     : 'unknown';
   const operands = Array.isArray(raw?.operands)
-    ? raw.operands.map(safeNumber).filter((value) => value !== null).slice(0, 6)
+    ? raw.operands.map(safeNumber).filter((value) => value !== null)
     : [];
   const calculatedResult = operation === 'unknown' ? null : evaluate(operation, operands);
   const claimedResult = safeNumber(raw?.claimedResult);
@@ -70,21 +69,19 @@ export function normalizeContextIntelligence(raw, options = {}) {
     : {};
   const currency = cleanText(financialRaw.currency, 8).toUpperCase() || 'VND';
   const amounts = (Array.isArray(financialRaw.amounts) ? financialRaw.amounts : [])
-    .slice(0, 8)
     .map((item) => ({
-      label: cleanText(item?.label, 90) || 'Khoản tiền',
+      label: cleanText(item?.label, 220) || 'Khoản tiền',
       amount: safeNumber(item?.amount) ?? 0,
       currency: cleanText(item?.currency, 8).toUpperCase() || currency,
       kind: cleanText(item?.kind, 50) || 'other',
       sourceType: ['visible', 'inferred', 'unclear'].includes(String(item?.sourceType))
         ? String(item.sourceType)
         : 'unclear',
-      evidence: cleanText(item?.evidence, 220),
+      evidence: cleanText(item?.evidence, 1200),
     }))
     .filter((item) => item.amount > 0);
 
   const calculations = (Array.isArray(financialRaw.calculations) ? financialRaw.calculations : [])
-    .slice(0, 6)
     .map((item) => normalizeCalculation(item, currency));
   const autoMismatchNotes = calculations
     .filter((item) => item.validation === 'mismatch')
@@ -95,18 +92,17 @@ export function normalizeContextIntelligence(raw, options = {}) {
 
   return {
     contentCategory: cleanText(raw?.contentCategory, 70) || (options.mediaType === 'video' ? 'Video' : 'Ảnh'),
-    title: cleanText(raw?.title, 120) || 'Phân tích nội dung media',
-    primaryTopic: cleanText(raw?.primaryTopic, 180),
-    executiveSummary: cleanText(raw?.executiveSummary, 700)
-      || cleanText(options.fallbackDescription, 520)
+    title: cleanText(raw?.title, 260) || 'Phân tích nội dung media',
+    primaryTopic: cleanText(raw?.primaryTopic, 600),
+    executiveSummary: cleanText(raw?.executiveSummary, 1800)
+      || cleanText(options.fallbackDescription, 1200)
       || 'Chưa thể tạo tóm tắt đáng tin cậy: Claude chưa trả về mô tả nội dung có thể kiểm chứng. Hãy thử ảnh rõ hơn hoặc quét lại.',
-    userQuestionAnswer: cleanText(raw?.userQuestionAnswer, 520),
+    userQuestionAnswer: cleanText(raw?.userQuestionAnswer, 1200),
     keyFacts: (Array.isArray(raw?.keyFacts) ? raw.keyFacts : [])
-      .slice(0, 6)
       .map((item) => ({
-        label: cleanText(item?.label, 80) || 'Thông tin',
-        value: cleanText(item?.value, 180),
-        evidence: cleanText(item?.evidence, 220),
+        label: cleanText(item?.label, 220) || 'Thông tin',
+        value: cleanText(item?.value, 1000),
+        evidence: cleanText(item?.evidence, 1200),
         sourceType: ['visible', 'inferred', 'unclear'].includes(String(item?.sourceType))
           ? String(item.sourceType)
           : 'unclear',
@@ -116,11 +112,10 @@ export function normalizeContextIntelligence(raw, options = {}) {
       }))
       .filter((item) => item.value),
     participants: (Array.isArray(raw?.participants) ? raw.participants : [])
-      .slice(0, 6)
       .map((item) => ({
-        role: cleanText(item?.role, 80),
-        action: cleanText(item?.action, 220),
-        evidence: cleanText(item?.evidence, 160),
+        role: cleanText(item?.role, 220),
+        action: cleanText(item?.action, 1200),
+        evidence: cleanText(item?.evidence, 1000),
       }))
       .filter((item) => item.role || item.action),
     financialAnalysis: {
@@ -132,20 +127,18 @@ export function normalizeContextIntelligence(raw, options = {}) {
       note: cleanText(financialRaw.note, 260),
     },
     timeline: (Array.isArray(raw?.timeline) ? raw.timeline : [])
-      .slice(0, 6)
       .map((item) => ({
         time: cleanText(item?.time, 40),
         actorRole: cleanText(item?.actorRole, 70),
-        event: cleanText(item?.event, 220),
-        evidence: cleanText(item?.evidence, 140),
+        event: cleanText(item?.event, 1200),
+        evidence: cleanText(item?.evidence, 1000),
       }))
       .filter((item) => item.event),
     inconsistencies: (Array.isArray(raw?.inconsistencies) ? raw.inconsistencies : [])
-      .slice(0, 5)
       .map((item) => ({
-        title: cleanText(item?.title, 100),
-        evidence: cleanText(item?.evidence, 200),
-        whyItMatters: cleanText(item?.whyItMatters, 220),
+        title: cleanText(item?.title, 240),
+        evidence: cleanText(item?.evidence, 1200),
+        whyItMatters: cleanText(item?.whyItMatters, 1200),
         severity: ['low', 'medium', 'high'].includes(String(item?.severity))
           ? String(item.severity)
           : 'low',
@@ -153,7 +146,7 @@ export function normalizeContextIntelligence(raw, options = {}) {
       .filter((item) => item.title && (item.evidence || item.whyItMatters)),
     riskAssessment: {
       level: riskLevel,
-      rationale: cleanText(raw?.riskAssessment?.rationale, 280)
+      rationale: cleanText(raw?.riskAssessment?.rationale, 1200)
         || 'Chưa có đủ căn cứ để đánh giá rủi ro ngữ cảnh.',
       flags: cleanList(raw?.riskAssessment?.flags, 5),
     },
