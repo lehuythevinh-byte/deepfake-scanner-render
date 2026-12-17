@@ -98,6 +98,7 @@ export function normalizeSightengineVideoResponse(payload) {
       reviewCoveragePercent: frames.length ? Number((reviewFrames.length / frames.length * 100).toFixed(1)) : 0,
     },
   };
+}
 async function submitMedia(options) {
   const apiUser = String(process.env.SIGHTENGINE_API_USER || '').trim();
   const apiSecret = String(process.env.SIGHTENGINE_API_SECRET || '').trim();
