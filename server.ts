@@ -2595,7 +2595,7 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
         messageText: messageData?.messageText || '',
         extractedLinks: messageData?.extractedLinks || '',
       } : undefined,
-      recentThreatIntelligence: threatIntelligenceCache ? {
+      recentThreatIntelligence: (hasImage || hasVideo) ? null : threatIntelligenceCache ? {
         updatedAt: threatIntelligenceCache.updatedAt,
         scenarios: threatIntelligenceCache.scenarios.slice(0, 15).map((scenario) => ({
           title: scenario.title,

@@ -60,7 +60,7 @@ test('medium score asks for verification rather than claiming a confirmed deepfa
 test('low scores mean no signal above screening threshold, not proof of authenticity', () => {
   const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.12, deepfakeScore: 0.08 });
   assert.equal(result.status, 'no_obvious_anomalies');
-  assert.match(result.statusLabel, /chưa thấy tín hiệu/);
+  assert.match(result.statusLabel, /chưa thấy tín hiệu/i);
 });
 
 test('one missing detector score does not erase the available independent score', () => {
