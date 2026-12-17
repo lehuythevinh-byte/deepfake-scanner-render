@@ -137,6 +137,7 @@ export interface ImageContentAnalysisSection {
   };
   unverifiedClaims: string[];
   recommendedChecks: string[];
+  visualRegions?: VisualRegionEvidence[];
 }
 
 export interface ContextFinancialAmount {
@@ -238,6 +239,30 @@ export interface ContextAnalysisSection {
   openQuestions: string[];
 }
 
+export interface MediaAuthenticityFinding {
+  type:string;label:string;status:'suspected'|'visual_cue'|'needs_external_verification'|'not_observed';
+  evidence:string;affectedArea:string;confidenceLevel:'low'|'medium'|'high';
+  confidenceType:'native_detector_score'|'native_detector_score_with_context'|'qualitative_model_assessment';
+  detectorScore:number|null;evidenceSource:string;caveat:string;
+}
+export interface VisualRegionEvidence {
+  id:string;label:string;regionType:'face'|'object'|'text'|'background'|'edit_boundary'|'document_area'|'other';
+  x:number;y:number;width:number;height:number;observation:string;confidenceLevel:'low'|'medium'|'high';
+  timestampSeconds:number|null;evidenceSource:string;coordinateSpace:'normalized_0_to_1000';
+}
+export interface DocumentIntegrityCheck {
+  checkType:string;title:string;status:'visual_cue'|'needs_external_verification'|'not_observed';
+  evidence:string;limitation:string;nextStep:string;evidenceSource:string;
+}
+export interface VideoFrameContextAnalysis {
+  timestampSeconds:number;summary:string;visualChanges:string[];regionIds:string[];
+  confidenceLevel:'low'|'medium'|'high';evidenceSource:string;
+}
+export interface EvidenceReport {
+  reportVersion:string;evidenceCoverage:'two_engine_review'|'partial_review'|'insufficient';
+  sources:Array<Record<string,any>>;limitations:string[];
+}
+
 export interface ThreatScanResult {
   reportId?: string;
   analyzedAt?: string;
@@ -257,6 +282,10 @@ export interface ThreatScanResult {
   imageContentAnalysis?: ImageContentAnalysisSection;
   /** Content-first interpretation and deterministic checks, independent of media authenticity scores. */
   contextAnalysis?: ContextAnalysisSection;
+  mediaAuthenticityFindings?: MediaAuthenticityFinding[];
+  documentIntegrityChecks?: DocumentIntegrityCheck[];
+  videoFrameAnalyses?: VideoFrameContextAnalysis[];
+  evidenceReport?: EvidenceReport;
   scamRisks: ScamRiskSection;
   impersonationRisks: ImpersonationRiskSection;
   youthRisks: YouthRiskSection;

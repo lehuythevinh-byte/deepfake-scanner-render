@@ -10,6 +10,7 @@ import { buildAnthropicRequestBody, readAnthropicStream } from './server/service
 import { resolveScanClaudeTask } from './server/services/modelRouting.mjs';
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
+import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
@@ -2635,7 +2636,13 @@ QUY TẮC ĐẦU RA:
 11. NẾU LÀ TÀI LIỆU: nêu loại tài liệu, trường quan trọng, thông tin thiếu/mâu thuẫn và giới hạn xác minh. Không khẳng định giấy tờ thật chỉ từ ảnh.
 12. ĐÁNH GIÁ RỦI RO NGỮ CẢNH: không coi một giao dịch, số tiền lớn hoặc yêu cầu thanh toán bình thường là lừa đảo. Chỉ nâng cảnh báo khi có bằng chứng như tài khoản nhận không khớp, thúc ép bất thường, yêu cầu OTP, che giấu, đe dọa, đổi thông tin nhận tiền hoặc mâu thuẫn cụ thể.
 13. NẾU NGƯỜI DÙNG ĐẶT CÂU HỎI TRONG "contextualNotes", trả lời trực tiếp câu hỏi trước trong userQuestionAnswer, sau đó mới tóm tắt và phân tích.
-14. ĐẦU RA ƯU TIÊN: tiêu đề ngắn, tóm tắt dễ hiểu, dữ kiện, phép tính đã kiểm tra, điểm cần làm rõ, 1–3 hành động. Chỉ đưa mục thực sự liên quan; bỏ mục trống.`;
+14. ĐẦU RA ƯU TIÊN: tiêu đề ngắn, tóm tắt dễ hiểu, dữ kiện, phép tính đã kiểm tra, điểm cần làm rõ, 1–3 hành động. Chỉ đưa mục thực sự liên quan; bỏ mục trống.
+15. PHÂN BIỆT KIỂU MEDIA: nhận diện riêng ảnh sinh hoàn toàn bằng AI; chân dung có tín hiệu tạo sinh AI; ảnh ghép/composite/collage; face-swap/deepfake; chỉnh sửa cục bộ bằng AI; retouch/chỉnh sửa cục bộ thông thường. Không suy ra các mục này chỉ từ da mịn, ánh sáng đẹp, phong cách studio hoặc ảnh chất lượng cao.
+16. NGUỒN ĐIỂM: Sightengine chỉ trả genai và deepfake scores. Dùng đúng hai điểm gốc. Nhận định ghép ảnh/chỉnh sửa cục bộ của Claude là dấu hiệu thị giác định tính, không trình bày như detector score hay phần trăm độc lập.
+17. PHÂN TÍCH THEO VÙNG: nếu có bằng chứng, đánh dấu vùng mặt (không nhận diện danh tính), vật thể, chữ, nền, ranh giới ghép/chỉnh sửa và vùng tài liệu. Tọa độ x,y,width,height dùng thang 0–1000 theo ảnh gốc. Nếu không xác định được hộp chính xác, trả danh sách rỗng, không bịa tọa độ.
+18. TÀI LIỆU/THƯƠNG MẠI: với screenshot, hóa đơn/biên nhận, quảng cáo/thương hiệu và ảnh sản phẩm, chỉ nêu dấu hiệu quan sát thấy và mục cần xác minh ngoài ảnh. Không kết luận hóa đơn giả, quảng cáo giả hoặc sản phẩm sai thực tế nếu chưa đối chiếu nguồn chính thức, file gốc, người bán hoặc hàng nhận.
+19. VIDEO: chỉ tạo videoFrameAnalyses cho timestamp khung Claude thực sự đã xem; dùng timestamp có trong dữ liệu đầu vào. Nêu tóm tắt, thay đổi quan sát được và regionIds. Không tuyên bố Claude đã xem toàn bộ frame.
+20. BẰNG CHỨNG: mỗi finding phải ghi nguồn; gắn vùng/timestamp nếu xác định được; ghi mức tin cậy và giới hạn. Không tự tạo metadata, nguồn gốc, lịch sử chỉnh sửa hay danh tính.`;
 
     const parts: any[] = [];
     if (hasImage) {
@@ -2844,6 +2851,25 @@ QUY TẮC ĐẦU RA:
       type: Type.OBJECT,
       properties: {
         summary: { type: Type.STRING },
+        mediaAuthenticityFindings: {
+          type: Type.ARRAY, items: { type: Type.OBJECT,
+            properties: { type:{type:Type.STRING},label:{type:Type.STRING},status:{type:Type.STRING},
+              evidence:{type:Type.STRING},affectedArea:{type:Type.STRING},confidenceLevel:{type:Type.STRING},caveat:{type:Type.STRING} },
+            required:['type','label','status','evidence','affectedArea','confidenceLevel','caveat'] }
+        },
+        documentIntegrityChecks: {
+          type: Type.ARRAY, items: { type: Type.OBJECT,
+            properties: { checkType:{type:Type.STRING},title:{type:Type.STRING},status:{type:Type.STRING},
+              evidence:{type:Type.STRING},limitation:{type:Type.STRING},nextStep:{type:Type.STRING} },
+            required:['checkType','title','status','evidence','limitation','nextStep'] }
+        },
+        videoFrameAnalyses: {
+          type: Type.ARRAY, items: { type: Type.OBJECT,
+            properties: { timestampSeconds:{type:Type.NUMBER},summary:{type:Type.STRING},
+              visualChanges:{type:Type.ARRAY,items:{type:Type.STRING}},
+              regionIds:{type:Type.ARRAY,items:{type:Type.STRING}},confidenceLevel:{type:Type.STRING} },
+            required:['timestampSeconds','summary','visualChanges','regionIds','confidenceLevel'] }
+        },
         imageContentAnalysis: {
           type: Type.OBJECT,
           properties: {
@@ -2852,6 +2878,13 @@ QUY TẮC ĐẦU RA:
             sceneContext: { type: Type.STRING },
             objectsAndEntities: { type: Type.ARRAY, items: { type: Type.STRING } },
             visibleText: { type: Type.ARRAY, items: { type: Type.STRING } },
+            visualRegions: {
+              type: Type.ARRAY, items: { type: Type.OBJECT,
+                properties: { id:{type:Type.STRING},label:{type:Type.STRING},regionType:{type:Type.STRING},
+                  x:{type:Type.NUMBER},y:{type:Type.NUMBER},width:{type:Type.NUMBER},height:{type:Type.NUMBER},
+                  observation:{type:Type.STRING},confidenceLevel:{type:Type.STRING},timestampSeconds:{type:Type.NUMBER} },
+                required:['id','label','regionType','x','y','width','height','observation','confidenceLevel'] }
+            },
             additionalDetections: {
               type: Type.ARRAY,
               items: {
@@ -2878,7 +2911,7 @@ QUY TẮC ĐẦU RA:
             unverifiedClaims: { type: Type.ARRAY, items: { type: Type.STRING } },
             recommendedChecks: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
-          required: ['contentType', 'description', 'sceneContext', 'objectsAndEntities', 'visibleText', 'additionalDetections', 'privacyExposure', 'unverifiedClaims', 'recommendedChecks'],
+          required: ['contentType', 'description', 'sceneContext', 'objectsAndEntities', 'visibleText', 'visualRegions', 'additionalDetections', 'privacyExposure', 'unverifiedClaims', 'recommendedChecks'],
         },
         contextAnalysis: {
           type: Type.OBJECT,
@@ -2998,7 +3031,7 @@ QUY TẮC ĐẦU RA:
           ],
         },
       },
-      required: ['summary', 'imageContentAnalysis', 'contextAnalysis'],
+      required: ['summary', 'imageContentAnalysis', 'mediaAuthenticityFindings', 'documentIntegrityChecks', 'videoFrameAnalyses', 'contextAnalysis'],
     };
 
     const sightenginePromise = (async () => {
@@ -3084,6 +3117,21 @@ QUY TẮC ĐẦU RA:
     let providerComparison: any = null;
     if (isMediaScan) {
       const rawContent = parsedData.imageContentAnalysis || {};
+      const mediaForensics = buildMediaForensicsReport({
+        detectorResult: sightengineResult,
+        rawAuthenticityFindings: parsedData.mediaAuthenticityFindings,
+        rawIntegrityChecks: parsedData.documentIntegrityChecks,
+        rawVisualRegions: rawContent.visualRegions,
+        rawVideoFrameAnalyses: parsedData.videoFrameAnalyses,
+        contentCategory: parsedData.contextAnalysis?.contentCategory || rawContent.contentType,
+        claudeModel: generated?.model || null,
+        claudeAvailable: Boolean(generated),
+        isVideo: hasVideo,
+      });
+      parsedData.mediaAuthenticityFindings = mediaForensics.authenticityFindings;
+      parsedData.documentIntegrityChecks = mediaForensics.integrityChecks;
+      parsedData.videoFrameAnalyses = mediaForensics.videoFrameAnalyses;
+      parsedData.evidenceReport = mediaForensics.evidenceReport;
       const contextAnalysis = normalizeContextIntelligence(parsedData.contextAnalysis, {
         mediaType: hasVideo ? 'video' : 'image',
         fallbackDescription: [
@@ -3122,6 +3170,7 @@ QUY TẮC ĐẦU RA:
         },
         unverifiedClaims: list(rawContent.unverifiedClaims, 3),
         recommendedChecks: list(rawContent.recommendedChecks, 3),
+        visualRegions: mediaForensics.visualRegions,
       };
       parsedData.imageContentAnalysis = claudeContent;
 
@@ -3165,8 +3214,9 @@ QUY TẮC ĐẦU RA:
       };
       parsedData.scientificDisclaimer = 'Điểm detector là tín hiệu kỹ thuật, không phải kết luận pháp lý. Điểm thấp không chứng minh nội dung là thật.';
       parsedData.limitations = [
-        'Sightengine đánh giá AI-generated/Deepfake; Claude chỉ mô tả nội dung và dấu hiệu bổ sung.',
-        'Video chỉ được đánh giá tại những khung hình đã lấy mẫu.',
+        'Sightengine cung cấp điểm detector AI-generated/Deepfake; nhận định ghép ảnh/chỉnh sửa cục bộ của Claude là đánh giá thị giác định tính.',
+        'Hóa đơn, quảng cáo, thương hiệu và sản phẩm cần đối chiếu nguồn gốc bên ngoài; một ảnh không đủ xác thực giao dịch hoặc hàng hóa.',
+        ...mediaForensics.evidenceReport.limitations,
       ];
       parsedData.verificationGuidance = [
         ...contextAnalysis.openQuestions.slice(0, 2),
@@ -3179,6 +3229,8 @@ QUY TẮC ĐẦU RA:
         claudeAnalyzedFrames: generated ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
         sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
         reviewRanges: sightengineAuthenticity.reviewRanges || [],
+        claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
+        evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
       };
     } else {
       delete parsedData.imageContentAnalysis;
