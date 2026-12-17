@@ -4,7 +4,7 @@
 
 - Provider duy nhất: `anthropic`.
 - Endpoint: `POST https://api.anthropic.com/v1/messages`.
-- Model mặc định: `claude-sonnet-5` (model ID theo danh sách model API hiện hành của Anthropic).
+- Model mặc định: `claude-sonnet-5-5` (model ID theo danh sách model API hiện hành của Anthropic).
 - API version: `2026-10-21`.
 - Xác thực: header `x-api-key`; khóa chỉ đọc từ biến máy chủ `ANTHROPIC_API_KEY`.
 - `getConfiguredAiProviders()` được khóa trong mã máy chủ để chỉ trả về `anthropic` khi key hợp lệ. Các biến/key cũ của Gemini, OpenRouter, OpenAI và DeepSeek không được dùng làm dự phòng.
@@ -16,9 +16,9 @@
 | Key | Giá trị |
 |---|---|
 | `ANTHROPIC_API_KEY` | Secret key tạo trong Claude Console |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5` |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
 | `ANTHROPIC_API_VERSION` | `2026-10-21` |
-| `ANTHROPIC_MAX_OUTPUT_TOKENS` | `128000` (mức tối đa được hỗ trợ cho Sonnet 5) |
+| `ANTHROPIC_MAX_OUTPUT_TOKENS` | `128000` (trần chung được hỗ trợ cho Sonnet 5.5) |
 | `AI_PROVIDER_ORDER` | `anthropic` (giá trị mô tả; máy chủ khóa cứng provider) |
 | `AI_REQUEST_TIMEOUT_MS` | `600000` ms (10 phút) |
 
@@ -29,10 +29,16 @@ Không commit API key, không đặt key trong React/Vite/client bundle, không 
 - Hỗ trợ JPEG, PNG, GIF và WebP.
 - Mỗi ảnh được kiểm tra ở mức tối đa 10 MB dữ liệu base64 theo giới hạn Claude API.
 - Messages API dùng SSE streaming để nhận kết quả dần, tránh chờ toàn bộ nội dung JSON mới nhận response.
-- Claude Sonnet 5 được cấp `max_tokens=128000`, là trần output tối đa mà model/API hỗ trợ; không phải lượng token bắt buộc phải sinh ra. Claude có thể kết thúc sớm khi hoàn tất.
-- `max_tokens` là giới hạn tổng cho phần thinking và nội dung trả lời nhìn thấy, không phải riêng phần văn bản cuối.
-- Các mức trần cũ theo từng tính năng (900/3.000/6.500) được bỏ qua cho Claude; tất cả luồng Claude dùng cùng mức tối đa cấu hình này.
+- Claude Sonnet 5.5 có trần model `max_tokens=128000`; ứng dụng giữ mức này làm trần chung, không phải lượng token bắt buộc phải sinh ra.
+- Mỗi tác vụ vẫn có ngân sách thực tế phù hợp: SafeBot 900, phân tích tin nhắn 3.000, quét nội dung 6.500 và Threat Intelligence 7.000 tokens. Điều này tránh cấp ngân sách suy luận 128k cho một thao tác ngắn.
+- `max_tokens` là giới hạn tổng cho phần thinking và nội dung trả lời nhìn thấy. Quét thông thường dùng adaptive thinking với effort `low` để giảm độ trễ.
 - Máy khách vẫn nén/thu nhỏ ảnh trước khi gửi; máy chủ xác thực MIME/base64 trước khi gọi API.
+
+## Tối ưu tốc độ
+
+- Model mặc định: `claude-sonnet-5-5`, được Anthropic xếp mức latency Fast.
+- Các lượt quét tiêu chuẩn sử dụng adaptive thinking với effort `low`; tác vụ ngắn không được cấp toàn bộ ngân sách 128k.
+- Khi cần đầu ra dài, có thể tăng ngân sách riêng của tính năng đó mà không làm mọi request khác chậm theo.
 
 ## Thời gian xử lý
 

@@ -122,7 +122,7 @@ const AI_QUOTA_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_QUOTA_COOLDOWN_M
 const AI_REQUEST_TIMEOUT_MS = parseBoundedTimeout(process.env.AI_REQUEST_TIMEOUT_MS, 600000, 8000, 600000);
 // Keep invalid credentials / unpaid providers dormant instead of retrying them on every request.
 const AI_AUTH_BILLING_COOLDOWN_MS = parseBoundedTimeout(process.env.AI_AUTH_BILLING_COOLDOWN_MS, 86400000, 60000, 86400000);
-const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5').trim();
+const ANTHROPIC_MODEL = (process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5').trim();
 // Claude Sonnet 5 supports up to 128k output tokens. This is a maximum allowance, not a target.
 const ANTHROPIC_MAX_OUTPUT_TOKENS = parseBoundedTimeout(process.env.ANTHROPIC_MAX_OUTPUT_TOKENS, 128000, 1024, 128000);
 const ANTHROPIC_API_VERSION = (process.env.ANTHROPIC_API_VERSION || '2026-10-21').trim();
@@ -562,8 +562,10 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       model, systemPrompt,
       messages: messages.filter((message) => message.role !== 'system'),
       imageDataUri: options.imageDataUri,
-      // Claude-only: override legacy per-feature caps (900/3,000/6,500) with the full supported model allowance.
-      maxOutputTokens: ANTHROPIC_MAX_OUTPUT_TOKENS,
+      // Keep 128k as the global model ceiling, but respect smaller budgets for short tasks.
+      // Scanner (6.5k), Threat Intel (7k), message analysis (3k), and SafeBot (900)
+      // should not all be allowed to spend a 128k thinking/output budget.
+      maxOutputTokens: Math.min(options.maxOutputTokens || ANTHROPIC_MAX_OUTPUT_TOKENS, ANTHROPIC_MAX_OUTPUT_TOKENS),
       temperature: options.temperature,
       reasoningEffort: options.reasoningEffort || 'low',
     });
@@ -2729,7 +2731,7 @@ QUY TẮC PHÂN TÍCH BẮT BUỘC:
       jsonMode: true,
       responseSchema: generateConfig.responseSchema,
       maxOutputTokens: 6500,
-      reasoningEffort: 'medium',
+      reasoningEffort: 'low',
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     });
     const response: any = generated;
