@@ -19,77 +19,110 @@ test('normalizes image scores and generator attribution', () => {
   assert.equal(result.operations, 10);
 });
 
-test('normalizes video frames with timestamps and summaries', () => {
+test('normalizes video samples, coverage counters and review time ranges', () => {
   const result = normalizeSightengineVideoResponse({
     status: 'success',
     request: { id: 'video_1', operations: 20 },
     data: { frames: [
       { info: { position: 0 }, type: { ai_generated: 0.1, deepfake: 0.2 } },
-      { info: { position: 1 }, type: { ai_generated: 0.8, deepfake: 0.7 } },
-      { info: { position: 2 }, type: { ai_generated: 0.3, deepfake: 0.1 } },
+      { info: { position: 1 }, type: { ai_generated: 0.82, deepfake: 0.7 } },
+      { info: { position: 2 }, type: { ai_generated: 0.83, deepfake: 0.1 } },
+      { info: { position: 4 }, type: { ai_generated: 0.3, deepfake: 0.1 } },
     ] },
   });
   assert.equal(result.frames[1].timestampSeconds, 1);
-  assert.equal(result.summary.aiGenerated.max, 0.8);
+  assert.equal(result.summary.aiGenerated.max, 0.83);
   assert.equal(result.summary.deepfake.max, 0.7);
-  assert.equal(result.summary.aiGenerated.sampledFrames, 3);
+  assert.equal(result.summary.sampledFrames, 4);
+  assert.equal(result.summary.reviewFramesCount, 2);
+  assert.equal(result.summary.highSignalFramesCount, 2);
+  assert.equal(result.reviewRanges.length, 1);
+  assert.equal(result.reviewRanges[0].startSeconds, 1);
+  assert.equal(result.reviewRanges[0].endSeconds, 2);
 });
 
-test('Sightengine alone determines image AI/deepfake status from its scores', () => {
-  const detector = { status: 'completed', aiGeneratedScore: 0.82, deepfakeScore: 0.17 };
-  const result = buildSightengineAuthenticity(detector);
+test('image strong signal is classified as suspicious while scores stay separate', () => {
+  const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.82, deepfakeScore: 0.17 });
   assert.equal(result.status, 'suspicious');
   assert.equal(result.aiGeneratedScore, 0.82);
   assert.equal(result.deepfakeScore, 0.17);
-  assert.match(result.technicalNote, /không chứng minh nội dung là thật/);
+  assert.equal(result.aiGeneratedBand.key, 'strong');
+  assert.equal(result.deepfakeBand.key, 'low');
+  assert.match(result.technicalNote, /không chứng minh ảnh\/video là thật/);
 });
 
-test('low Sightengine scores are described as no signal above review threshold, not proof of authenticity', () => {
+test('medium score asks for verification rather than claiming a confirmed deepfake', () => {
+  const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.68, deepfakeScore: 0.12 });
+  assert.equal(result.status, 'inconclusive');
+  assert.match(result.statusLabel, /cần kiểm chứng/);
+});
+
+test('low scores mean no signal above screening threshold, not proof of authenticity', () => {
   const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.12, deepfakeScore: 0.08 });
   assert.equal(result.status, 'no_obvious_anomalies');
-  assert.match(result.statusLabel, /chưa phát hiện tín hiệu/);
+  assert.match(result.statusLabel, /chưa thấy tín hiệu/);
 });
 
-test('missing or failed Sightengine scores remain inconclusive', () => {
-  assert.equal(buildSightengineAuthenticity({ status: 'failed' }).status, 'inconclusive');
-  assert.equal(buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.1, deepfakeScore: null }).status, 'inconclusive');
+test('one missing detector score does not erase the available independent score', () => {
+  const result = buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: 0.91, deepfakeScore: null });
+  assert.equal(result.status, 'suspicious');
+  assert.equal(result.partialScores, true);
+  assert.equal(result.aiGeneratedScore, 0.91);
+  assert.equal(result.deepfakeScore, null);
 });
 
-test('video uses maximum frame scores', () => {
+test('video with one moderate frame remains review-needed; repeated strong frames raise a signal', () => {
+  const oneFrame = normalizeSightengineVideoResponse({
+    status: 'success',
+    data: { frames: [{ info: { position: 2 }, type: { ai_generated: 0.72, deepfake: 0.1 } }] },
+  });
+  assert.equal(buildSightengineAuthenticity(oneFrame).status, 'inconclusive');
+
+  const repeated = normalizeSightengineVideoResponse({
+    status: 'success',
+    data: { frames: [
+      { info: { position: 2 }, type: { ai_generated: 0.88, deepfake: 0.1 } },
+      { info: { position: 3 }, type: { ai_generated: 0.84, deepfake: 0.1 } },
+      { info: { position: 4 }, type: { ai_generated: 0.3, deepfake: 0.1 } },
+    ] },
+  });
+  assert.equal(buildSightengineAuthenticity(repeated).status, 'suspicious');
+});
+
+test('video with no frame above review threshold is not declared authentic', () => {
   const video = normalizeSightengineVideoResponse({
     status: 'success',
-    request: { id: 'video_2' },
     data: { frames: [
-      { info: { position: 0 }, type: { ai_generated: 0.1, deepfake: 0.1 } },
-      { info: { position: 4 }, type: { ai_generated: 0.7, deepfake: 0.2 } },
+      { info: { position: 0 }, type: { ai_generated: 0.12, deepfake: 0.1 } },
+      { info: { position: 1 }, type: { ai_generated: 0.22, deepfake: 0.1 } },
     ] },
   });
   const result = buildSightengineAuthenticity(video);
-  assert.equal(result.status, 'suspicious');
-  assert.equal(result.aiGeneratedScore, 0.7);
+  assert.equal(result.status, 'no_obvious_anomalies');
+  assert.match(result.statusLabel, /khung hình đã lấy mẫu/);
 });
 
-test('Claude content analysis never votes on Sightengine authenticity', () => {
+test('Claude content analysis is complementary and never votes on detector scores', () => {
   const detector = { status: 'completed', aiGeneratedScore: 0.8, deepfakeScore: 0.1 };
   const result = buildForensicComparison(detector, {
     status: 'completed',
-    assessment: 'no_obvious_anomalies',
     summary: 'Ảnh chân dung một người trước nền tối.',
   });
   assert.equal(result.status, 'role_separated');
   assert.equal(result.claude.assessment, 'content_analysis_only');
-  assert.match(result.label, /Sightengine phát hiện AI\/Deepfake/);
-  assert.match(result.note, /không bỏ phiếu/);
+  assert.match(result.label, /Sightengine chấm AI\/Deepfake/);
+  assert.match(result.note, /không gộp điểm/);
 });
 
-test('detector failures are not replaced by Claude content descriptions', () => {
-  const result = buildForensicComparison({ status: 'failed' }, {
-    status: 'completed',
-    summary: 'Ảnh chân dung.',
-  });
-  assert.equal(result.status, 'detector_unavailable');
+test('Claude-unavailable and detector-unavailable states are explicit', () => {
+  const detectorOnly = buildForensicComparison({ status: 'completed', aiGeneratedScore: 0.7, deepfakeScore: 0.1 }, { status: 'unavailable' });
+  assert.equal(detectorOnly.status, 'detector_only');
+  const contentOnly = buildForensicComparison({ status: 'failed' }, { status: 'completed', summary: 'Chân dung.' });
+  assert.equal(contentOnly.status, 'content_only');
 });
 
-test('rejects failed provider payloads instead of treating them as authentic media', () => {
+test('failed or incomplete detector response never becomes a negative result', () => {
+  assert.equal(buildSightengineAuthenticity({ status: 'failed' }).status, 'inconclusive');
+  assert.equal(buildSightengineAuthenticity({ status: 'completed', aiGeneratedScore: null, deepfakeScore: null }).status, 'inconclusive');
   assert.throws(() => normalizeSightengineImageResponse({ status: 'failure' }), /SIGHTENGINE_REQUEST_FAILED/);
 });
