@@ -1110,7 +1110,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               scanDurationSeconds={lastScanDuration}
             />
 
-              /* Action Buttons */}
+              {/* Action Buttons */}}
               <div className="pt-2 flex flex-wrap gap-2.5">
                 <button
                   onClick={() => onTabChange('safebot')}
@@ -1135,13 +1135,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   Kiểm tra nội dung khác
                 </button>
               </div>
-
-              {/* Scientific Disclaimer */}
-              {!threatResult.providerComparison && (
-                <p className="text-[10px] text-slate-400 italic pt-2 border-t border-slate-800">
-                  * {threatResult.scientificDisclaimer}
-                </p>
-              )}
 
               {threatResult.reportId && <ResultFeedback key={threatResult.reportId} module="scanner" resultId={threatResult.reportId} />}
             </div>
