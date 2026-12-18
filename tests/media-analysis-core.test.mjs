@@ -16,9 +16,18 @@ test('rejects valid but empty Claude JSON as a completed vision analysis', () =>
 });
 
 test('accepts a concrete description, OCR result, or extracted object as useful analysis', () => {
-  assert.equal(hasUsableClaudeMediaAnalysis({ imageContentAnalysis: { description: 'Ảnh chụp màn hình hội thoại.' } }), true);
+  assert.equal(hasUsableClaudeMediaAnalysis({ imageContentAnalysis: { description: 'Ảnh chụp màn hình hội thoại có nội dung thanh toán.' } }), true);
   assert.equal(hasUsableClaudeMediaAnalysis({ sourcesAndEvidence: { extractedOcrText: 'Số tiền: 2.000.000 đồng' } }), true);
-  assert.equal(hasUsableClaudeMediaAnalysis({ imageContentAnalysis: { objectsAndEntities: ['Một hóa đơn'] } }), true);
+  assert.equal(hasUsableClaudeMediaAnalysis({ imageContentAnalysis: { objectsAndEntities: ['Một hóa đơn bán hàng'] } }), true);
+});
+
+test('rejects generic summary text without any concrete image/OCR evidence', () => {
+  assert.equal(hasUsableClaudeMediaAnalysis({
+    summary: 'Đã phân tích ảnh và không có gì đáng chú ý.',
+    imageContentAnalysis: { contentType: 'Ảnh', description: '', sceneContext: '', visibleText: [], objectsAndEntities: [] },
+    contextAnalysis: { executiveSummary: 'Chưa đủ dữ liệu để đánh giá.' },
+    sourcesAndEvidence: { extractedOcrText: '', analyzedLinks: [] },
+  }), false);
 });
 
 test('keeps only exact quotes grounded in visible/OCR/user-supplied text', () => {
