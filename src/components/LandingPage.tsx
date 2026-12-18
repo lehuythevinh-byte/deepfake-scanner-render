@@ -173,27 +173,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </div>
 
-          {/* Card 2: Link Scanner */}
-          <div className="bg-[#142036] border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-4 group-hover:scale-105 transition-transform">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">{siteConfig.feature2Title}</h3>
-              <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-                {siteConfig.feature2Description}
-              </p>
-            </div>
-            <button
-              onClick={() => handleStartScan('link-scanner')}
-              className="mt-6 text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer"
-            >
-              {siteConfig.feature2ActionLabel}
-            </button>
-          </div>
-
           {/* Card 3: SafeBot AI */}
           <div className="bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
             <div>

@@ -4,7 +4,7 @@ import { isMarketingTab } from '../lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
   ShieldAlert, Menu, X, UserRound, ShieldCheck, LogOut, ChevronDown,
-  LayoutDashboard, Search, Link2, Bot, Clock, CheckSquare, BookOpen, Gamepad2, BarChart3, AlertTriangle,
+  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, BarChart3, AlertTriangle,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -20,7 +20,6 @@ interface HeaderProps {
 const PRIMARY = [
   { id: 'app' as ActiveTab, label: 'Tổng quan', icon: LayoutDashboard },
   { id: 'scanner' as ActiveTab, label: 'AI Scanner', icon: Search },
-  { id: 'link-scanner' as ActiveTab, label: 'Link Scanner', icon: Link2 },
   { id: 'safebot' as ActiveTab, label: 'SafeBot', icon: Bot },
   { id: 'history' as ActiveTab, label: 'Lịch sử', icon: Clock },
 ];

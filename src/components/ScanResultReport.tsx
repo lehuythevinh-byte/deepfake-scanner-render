@@ -34,9 +34,7 @@ type Tone = 'danger' | 'warning' | 'success' | 'info' | 'neutral';
 const modeNames: Record<ScanMode, string> = {
   image: 'Ảnh',
   video_frame: 'Video',
-  social_post: 'Bài đăng mạng xã hội',
   message_scam: 'Tin nhắn',
-  link: 'Liên kết',
 };
 
 const statusCopy: Record<ThreatScanResult['overallStatus'], {

@@ -124,27 +124,6 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           </div>
 
-          {/* Tile 2: Link Scanner */}
-          <div
-            onClick={() => onTabChange('link-scanner')}
-            className="p-6 rounded-2xl bg-[#162238] border border-slate-700/60 hover:border-indigo-500/60 hover:bg-[#1a2942] transition-all cursor-pointer group shadow-lg"
-          >
-            <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-4 group-hover:scale-105 transition-transform">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-              </svg>
-            </div>
-            <h3 className="text-base font-bold text-white mb-1.5 group-hover:text-indigo-300 transition-colors">
-              Máy Quét Liên Kết & Web Độc Hại
-            </h3>
-            <p className="text-xs text-slate-400 leading-relaxed mb-4">
-              Kiểm tra liên kết rút gọn, phát hiện trang mạo danh ngân hàng, tên miền lạ và bảo vệ an toàn (Zero-SSRF).
-            </p>
-            <div className="text-xs font-semibold text-indigo-400 flex items-center gap-1">
-              Kiểm tra đường link →
-            </div>
-          </div>
-
           {/* Tile 3: SafeBot */}
           <div
             onClick={() => onTabChange('safebot')}
@@ -263,7 +242,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {recent === null ? (
             <div className="p-5 text-sm text-slate-400">Đang tải…</div>
           ) : recent.length === 0 ? (
-            <div className="p-5 text-sm text-slate-400">Chưa có hoạt động nào. Hãy thử AI Scanner hoặc Link Scanner để bắt đầu.</div>
+            <div className="p-5 text-sm text-slate-400">Chưa có hoạt động nào. Hãy thử AI Scanner để bắt đầu.</div>
           ) : (
             recent.map((scan) => (
               <div key={scan.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-sm">

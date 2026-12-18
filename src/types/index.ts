@@ -6,7 +6,6 @@ export type ActiveTab =
   | 'safety-guide'
   | 'app'
   | 'scanner'
-  | 'link-scanner'
   | 'history'
   | 'evidence-lab'
   | 'academy'
@@ -21,35 +20,7 @@ export type ActiveTab =
 
 export type TaskState = 'queued' | 'processing' | 'completed' | 'temporarily_unavailable' | 'failed' | 'insufficient_data';
 
-export type ScanMode = 'image' | 'social_post' | 'message_scam' | 'video_frame' | 'link';
-
-export interface LinkFinding {
-  type: 'danger' | 'warning' | 'info';
-  code: string;
-  message: string;
-}
-
-export interface LinkScanResult {
-  reportId?: string;
-  url: string;
-  normalizedUrl: string;
-  protocol: string;
-  hostname: string;
-  riskLevel: 'safe' | 'suspicious' | 'dangerous';
-  score: number; // 0 to 100 risk score (higher = riskier)
-  summary: string;
-  findings: LinkFinding[];
-  domainChecks: {
-    isPunycode: boolean;
-    isIpHost: boolean;
-    isShortener: boolean;
-    hasSuspiciousKeywords: boolean;
-    hasSensitiveParams: boolean;
-    tld: string;
-  };
-  recommendations: string[];
-  disclaimer: string;
-}
+export type ScanMode = 'image' | 'message_scam' | 'video_frame';
 
 export interface AuthUser {
   id: string;

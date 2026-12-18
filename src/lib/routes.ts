@@ -13,7 +13,6 @@ export const TAB_PATHS: Record<ActiveTab, string> = {
   academy: '/academy',
   app: '/app',
   scanner: '/app/scanner',
-  'link-scanner': '/app/link-scanner',
   safebot: '/app/safebot',
   history: '/app/history',
   'evidence-lab': '/app/evidence-lab',
@@ -26,7 +25,6 @@ export const TAB_PATHS: Record<ActiveTab, string> = {
 // Legacy aliases kept so old bookmarks keep working.
 const PATH_ALIASES: Record<string, ActiveTab> = {
   '/scanner': 'scanner',
-  '/link-scanner': 'link-scanner',
   '/history': 'history',
   '/safebot': 'safebot',
 };

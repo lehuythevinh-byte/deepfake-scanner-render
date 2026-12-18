@@ -21,10 +21,8 @@ import {
   Lock,
   Layers,
   Sparkles,
-  Share2,
   MessageSquare,
   Image as ImageIcon,
-  Link as LinkIcon,
   Quote,
   ShieldAlert,
   UserCheck,
@@ -86,14 +84,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [selectedVideoFile, setSelectedVideoFile] = useState<File | null>(null);
   const [videoDurationSeconds, setVideoDurationSeconds] = useState<number | null>(null);
   const [videoFrameSamples, setVideoFrameSamples] = useState<Array<{ file: File; timestampSeconds: number; previewUrl: string }>>([]);
-
-  // Mode B: Social Post inputs
-  const [postPlatform, setPostPlatform] = useState<string>('TikTok');
-  const [accountName, setAccountName] = useState<string>('');
-  const [accountHandle, setAccountHandle] = useState<string>('');
-  const [postCaption, setPostCaption] = useState<string>('');
-  const [postLink, setPostLink] = useState<string>('');
-  const [relatedComments, setRelatedComments] = useState<string>('');
 
   // Mode C: Message & Scam inputs
   const [senderName, setSenderName] = useState<string>('');
@@ -373,32 +363,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           setContextualNotes('Ảnh đại diện nhận từ một tài khoản lạ nhắn tin nhờ bình chọn cuộc thi.');
         }
       });
-    } else if (sampleType === 'celeb_ad_post') {
-      setScanMode('social_post');
-      setPostPlatform('Facebook');
-      setAccountName('VTV News Tin Nóng 24h (Tài khoản không tích xanh)');
-      setAccountHandle('vtv_tinnong_online');
-      setPostCaption('THÔNG BÁO KHẨN CẤP: Học sinh toàn quốc được nghỉ học 1 tháng từ ngày mai! Nhấn ngay vào liên kết http://moet-nghihoc-khan2026.xyz để xem danh sách trường áp dụng.');
-      setPostLink('http://moet-nghihoc-khan2026.xyz/xem-danh-sach');
-      setRelatedComments('Nhiều bạn học sinh đang tag nhau vào bình luận rủ nhau đi chơi.');
-      setContextualNotes('Bài đăng đang lan truyền nhanh chóng trên các hội nhóm học sinh.');
-
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(0, 0, 600, 400);
-      ctx.fillStyle = '#e11d48';
-      ctx.fillRect(40, 40, 520, 60);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('BẢN TIN ĐẶC BIỆT: HỌC SINH NGHỈ HỌC 1 THÁNG', 60, 78);
-      ctx.font = '14px sans-serif';
-      ctx.fillText('Link: http://moet-nghihoc-khan2026.xyz/xem-danh-sach', 60, 200);
-
-      canvas.toBlob((blob) => {
-        if (blob) {
-          const file = new File([blob], 'screenshot_fake_news_post.png', { type: 'image/png' });
-          handleFileSelection(file);
-        }
-      });
     } else if (sampleType === 'voice_money_msg') {
       setScanMode('message_scam');
       setSenderName('Mẹ (Tài khoản Zalo mới tạo)');
@@ -549,14 +513,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           videoFrames: isVideoScan ? compressedVideoFrames : undefined,
           fileName: isVideoScan ? (selectedVideoFile?.name || 'uploaded-video') : (selectedFile?.name || 'input_content'),
           contextualNotes: contextualNotes.trim(),
-          postData: scanMode === 'social_post' ? {
-            platform: postPlatform,
-            accountName: accountName.trim(),
-            handle: accountHandle.trim(),
-            postCaption: postCaption.trim(),
-            postLink: postLink.trim(),
-            relatedComments: relatedComments.trim(),
-          } : undefined,
           messageData: scanMode === 'message_scam' ? {
             senderName: senderName.trim(),
             senderPlatform: senderPlatform,
@@ -631,8 +587,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         </button>
       </div>
 
-      {/* 3 Main Mode Switcher Tabs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* 2 Main Mode Switcher Tabs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button
           onClick={() => {
             setScanMode('image');
@@ -657,34 +613,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Image Scanner</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
               Soi dấu vết AI tạo sinh, hoán đổi khuôn mặt (Face Swap), tính nhất quán quang học và đọc chữ (OCR).
-            </p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => {
-            setScanMode('social_post');
-            setMessagePrivacyConsent(false);
-            cancelSelection();
-          }}
-          className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
-            scanMode === 'social_post'
-              ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
-              : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
-          }`}
-        >
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            scanMode === 'social_post' ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
-          }`}>
-            <Share2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ B</span>
-            </div>
-            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Social Post Scanner</p>
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Phân tích bài đăng, bài PR mạo danh, link bẫy, ngôn ngữ kích động sợ hãi hoặc bôi nhọ người khác.
             </p>
           </div>
         </button>
@@ -725,7 +653,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           <div className="p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
               <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : scanMode === 'social_post' ? 'Bài đăng MXH' : 'Tin nhắn chat'}</span>
+                <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : 'Tin nhắn chat'}</span>
               </h2>
               <span className="text-[10px] text-slate-400">Tối đa 20MB</span>
             </div>
@@ -807,60 +735,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             </div>
 
             {/* Mode-Specific Input Fields */}
-            {scanMode === 'social_post' && (
-              <div className="space-y-3 pt-2 border-t border-slate-700/60">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">Nền tảng</label>
-                    <select
-                      value={postPlatform}
-                      onChange={(e) => setPostPlatform(e.target.value)}
-                      className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white focus:outline-none focus:border-[#55DDF2]"
-                    >
-                      <option value="TikTok">TikTok</option>
-                      <option value="Facebook">Facebook</option>
-                      <option value="Instagram">Instagram</option>
-                      <option value="Threads">Threads</option>
-                      <option value="YouTube">YouTube Shorts</option>
-                      <option value="Zalo">Zalo Nhật ký</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">Tên tài khoản / Handle</label>
-                    <input
-                      type="text"
-                      value={accountName}
-                      onChange={(e) => setAccountName(e.target.value)}
-                      placeholder="Ví dụ: VTV24 Tin Nóng (@vtv24_real)"
-                      className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-300 block mb-1">Chú thích bài đăng (Caption)</label>
-                  <textarea
-                    rows={2}
-                    value={postCaption}
-                    onChange={(e) => setPostCaption(e.target.value)}
-                    placeholder="Dán toàn bộ nội dung dòng chữ trong bài đăng..."
-                    className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2] resize-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-300 block mb-1">Đường dẫn bài đăng / Website nhắc tới</label>
-                  <input
-                    type="text"
-                    value={postLink}
-                    onChange={(e) => setPostLink(e.target.value)}
-                    placeholder="Ví dụ: http://nhan-qua-mienphi-2026.xyz"
-                    className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2]"
-                  />
-                </div>
-              </div>
-            )}
-
             {scanMode === 'message_scam' && (
               <div className="space-y-3 pt-2 border-t border-slate-700/60">
                 <div className="grid grid-cols-2 gap-3">
@@ -975,16 +849,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     </button>
                   </>
                 )}
-                {scanMode === 'social_post' && (
-                  <button
-                    type="button"
-                    onClick={() => loadModeSample('celeb_ad_post')}
-                    className="text-left px-3 py-2 rounded-lg bg-[#101C32] border border-slate-700 hover:border-[#55DDF2] text-slate-300 hover:text-white flex items-center justify-between"
-                  >
-                    <span>Mẫu B1: Bài đăng giả danh đài truyền hình kèm link độc</span>
-                    <span className="text-[10px] text-amber-400 font-mono">Tin giả</span>
-                  </button>
-                )}
                 {scanMode === 'message_scam' && (
                   <>
                     <button
@@ -1035,9 +899,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Run Analysis Button */}
             <button
               onClick={handleStartScan}
-              disabled={isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)}
+              disabled={isScanning || (!selectedFile && !messageText && !contextualNotes)}
               className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
-                isScanning || (!selectedFile && !postCaption && !messageText && !contextualNotes)
+                isScanning || (!selectedFile && !messageText && !contextualNotes)
                   ? 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-[#55DDF2] to-[#38b2d6] text-[#101C32] hover:brightness-110 active:scale-98 shadow-lg shadow-[#55DDF2]/20'
               }`}

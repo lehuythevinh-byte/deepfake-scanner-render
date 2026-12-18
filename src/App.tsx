@@ -5,7 +5,6 @@ import { Footer } from './components/Footer';
 const LandingPage = React.lazy(() => import('./components/LandingPage').then((module) => ({ default: module.LandingPage })));
 const UserDashboard = React.lazy(() => import('./components/UserDashboard').then((module) => ({ default: module.UserDashboard })));
 const ScannerModule = React.lazy(() => import('./components/ScannerModule').then((module) => ({ default: module.ScannerModule })));
-const LinkScannerModule = React.lazy(() => import('./components/LinkScannerModule').then((module) => ({ default: module.LinkScannerModule })));
 const EvidenceLabModule = React.lazy(() => import('./components/EvidenceLabModule').then((module) => ({ default: module.EvidenceLabModule })));
 const AcademyModule = React.lazy(() => import('./components/AcademyModule').then((module) => ({ default: module.AcademyModule })));
 const SimulatorModule = React.lazy(() => import('./components/SimulatorModule').then((module) => ({ default: module.SimulatorModule })));
@@ -225,11 +224,6 @@ export default function App() {
         {/* Threat Scanner (Image & Video frame sampling) */}
         {activeTab === 'scanner' && (
           <ScannerModule onTabChange={handleTabChange} />
-        )}
-
-        {/* Link Safety Scanner */}
-        {activeTab === 'link-scanner' && (
-          <LinkScannerModule onTabChange={handleTabChange} />
         )}
 
         {/* Scan History */}

@@ -5,8 +5,7 @@ Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô
 ## Các tính năng
 - **Message & Transaction Scanner:** phân tích rủi ro tin nhắn/giao dịch; Claude giải thích ngữ cảnh, trích xuất khoản tiền và điểm cần xác minh; bộ quy tắc cục bộ có 300 cụm từ/30 nhóm và kiểm tra phép tính, tiền cọc suy ra, luồng tiền vào/ra, điều kiện thanh toán trước bàn giao. Không tự động kết luận lừa đảo.
 - Trang giới thiệu, trang hướng dẫn và Dashboard người dùng.
-- AI Scanner: phân tích ảnh, bài đăng mạng xã hội, khung hình video và nội dung tin nhắn/lừa đảo.
-- Link Scanner: kiểm tra cấu trúc URL và dấu hiệu liên kết đáng ngờ.
+- AI Scanner: phân tích ảnh, khung hình video và nội dung tin nhắn/giao dịch đáng ngờ.
 - Lịch sử quét, lọc và quản lý các lượt quét của tài khoản.
 - Evidence Lab: checklist kiểm chứng độc lập.
 - Học viện an toàn số và thư viện kiến thức.
@@ -17,7 +16,6 @@ Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô
 - Website Editor cho quản trị viên, khảo sát chất lượng, phản hồi kết quả và trạng thái hệ thống.
 - AI engine: chỉ dùng Claude (Anthropic), định tuyến theo tác vụ: Opus 5.5 cho ảnh Deepfake, Face Swap, khung hình video và ca nghi vấn đa tín hiệu phức tạp; Sonnet 5.5 cho tin nhắn, bài đăng, Threat Intelligence và SafeBot.
 - Không có Gemini/OpenRouter/OpenAI/DeepSeek fallback. Nếu Claude lỗi, hết quota hoặc thiếu key, hệ thống trả lỗi rõ ràng và không tạo kết quả AI giả.
-- Link Scanner tiếp tục phân tích cú pháp URL cục bộ, không gửi URL đến nhà cung cấp AI hoặc truy cập máy chủ đích.
 
 ## Phần đã bỏ
 - Mô-đun `ResearchReportModule` và đường dẫn `/app/reports`.
@@ -46,7 +44,7 @@ Mở `http://localhost:3000`. Nếu cổng 3000 hoặc cổng WebSocket HMR 2467
 ## Môi trường
 - `ANTHROPIC_API_KEY` là khóa duy nhất được ứng dụng sử dụng.
 - `ANTHROPIC_OPUS_MODEL=claude-opus-5-5` dành cho phân tích hình ảnh/video và ca nghi vấn phức tạp.
-- `ANTHROPIC_SONNET_MODEL=claude-sonnet-5-5` dành cho tin nhắn, bài đăng, Threat Intelligence và SafeBot.
+- `ANTHROPIC_SONNET_MODEL=claude-sonnet-5-5` dành cho tin nhắn, Threat Intelligence và SafeBot.
 - `ANTHROPIC_MODEL=claude-sonnet-5-5` chỉ là alias tương thích cho model mặc định dạng văn bản.
 - `ANTHROPIC_API_VERSION=2026-10-21` là phiên bản Messages API.
 - Provider được khóa ở Anthropic trong mã máy chủ; biến cũ của Gemini hoặc các nhà cung cấp khác không thể kích hoạt fallback.

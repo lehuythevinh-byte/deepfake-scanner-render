@@ -16,7 +16,6 @@ import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot } from '
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
-import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
@@ -37,7 +36,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 const ALLOWED_VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/webm']);
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ALLOWED_SCAN_MODES = new Set(['image', 'social_post', 'message_scam', 'video_frame', 'link']);
+const ALLOWED_SCAN_MODES = new Set(['image', 'message_scam', 'video_frame']);
 const getValidGeminiModel = (): string => {
   const envModel = (process.env.GEMINI_MODEL || '').trim();
   if (
@@ -186,7 +185,6 @@ function getClaudeModelRouting() {
     videoFrame: ANTHROPIC_SONNET_MODEL,
     complexCases: ANTHROPIC_OPUS_MODEL,
     messageAnalysis: ANTHROPIC_SONNET_MODEL,
-    socialPostAnalysis: ANTHROPIC_SONNET_MODEL,
     safeBot: ANTHROPIC_SONNET_MODEL,
     threatIntelligence: ANTHROPIC_SONNET_MODEL,
   };
@@ -2214,7 +2212,7 @@ const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
     summary: 'Sử dụng dịch vụ rút gọn link để che giấu tên miền lừa đảo, kèm theo tiêu đề giật gân như "Danh sách điểm thi bị lộ" hoặc "Clip bóc phốt lớp mình" để kích thích sự tò mò của học sinh.',
     exampleMessage: 'Ê xem clip bóc phốt vụ ở trường mình sáng nay này: bit.ly/clip-hot-thcs-2026',
     signs: ['Đường link rút gọn không hiển thị tên miền đích', 'Tiêu đề giật gân, khơi gợi tò mò hoặc hoảng sợ', 'Trang đích yêu cầu đăng nhập lại mật khẩu để "xem tiếp"'],
-    safetySteps: ['Dùng công cụ Link Scanner trong ứng dụng để kiểm tra tên miền gốc trước khi bấm', 'Không đăng nhập tài khoản sau khi bấm vào link rút gọn', 'Cảnh báo cho bạn bè nếu thấy tin nhắn dạng này'],
+    safetySteps: ['Không bấm vào liên kết khi chưa xác minh người gửi và tên miền qua kênh chính thức', 'Không đăng nhập tài khoản sau khi bấm vào đường dẫn lạ hoặc rút gọn', 'Cảnh báo cho bạn bè nếu thấy tin nhắn dạng này'],
   },
 ];
 
@@ -2501,7 +2499,6 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     videoDurationSeconds,
     videoFrames,
     contextualNotes = '',
-    postData,
     messageData 
   } = req.body || {};
 
@@ -2596,8 +2593,6 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const hasImage = Boolean(imageBase64 && mimeType && !hasVideo);
     const userTextFields = [
       contextualNotes,
-      postData?.platform, postData?.accountName, postData?.handle, postData?.profileBio,
-      postData?.postCaption, postData?.postLink, postData?.relatedComments,
       messageData?.messageText, messageData?.senderName, messageData?.senderPlatform,
       messageData?.extractedLinks,
     ].filter((value) => typeof value === 'string') as string[];
@@ -2634,8 +2629,6 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     let modeGuidance = '';
     if (hasVideo) {
       modeGuidance = 'Chế độ PHÂN TÍCH NỘI DUNG VIDEO: mô tả những gì thực sự xuất hiện trong các khung hình có timestamp: cảnh, vật thể, hoạt động nhìn thấy, chữ, tài liệu, logo và bối cảnh. Sightengine là hệ thống duy nhất chấm điểm AI-generated/Deepfake; Claude tuyệt đối không tự kết luận hoặc tự chấm điểm hai nhãn đó. Không khẳng định đã phân tích âm thanh.';
-    } else if (scanMode === 'social_post') {
-      modeGuidance = `Chế độ phân tích: BÀI ĐĂNG MẠNG XÃ HỘI (Social Post Scanner). Rà soát dấu hiệu mạo danh người nổi tiếng/tổ chức, quảng cáo lừa đảo, dùng ảnh/video Deepfake tạo lòng tin, ngôn ngữ gây sợ hãi hoặc câu tương tác giật gân, bôi nhọ bạn bè.`;
     } else if (scanMode === 'message_scam') {
       modeGuidance = `Chế độ phân tích: TIN NHẮN & CUỘC GỌI ĐÁNG NGỜ (Message & Scam Scanner). Phân tích mở mọi kiểu thao túng: giả bối cảnh đáng tin, chuỗi liên hệ nhiều bước, chuyển kênh, giả giọng/hình ảnh, tín hiệu kỹ thuật bất thường, khai thác cảm xúc và các biến thể mới chưa có trong mẫu cũ. Không chỉ tìm từ khóa; trích dẫn đúng bằng chứng có trong nội dung.`;
     } else {
@@ -2646,15 +2639,6 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       scanMode: hasVideo ? 'video_frame' : scanMode,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
       video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, samplingStrategy: 'scene_change_plus_time_coverage', claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
-      postData: scanMode === 'social_post' ? {
-        platform: postData?.platform || 'Chưa chỉ định',
-        accountName: postData?.accountName || '',
-        handle: postData?.handle || '',
-        profileBio: postData?.profileBio || '',
-        postCaption: postData?.postCaption || '',
-        postLink: postData?.postLink || '',
-        relatedComments: postData?.relatedComments || '',
-      } : undefined,
       messageData: scanMode === 'message_scam' ? {
         senderName: messageData?.senderName || 'Chưa rõ',
         senderPlatform: messageData?.senderPlatform || 'Zalo / Messenger / SMS',
@@ -3454,312 +3438,6 @@ KHÔNG LÀM:
   }
 });
 
-// Dedicated Link Safety Scanner endpoint (Strictly SSRF-safe; analyzes syntax, brand patterns, homographs, shorteners)
-app.post('/api/link-scan', authRequired, scanRateLimiter, async (req, res) => {
-  const requestStartedAt = performance.now();
-  const { url } = req.body || {};
-
-  if (typeof url !== 'string' || !url.trim()) {
-    return res.status(400).json({ error: 'INVALID_URL', message: 'Vui lòng cung cấp địa chỉ liên kết (URL) cần kiểm tra.' });
-  }
-
-  const rawUrl = url.trim();
-  if (rawUrl.length > 2048) {
-    return res.status(400).json({ error: 'URL_TOO_LONG', message: 'Độ dài URL vượt quá giới hạn an toàn (2048 ký tự).' });
-  }
-
-  let parsedUrl: URL;
-  try {
-    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(rawUrl);
-    parsedUrl = new URL(hasScheme ? rawUrl : `https://${rawUrl}`);
-  } catch {
-    return res.status(400).json({ error: 'MALFORMED_URL', message: 'Định dạng URL không hợp lệ.' });
-  }
-
-  const protocol = parsedUrl.protocol.toLowerCase();
-  if (protocol !== 'http:' && protocol !== 'https:') {
-    return res.status(400).json({ error: 'UNSUPPORTED_PROTOCOL', message: 'Chỉ hỗ trợ liên kết web chuẩn HTTP hoặc HTTPS.' });
-  }
-
-  const hostname = normalizeAnalysisHostname(parsedUrl.hostname);
-  const pathname = parsedUrl.pathname.toLowerCase();
-  const search = parsedUrl.search.toLowerCase();
-  const sensitiveParamKeywords = ['password', 'passwd', 'token', 'otp', 'secret', 'auth_token', 'access_token', 'api_key', 'apikey'];
-  const fullHref = sanitizeUrlForDisplay(parsedUrl, sensitiveParamKeywords);
-
-  const findings: Array<{ type: 'danger' | 'warning' | 'info'; code: string; message: string }> = [];
-  let riskScore = 0;
-  const linkReportId = `LNK-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}${String(new Date().getDate()).padStart(2, '0')}-${randomBytes(3).toString('hex').toUpperCase()}`;
-
-  // 1. SSRF & Private Network Protection (Strict Zero-SSRF Guard)
-  const isLoopback = hostname === 'localhost' || hostname.endsWith('.localhost') || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) || hostname === '::1' || hostname === '[::1]';
-  const isPrivateIpv4 = /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})$/.test(hostname);
-  const isLinkLocalOrMetadata = /^169\.254\.\d{1,3}\.\d{1,3}$/.test(hostname) || hostname.includes('metadata.google.internal') || hostname.includes('instance-data');
-  const isUnspecified = hostname === '0.0.0.0' || hostname === '255.255.255.255';
-  
-  if (isLoopback || isPrivateIpv4 || isLinkLocalOrMetadata || isUnspecified) {
-    riskScore += 90;
-    findings.push({
-      type: 'danger',
-      code: 'SSRF_INTERNAL_TARGET_BLOCKED',
-      message: 'CẢNH BÁO SSRF: Địa chỉ trỏ tới mạng nội bộ, loopback hoặc dịch vụ đám mây metadata của máy chủ. Yêu cầu phân tích đã kích hoạt bộ lọc bảo vệ và cảnh báo nguy hiểm.',
-    });
-  }
-
-  // 1b. Dangerous non-standard internal ports
-  const port = parsedUrl.port ? Number(parsedUrl.port) : (protocol === 'https:' ? 443 : 80);
-  const dangerousPorts = new Set([21, 22, 23, 25, 53, 110, 143, 3306, 5432, 6379, 9200, 27017, 11211]);
-  if (dangerousPorts.has(port)) {
-    riskScore += 50;
-    findings.push({
-      type: 'danger',
-      code: 'UNSAFE_PORT_TARGET',
-      message: `Cổng dịch vụ (:${port}) là cổng nội bộ/cơ sở dữ liệu nhạy cảm, không phải cổng web chuẩn. Nguy cơ tấn công dò cổng (Port Scanning).`,
-    });
-  }
-
-  // 1c. Check raw IP host
-  const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
-  const isIpv6 = /^\[?[a-fA-F0-9:]+\]?$/.test(hostname) && hostname.includes(':');
-  const isIpHost = isIpv4 || isIpv6;
-  if (isIpHost && !isLoopback && !isPrivateIpv4 && !isLinkLocalOrMetadata) {
-    riskScore += 45;
-    findings.push({
-      type: 'danger',
-      code: 'IP_ADDRESS_HOST',
-      message: 'Địa chỉ máy chủ là địa chỉ IP thô thay vì tên miền chuẩn. Kẻ xấu thường dùng cách này để né bộ lọc an toàn.',
-    });
-  }
-
-  // 2. Punycode / IDN Homograph check
-  const isPunycode = hostname.includes('xn--');
-  if (isPunycode) {
-    riskScore += 40;
-    findings.push({
-      type: 'danger',
-      code: 'HOMOGRAPH_PUNYCODE',
-      message: 'Tên miền sử dụng ký tự Punycode (IDN). Rất nhiều chiến dịch lừa đảo dùng kỹ thuật này để giả mạo giao diện trang chính thống.',
-    });
-  }
-
-  // 3. Known link shorteners
-  const shortenerDomains = new Set([
-    'bit.ly', 'tinyurl.com', 'cutt.ly', 't.co', 'rb.gy', 'rebrand.ly', 'is.gd', 'goo.gl', 'ow.ly',
-    's.id', 'gg.gg', 'shorturl.at', 'bl.ink', 'adf.ly', 'bc.vc', 'linktr.ee', 'taplink.cc'
-  ]);
-  const isShortener = shortenerDomains.has(hostname) || Array.from(shortenerDomains).some(s => hostname.endsWith('.' + s));
-  if (isShortener) {
-    riskScore += 25;
-    findings.push({
-      type: 'warning',
-      code: 'URL_SHORTENER',
-      message: 'Liên kết sử dụng dịch vụ rút gọn link, làm ẩn tên miền thực tế. Tuyệt đối không nhập thông tin hoặc tải file khi chưa biết đích đến thực sự.',
-    });
-  }
-
-  // 4. Suspicious TLD check
-  const suspiciousTlds = new Set(['.tk', '.ml', '.ga', '.cf', '.gq', '.top', '.xyz', '.buzz', '.click', '.club', '.work', '.date', '.loan', '.racing', '.rest', '.quest']);
-  const matchedTld = Array.from(suspiciousTlds).find(tld => hostname.endsWith(tld));
-  const tldParts = hostname.split('.');
-  const tld = tldParts.length > 1 ? '.' + tldParts.slice(-1)[0] : '';
-  if (matchedTld) {
-    riskScore += 20;
-    findings.push({
-      type: 'warning',
-      code: 'SUSPICIOUS_TLD',
-      message: `Đuôi tên miền (${matchedTld}) thường xuất hiện trong các chiến dịch spam, phát tán phần mềm độc hại hoặc trang mồi câu lừa đảo.`,
-    });
-  }
-
-  // 5. Brand Spoofing Keywords in domain or path
-  const brandKeywords = [
-    { key: 'facebook', name: 'Facebook' },
-    { key: 'fb', name: 'Facebook' },
-    { key: 'zalo', name: 'Zalo' },
-    { key: 'tiktok', name: 'TikTok' },
-    { key: 'telegram', name: 'Telegram' },
-    { key: 'instagram', name: 'Instagram' },
-    { key: 'vietcombank', name: 'Vietcombank' },
-    { key: 'vcb', name: 'Vietcombank' },
-    { key: 'mbbank', name: 'MB Bank' },
-    { key: 'techcombank', name: 'Techcombank' },
-    { key: 'bidv', name: 'BIDV' },
-    { key: 'agribank', name: 'Agribank' },
-    { key: 'acb', name: 'ACB' },
-    { key: 'vpbank', name: 'VPBank' },
-    { key: 'vnpay', name: 'VNPay' },
-    { key: 'momo', name: 'MoMo' },
-  ];
-
-  const officialDomains: Record<string, string[]> = {
-    facebook: ['facebook.com', 'fb.com', 'messenger.com'],
-    fb: ['fb.com', 'facebook.com'],
-    zalo: ['zalo.me', 'zaloapp.com'],
-    tiktok: ['tiktok.com'],
-    telegram: ['telegram.org', 't.me'],
-    instagram: ['instagram.com'],
-    vietcombank: ['vietcombank.com.vn'],
-    vcb: ['vietcombank.com.vn'],
-    mbbank: ['mbbank.com.vn'],
-    techcombank: ['techcombank.com', 'techcombank.com.vn'],
-    bidv: ['bidv.com.vn'],
-    agribank: ['agribank.com.vn'],
-    acb: ['acb.com.vn'],
-    vpbank: ['vpbank.com.vn'],
-    vnpay: ['vnpay.vn'],
-    momo: ['momo.vn'],
-  };
-
-  let hasSuspiciousKeywords = false;
-  for (const brand of brandKeywords) {
-    const isMentionedInHost = hostnameHasBrandToken(hostname, brand.key);
-    if (isMentionedInHost && !findings.some((finding) => finding.code === 'BRAND_IMPERSONATION' && finding.message.includes('"' + brand.name + '"'))) {
-      const allowed = officialDomains[brand.key] || [];
-      const isOfficial = allowed.some(domain => hostname === domain || hostname.endsWith('.' + domain));
-      if (!isOfficial) {
-        hasSuspiciousKeywords = true;
-        riskScore += 40;
-        findings.push({
-          type: 'danger',
-          code: 'BRAND_IMPERSONATION',
-          message: `Tên miền chứa từ khóa thương hiệu "${brand.name}" nhưng không thuộc hệ thống tên miền chính thức (${allowed.join(', ')}). Nguy cơ cao là trang mạo danh đánh cắp tài khoản.`,
-        });
-      }
-    }
-  }
-
-  // 6. Suspicious Scam/Phishing Actions in URL
-  const phishingPathKeywords = [
-    'login', 'dang-nhap', 'verify', 'xac-thuc', 'xac-minh', 'otp', 'pass', 'security', 'bao-mat',
-    'nap-the', 'napthe', 'nhan-qua', 'nhanqua', 'binh-chon', 'binhchon', 'vote', 'vote-idol', 'nhan-tien',
-    'tro-cap', 'ho-tro', 'claim', 'free-gift', 'free-skin', 'tang-qua', 'khoa-tai-khoan'
-  ];
-  const matchedPathKeywords = findUrlIntentKeywords(hostname, pathname, search, phishingPathKeywords);
-  if (matchedPathKeywords.length > 0) {
-    hasSuspiciousKeywords = true;
-    const pathIntentRisk = classifyUrlIntentKeywordRisk(matchedPathKeywords);
-    const highRiskIntent = pathIntentRisk === 'high';
-    riskScore += highRiskIntent ? 25 : 10;
-    findings.push({
-      type: highRiskIntent ? 'warning' : 'info',
-      code: highRiskIntent ? 'PHISHING_INTENT_KEYWORDS' : 'CONTEXTUAL_URL_KEYWORDS',
-      message: highRiskIntent
-        ? `Đường dẫn chứa từ khóa thường gặp trong lời mời nhận quà, yêu cầu OTP hoặc thao tác bất thường: [${matchedPathKeywords.join(', ')}]. Đây là tín hiệu cảnh báo cần đối chiếu với nguồn gửi và nội dung thực tế.`
-        : `Đường dẫn có từ khóa ngữ cảnh như [${matchedPathKeywords.join(', ')}]. Những từ này cũng xuất hiện trong trang đăng nhập hoặc xác minh hợp lệ, nên riêng chúng không đủ để kết luận liên kết lừa đảo.`,
-    });
-  }
-
-  // 7. Sensitive query parameters
-  const hasSensitiveParams = hasSensitiveQueryParameter(parsedUrl.search, sensitiveParamKeywords);
-  if (hasSensitiveParams) {
-    riskScore += 30;
-    findings.push({
-      type: 'danger',
-      code: 'SENSITIVE_PARAM_EXPOSURE',
-      message: 'URL chứa tham số truy vấn nhạy cảm (mật khẩu/mã/token) trực tiếp trên thanh địa chỉ. Nguy cơ bị lộ bí mật hoặc đường link kích hoạt bất thường.',
-    });
-  }
-
-  // A URL can visually impersonate a trusted host by placing credentials before it.
-  if (urlContainsCredentials(parsedUrl)) {
-    riskScore += 30;
-    findings.push({
-      type: 'danger',
-      code: 'URL_EMBEDDED_CREDENTIALS',
-      message: 'Đường dẫn có username hoặc password nằm trước tên miền. Phần thông tin này đã được ẩn khỏi kết quả hiển thị.',
-    });
-  }
-
-  // 9. Protocol warning (HTTP instead of HTTPS)
-  if (protocol === 'http:') {
-    riskScore += 15;
-    findings.push({
-      type: 'warning',
-      code: 'INSECURE_HTTP',
-      message: 'Kết nối sử dụng giao thức HTTP chưa mã hóa (không có SSL/TLS). Dữ liệu gửi đi có thể bị chặn hoặc giả mạo trên đường truyền.',
-    });
-  }
-
-  // Determine overall risk level
-  const clampedScore = Math.min(100, Math.max(0, riskScore));
-  let riskLevel: 'safe' | 'suspicious' | 'dangerous' = 'safe';
-  if (clampedScore >= 50) {
-    riskLevel = 'dangerous';
-  } else if (clampedScore >= 20) {
-    riskLevel = 'suspicious';
-  } else {
-    riskLevel = 'safe';
-    if (findings.length === 0) {
-      findings.push({
-        type: 'info',
-        code: 'NO_OBVIOUS_RISK',
-        message: 'Không phát hiện bất thường rõ rệt về cú pháp, tên miền, rút gọn link hoặc từ khóa mạo danh thương hiệu phổ biến.',
-      });
-    }
-  }
-
-  const recommendations: string[] = [];
-  if (riskLevel === 'dangerous') {
-    recommendations.push('KHÔNG nhấp vào liên kết này hoặc tiếp tục truy cập.');
-    recommendations.push('Tuyệt đối KHÔNG đăng nhập tài khoản mạng xã hội hay nhập thông tin ngân hàng/ví điện tử.');
-    recommendations.push('Chụp lại màn hình tin nhắn chứa link và báo ngay với cha mẹ, thầy cô hoặc đầu số 156/5656.');
-  } else if (riskLevel === 'suspicious') {
-    recommendations.push('Cẩn trọng cao độ: Không cung cấp mã OTP, số điện thoại hoặc mật khẩu.');
-    recommendations.push('Nếu link được gửi từ bạn bè, hãy gọi điện thoại trực tiếp xác nhận xem tài khoản của bạn có bị chiếm quyền không.');
-    recommendations.push('Tìm kiếm trực tiếp trên trang chủ chính thức thay vì bấm vào liên kết nhận được.');
-  } else {
-    recommendations.push('Vẫn duy trì cảnh giác: Không nhập mật khẩu ở các trang không phải do bạn chủ động tìm kiếm.');
-    recommendations.push('Bật xác thực 2 bước (2FA) cho toàn bộ tài khoản mạng xã hội và email.');
-  }
-
-  const totalMs = Math.round(performance.now() - requestStartedAt);
-  const analyzedIso = new Date().toISOString();
-
-  const summary = riskLevel === 'dangerous'
-    ? `CẢNH BÁO NGUY HIỂM: Đường link có ${findings.filter(f => f.type === 'danger').length} dấu hiệu đe dọa nghiêm trọng. Khả năng cao là bẫy lừa đảo hoặc mã độc.`
-    : riskLevel === 'suspicious'
-    ? `CẢNH GIÁC CAO: Phát hiện các đặc điểm đáng ngờ (rút gọn link, tên miền lạ hoặc từ khóa nhạy cảm). Cần kiểm chứng cẩn trọng trước khi mở.`
-    : `MỨC ĐỘ RỦI RO THẤP: Cú pháp và cấu trúc tên miền không biểu hiện các dấu hiệu lừa đảo phổ biến. Vẫn cần tự bảo vệ thông tin cá nhân.`;
-
-  await recordScanAudit(req, 'link_scan', 'heuristic_syntax', null, totalMs, {
-    reportId: linkReportId,
-    status: 'completed',
-    riskLevel,
-    summaryLabel: summary,
-    fileName: hostname,
-  });
-
-  res.json({
-    success: true,
-    reportId: linkReportId,
-    taskState: 'completed',
-    data: {
-      reportId: linkReportId,
-      taskState: 'completed',
-      url: fullHref,
-      normalizedUrl: fullHref,
-      protocol: protocol.replace(':', ''),
-      hostname,
-      riskLevel,
-      score: clampedScore,
-      summary,
-      findings,
-      domainChecks: {
-        isPunycode,
-        isIpHost,
-        isShortener,
-        hasSuspiciousKeywords,
-        hasSensitiveParams,
-        tld,
-      },
-      recommendations,
-      disclaimer: 'Hệ thống đánh giá tĩnh dựa trên phân tích cú pháp, danh sách tên miền và mẫu giả mạo phổ biến, không thực hiện truy cập thực tế đến máy chủ đích (bảo đảm an toàn tuyệt đối). Kết quả mang tính hỗ trợ kỹ năng, hãy luôn kiểm chứng đa kênh.',
-    },
-    analyzedAt: analyzedIso,
-    totalMs,
-  });
-});
-
 // SafeBot AI Chat endpoint
 app.post('/api/chat', authRequired, chatRateLimiter, async (req, res) => {
   const chatStartedAt = performance.now();
@@ -3811,7 +3489,7 @@ TRUNG THỰC VÀ AN TOÀN:
 - Đường dây hỗ trợ chính thức (chỉ nhắc khi liên quan): Tổng đài Quốc gia Bảo vệ Trẻ em 111 (miễn phí 24/7); cảnh báo lừa đảo/tin nhắn rác: 156 hoặc 5656; công an gần nhất khi bị tống tiền hoặc chiếm đoạt tài sản.
 - Bạn là trợ lý hỗ trợ kỹ năng, không phải cơ quan điều tra hay chuyên gia tâm lý lâm sàng. Không khuyên đối đầu với kẻ xấu. Không yêu cầu người dùng gửi mật khẩu, mã OTP hay thông tin riêng tư.
 
-Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này không?" -> "Khoan bấm nhé! 🔎 Kiểm tra tên miền và người gửi trước đã. Bạn gửi link vào Link Scanner để xem dấu hiệu đáng ngờ; kết quả chỉ giúp đánh giá rủi ro, không đảm bảo an toàn tuyệt đối."`;
+Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này không?" -> "Khoan bấm nhé! 🔎 Kiểm tra tên miền và người gửi trước đã. Đừng mở liên kết vội. Hãy xác minh người gửi và tên miền qua website hoặc số liên hệ chính thức; kết quả kiểm tra chỉ hỗ trợ đánh giá rủi ro, không bảo đảm an toàn tuyệt đối."`;
 
     const chatMessages: AiMessage[] = recentMessages.map((message: { role: string; content: string }) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
