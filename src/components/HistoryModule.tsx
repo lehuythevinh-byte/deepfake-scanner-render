@@ -277,12 +277,6 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
             >
               Quét ảnh / video ngay
             </button>
-            <button
-              onClick={() => onTabChange('link-scanner')}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition cursor-pointer"
-            >
-              Quét liên kết
-            </button>
           </div>
         </div>
       ) : (
