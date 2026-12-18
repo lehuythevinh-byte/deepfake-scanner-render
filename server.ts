@@ -3105,29 +3105,29 @@ KHÔNG LÀM:
       parsedData.documentIntegrityChecks = mediaForensics.integrityChecks;
       parsedData.videoFrameAnalyses = mediaForensics.videoFrameAnalyses;
       parsedData.evidenceReport = mediaForensics.evidenceReport;
-      const contextAnalysis = normalizeContextIntelligence(parsedData.contextAnalysis, {
+      const contextAnalysis = normalizeContextIntelligence(claudeMediaAvailable ? parsedData.contextAnalysis : null, {
         mediaType: hasVideo ? 'video' : 'image',
-        fallbackDescription: [
+        fallbackDescription: claudeMediaAvailable ? [
           rawContent.description, rawContent.sceneContext,
           Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Chữ đọc được: ' + rawContent.visibleText.join(' · ') : '',
           Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Đối tượng chính: ' + rawContent.objectsAndEntities.join(', ') : '',
           parsedData.summary,
-        ].filter((value) => typeof value === 'string' && value.trim()).join(' '),
-        userQuestion: typeof contextualNotes === 'string' ? contextualNotes : '',
+        ].filter((value) => typeof value === 'string' && value.trim()).join(' ') : '',
+        userQuestion: claudeMediaAvailable && typeof contextualNotes === 'string' ? contextualNotes : '',
       });
       parsedData.contextAnalysis = contextAnalysis;
       const list = (value: any, _max?: number) => Array.isArray(value)
         ? value.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim())
         : [];
-      const rawFindings = Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections : [];
+      const rawFindings = claudeMediaAvailable && Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections : [];
       const claudeContent = {
-        contentType: String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')),
+        contentType: claudeMediaAvailable ? String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')) : '',
         description: claudeMediaAvailable
           ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.join(', ') : ''))
           : 'Claude chưa trả về phần đọc nội dung/OCR có cấu trúc trong lượt này; kết quả detector Sightengine được giữ riêng.',
-        sceneContext: String(rawContent.sceneContext || ''),
-        objectsAndEntities: list(rawContent.objectsAndEntities, 6),
-        visibleText: list(rawContent.visibleText, 5),
+        sceneContext: claudeMediaAvailable ? String(rawContent.sceneContext || '') : '',
+        objectsAndEntities: claudeMediaAvailable ? list(rawContent.objectsAndEntities, 6) : [],
+        visibleText: claudeMediaAvailable ? list(rawContent.visibleText, 5) : [],
         additionalDetections: rawFindings.map((item: any) => ({
           category: String(item?.category || 'Dấu hiệu cần kiểm tra'),
           status: ['detected', 'needs_verification', 'not_observed'].includes(String(item?.status))
@@ -3137,12 +3137,12 @@ KHÔNG LÀM:
           recommendation: String(item?.recommendation || ''),
         })).filter((item: any) => item.evidence || item.explanation),
         privacyExposure: {
-          detected: Boolean(rawContent.privacyExposure?.detected),
-          categories: list(rawContent.privacyExposure?.categories, 5),
-          note: String(rawContent.privacyExposure?.note || ''),
+          detected: Boolean(claudeMediaAvailable && rawContent.privacyExposure?.detected),
+          categories: claudeMediaAvailable ? list(rawContent.privacyExposure?.categories, 5) : [],
+          note: claudeMediaAvailable ? String(rawContent.privacyExposure?.note || '') : '',
         },
-        unverifiedClaims: list(rawContent.unverifiedClaims, 3),
-        recommendedChecks: list(rawContent.recommendedChecks, 3),
+        unverifiedClaims: claudeMediaAvailable ? list(rawContent.unverifiedClaims, 3) : [],
+        recommendedChecks: claudeMediaAvailable ? list(rawContent.recommendedChecks, 3) : [],
         visualRegions: mediaForensics.visualRegions,
       };
       parsedData.imageContentAnalysis = claudeContent;
