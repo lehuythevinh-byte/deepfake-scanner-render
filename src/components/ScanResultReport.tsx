@@ -349,6 +349,8 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
   const privacy = content?.privacyExposure;
   const privacyDetected = Boolean(privacy?.detected && (textList(privacy?.categories).length || textValue(privacy?.note)));
   const provenance = result.mediaProvenance;
+  const engineComparison = result.providerComparison;
+  const evidenceCoverage = result.evidenceReport?.evidenceCoverage || 'insufficient';
   const videoReviewRanges = result.videoEvidence?.reviewRanges || [];
   const videoStrongRanges = result.videoEvidence?.strongRanges || [];
   const contextFlags = textList(context?.riskAssessment?.flags);
@@ -713,6 +715,35 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
               ))}
             </div>
           )}
+        </ReportSection>
+      )}
+
+      {engineComparison && (
+        <ReportSection title="Vai trò và độ phủ bộ phân tích" icon={<ScanEye className="h-4 w-4" />} subtitle="Hai engine có nhiệm vụ riêng; không cộng điểm theo cách thay thế lẫn nhau.">
+          <div className="rounded-xl border border-slate-700/70 bg-slate-900/50 p-3.5">
+            <p className="text-xs font-semibold leading-relaxed text-slate-100">{engineComparison.label}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-700/70 bg-slate-950/45 p-3">
+                <p className="text-[11px] font-extrabold text-cyan-100">Sightengine · Detector media</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Kiểm tra tín hiệu AI-generated và thao túng khuôn mặt/Deepfake.</p>
+                <p className="mt-2 text-[10px] text-slate-400">{engineComparison.sightengine?.status === 'completed' ? 'Có phản hồi detector' : 'Chưa có phản hồi detector đầy đủ'}</p>
+              </div>
+              <div className="rounded-lg border border-slate-700/70 bg-slate-950/45 p-3">
+                <p className="text-[11px] font-extrabold text-violet-100">Claude · Phân tích nội dung</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Đọc chữ/OCR, mô tả nội dung nhìn thấy, đối tượng và ngữ cảnh.</p>
+                <p className="mt-2 text-[10px] text-slate-400">{engineComparison.claude?.status === 'completed' ? 'Đã trả phần đọc nội dung' : 'Chưa có phần đọc nội dung hoàn chỉnh'}</p>
+              </div>
+            </div>
+            <div className="mt-3 rounded-lg border border-slate-700/60 bg-slate-950/35 p-3">
+              <p className="text-[11px] font-bold text-white">Độ phủ dữ liệu: {evidenceCoverage === 'two_engine_review' ? 'Đủ dữ liệu từ hai vai trò' : evidenceCoverage === 'partial_review' ? 'Đang ở mức kiểm tra một phần' : 'Chưa đủ dữ liệu'}</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{engineComparison.note}</p>
+              {result.evidenceReport?.limitations?.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-400">
+                  {result.evidenceReport.limitations.slice(0, 3).map((item, index) => <li key={index}>• {item}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
         </ReportSection>
       )}
 
