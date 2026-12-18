@@ -105,7 +105,7 @@ export function buildMediaForensicsReport(options={}) {
       'Dấu hiệu ghép/chỉnh sửa của Claude là nhận định thị giác định tính; không thay thế metadata hoặc file gốc.',
       ...(isVideo?['Video được đánh giá tại các khung hình đã lấy mẫu; không đồng nghĩa mọi frame đã được xem.']:[]),
       ...(!detectorHasAnyData?['Không có điểm detector Sightengine hợp lệ trong lượt quét này.']:[]),
-      ...(detectorHasAnyData&&!detectorHasCompleteData?['Sightengine chỉ trả một phần tín hiệu detector; không được xem phần còn thiếu là kết quả âm tính.']:[]),
+      ...(detectorHasAnyData&&!detectorHasCompleteData?['Sightengine thiếu một phần tín hiệu detector; không được xem dữ liệu thiếu là kết quả âm tính.']:[]),
       ...(!claudeReady?['Claude không hoàn tất phần đọc nội dung có cấu trúc trong lượt quét này.']:[])
     ]
   };
