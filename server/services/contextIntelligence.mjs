@@ -89,9 +89,8 @@ export function normalizeContextIntelligence(raw, options = {}) {
   const riskLevel = ['none', 'low', 'medium', 'high', 'unverified'].includes(String(raw?.riskAssessment?.level))
     ? String(raw.riskAssessment.level)
     : 'unverified';
-  const suitabilityStatus = ['appropriate', 'caution', 'not_appropriate', 'unverified'].includes(String(raw?.studentSuitability?.status))
-    ? String(raw.studentSuitability.status)
-    : 'unverified';
+  const suitabilityStatusIsValid = ['appropriate', 'caution', 'not_appropriate', 'unverified'].includes(String(raw?.studentSuitability?.status));
+  const suitabilityStatus = suitabilityStatusIsValid ? String(raw.studentSuitability.status) : 'unverified';
 
   return {
     contentCategory: cleanText(raw?.contentCategory, 70) || (options.mediaType === 'video' ? 'Video' : 'Ảnh'),
@@ -155,7 +154,7 @@ export function normalizeContextIntelligence(raw, options = {}) {
     },
     studentSuitability: {
       status: suitabilityStatus,
-      rationale: cleanText(raw?.studentSuitability?.rationale, 360)
+      rationale: (suitabilityStatusIsValid ? cleanText(raw?.studentSuitability?.rationale, 360) : '')
         || 'Chưa đủ dữ liệu để xác định mức độ phù hợp với học sinh THCS.',
       concerns: cleanList(raw?.studentSuitability?.concerns, 3),
     },
