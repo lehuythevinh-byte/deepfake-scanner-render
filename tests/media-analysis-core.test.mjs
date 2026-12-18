@@ -59,7 +59,7 @@ test('uses Sightengine for AI/Deepfake verdict and does not let Claude overrule 
 
 test('content risk can be suspicious only when its supporting quote was grounded first', () => {
   assert.equal(combineMediaVerdict({ hasGroundedContentRisk: true }).status, 'suspicious');
-  assert.equal(combineMediaVerdict({ hasReviewCue: true }).status, 'inconclusive');
+  assert.equal(combineMediaVerdict({ hasReviewCue: true, claudeAvailable: true }).status, 'inconclusive');
 });
 
 test('requires both engines and complete detector data before saying no warning was found', () => {
