@@ -2671,12 +2671,17 @@ NGUYÊN TẮC:
 - Ưu tiên nội dung chính, chữ quan trọng, con số, đơn vị tiền, ngày giờ, các bên theo vai trò và hành động. OCR phải trung thực; phần mờ ghi rõ không đọc được.
 - Tách khoản tiền nhìn thấy trực tiếp và khoản suy ra. Chỉ tính khi đủ dữ kiện; không gộp khoản thu và chi ngược chiều.
 - Dấu hiệu chỉnh sửa phải gắn với chi tiết trực quan. Mạo danh/lừa đảo phải có bằng chứng cụ thể hoặc trích dẫn đúng; không kết luận chỉ vì có tiền hay lời thúc giục.
+- Đánh giá riêng mức phù hợp với học sinh THCS: appropriate (phù hợp), caution (cần người lớn hướng dẫn), not_appropriate (không phù hợp), unverified (thiếu dữ kiện). Xét nội dung và rủi ro thực tế; không nhầm “được phép học cách phòng tránh” với “nên làm theo yêu cầu trong nội dung”.
+- Hướng dẫn hành động phải cụ thể, theo thứ tự: dừng việc gì; xác minh với ai/bằng cách nào; bảo vệ tài khoản/dữ liệu ra sao; khi nào cần báo cha mẹ, giáo viên hoặc cơ quan hỗ trợ. Mỗi bước dùng động từ rõ ràng, tránh lời khuyên chung chung.
 - Video chỉ mô tả khung hình được gửi, không khẳng định đã xem âm thanh hoặc mọi khoảnh khắc.
 - Không tìm web, thêm tình huống, bịa bằng chứng, nhận diện danh tính hoặc suy đoán thuộc tính nhạy cảm.
 
 ĐẦU RA JSON:
 - Chỉ trả JSON đúng schema, tiếng Việt ngắn gọn. Summary và executiveSummary tối đa 2 câu, nêu kết luận/nội dung chính trước.
 - Giữ chi tiết có giá trị; giới hạn tối đa: 6 đối tượng, 8 dòng chữ quan trọng, 5 phát hiện bổ sung, 8 dữ kiện chính, 5 bên tham gia, 6 mốc diễn biến, 5 điểm chưa nhất quán, 4 hành động và 3 câu hỏi mở.
+- riskAssessment.level: high khi có bằng chứng mạnh và cụ thể; medium khi có dấu hiệu cần xác minh; low/none khi dữ liệu chưa cho thấy rủi ro rõ; unverified khi thiếu căn cứ. Không gán high chỉ vì nội dung có nhắc đến tiền.
+- Luôn trả contextAnalysis.riskAssessment và contextAnalysis.studentSuitability. Nếu thiếu căn cứ, dùng unverified; không tự cho là an toàn hoặc phù hợp.
+- actionGuidance.step2Verify, step3Protect và step4GetHelp nên có 1–3 hành động cụ thể mỗi nhóm; hướng dẫn phù hợp với học sinh THCS.
 - Mảng không có phát hiện để rỗng. exactQuotes phải khớp nguyên văn dữ liệu. Tọa độ vùng ảnh (0–1000) chỉ tạo khi xác định rõ.
 - Không biến dữ liệu thiếu thành kết luận âm tính; nói rõ giới hạn khi ảnh/video không đọc được.`;
 
@@ -2699,6 +2704,42 @@ ${JSON.stringify(analysisEvidence)}`;
             overallStatus: { type: Type.STRING },
             overallStatusLabel: { type: Type.STRING },
             summary: { type: Type.STRING },
+            contextAnalysis: {
+              type: Type.OBJECT,
+              properties: {
+                contentCategory: { type: Type.STRING },
+                title: { type: Type.STRING },
+                primaryTopic: { type: Type.STRING },
+                executiveSummary: { type: Type.STRING },
+                userQuestionAnswer: { type: Type.STRING },
+                riskAssessment: {
+                  type: Type.OBJECT,
+                  properties: {
+                    level: { type: Type.STRING },
+                    rationale: { type: Type.STRING },
+                    flags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                },
+                studentSuitability: {
+                  type: Type.OBJECT,
+                  properties: {
+                    status: { type: Type.STRING },
+                    rationale: { type: Type.STRING },
+                    concerns: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  },
+                },
+                keyFacts: {
+                  type: Type.ARRAY,
+                  items: { type: Type.OBJECT, properties: {
+                    label: { type: Type.STRING }, value: { type: Type.STRING }, evidence: { type: Type.STRING },
+                    sourceType: { type: Type.STRING }, priority: { type: Type.STRING },
+                  } },
+                },
+                recommendedActions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                openQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['executiveSummary', 'riskAssessment', 'studentSuitability', 'recommendedActions'],
+            },
             matchedScenarioCodes: {
               type: Type.ARRAY,
               items: { type: Type.STRING },
@@ -2859,6 +2900,7 @@ ${JSON.stringify(analysisEvidence)}`;
             'overallStatus',
             'overallStatusLabel',
             'summary',
+            'contextAnalysis',
             'matchedScenarioCodes',
             'imageAuthenticity',
             'imageContentAnalysis',
@@ -2967,9 +3009,28 @@ ${JSON.stringify(analysisEvidence)}`;
               level: { type: Type.STRING }, rationale: { type: Type.STRING },
               flags: { type: Type.ARRAY, items: { type: Type.STRING } },
             } },
+            studentSuitability: {
+              type: Type.OBJECT,
+              properties: {
+                status: { type: Type.STRING },
+                rationale: { type: Type.STRING },
+                concerns: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+            },
             recommendedActions: { type: Type.ARRAY, items: { type: Type.STRING } },
             openQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
+          required: ['riskAssessment', 'studentSuitability', 'recommendedActions'],
+        },
+        actionGuidance: {
+          type: Type.OBJECT,
+          properties: {
+            step1Stop: { type: Type.STRING },
+            step2Verify: { type: Type.ARRAY, items: { type: Type.STRING } },
+            step3Protect: { type: Type.ARRAY, items: { type: Type.STRING } },
+            step4GetHelp: { type: Type.ARRAY, items: { type: Type.STRING } },
+          },
+          required: ['step1Stop', 'step2Verify', 'step3Protect', 'step4GetHelp'],
         },
         scamRisks: { type: Type.OBJECT, properties: {
           detected: { type: Type.BOOLEAN }, riskLevel: { type: Type.STRING }, title: { type: Type.STRING },
@@ -2995,7 +3056,7 @@ ${JSON.stringify(analysisEvidence)}`;
           unverifiedGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
         } },
       },
-      required: ['summary', 'imageContentAnalysis', 'sourcesAndEvidence'],
+      required: ['summary', 'imageContentAnalysis', 'contextAnalysis', 'actionGuidance', 'sourcesAndEvidence'],
     };
 
     const sightenginePromise = (async () => {
@@ -3308,7 +3369,13 @@ ${JSON.stringify(analysisEvidence)}`;
         evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
       };
     } else {
+      const rawTextContext = parsedData.contextAnalysis;
       parsedData = normalizeThreatScanResult(parsedData, scanMode, []);
+      parsedData.contextAnalysis = normalizeContextIntelligence(rawTextContext, {
+        mediaType: 'text',
+        fallbackDescription: parsedData.summary,
+        userQuestion: typeof contextualNotes === 'string' ? contextualNotes : '',
+      });
       const textPrivacy = detectPersonalDataExposure([...userTextFields, contextualNotes], [scanMode]);
       parsedData.privacyExposure = textPrivacy;
       if (textPrivacy.detected) {

@@ -78,3 +78,22 @@ test('invalid and oversized model values are safely discarded', () => {
   assert.equal(result.financialAnalysis.calculations[0].calculatedResult, null);
   assert.equal(result.financialAnalysis.calculations[0].validation, 'not_checkable');
 });
+
+
+test('normalizes THCS suitability and defaults unsupported values to unverified', () => {
+  const assessed = normalizeContextIntelligence({
+    studentSuitability: {
+      status: 'caution',
+      rationale: 'Có yêu cầu chuyển tiền gấp; học sinh cần người lớn hỗ trợ xác minh.',
+      concerns: ['Yêu cầu thanh toán khẩn cấp', 'Người gửi chưa được xác minh'],
+    },
+  });
+  assert.equal(assessed.studentSuitability.status, 'caution');
+  assert.equal(assessed.studentSuitability.concerns.length, 2);
+
+  const unknown = normalizeContextIntelligence({
+    studentSuitability: { status: 'safe_for_everyone', rationale: 'Tự nhận là an toàn.' },
+  });
+  assert.equal(unknown.studentSuitability.status, 'unverified');
+  assert.match(unknown.studentSuitability.rationale, /Chưa đủ dữ liệu/);
+});

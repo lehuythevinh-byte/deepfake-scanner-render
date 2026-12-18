@@ -89,6 +89,9 @@ export function normalizeContextIntelligence(raw, options = {}) {
   const riskLevel = ['none', 'low', 'medium', 'high', 'unverified'].includes(String(raw?.riskAssessment?.level))
     ? String(raw.riskAssessment.level)
     : 'unverified';
+  const suitabilityStatus = ['appropriate', 'caution', 'not_appropriate', 'unverified'].includes(String(raw?.studentSuitability?.status))
+    ? String(raw.studentSuitability.status)
+    : 'unverified';
 
   return {
     contentCategory: cleanText(raw?.contentCategory, 70) || (options.mediaType === 'video' ? 'Video' : 'Ảnh'),
@@ -149,6 +152,12 @@ export function normalizeContextIntelligence(raw, options = {}) {
       rationale: cleanText(raw?.riskAssessment?.rationale, 1200)
         || 'Chưa có đủ căn cứ để đánh giá rủi ro ngữ cảnh.',
       flags: cleanList(raw?.riskAssessment?.flags, 5),
+    },
+    studentSuitability: {
+      status: suitabilityStatus,
+      rationale: cleanText(raw?.studentSuitability?.rationale, 360)
+        || 'Chưa đủ dữ liệu để xác định mức độ phù hợp với học sinh THCS.',
+      concerns: cleanList(raw?.studentSuitability?.concerns, 3),
     },
     recommendedActions: cleanList(raw?.recommendedActions, 4),
     openQuestions: cleanList(raw?.openQuestions, 4),
