@@ -217,12 +217,15 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
   input.forEach((frame, index) => {
     const rawTimestamp = frame?.timestampSeconds;
     const timestamp = Number(rawTimestamp);
-    if (typeof rawTimestamp !== 'number' || !Number.isFinite(timestamp) || timestamp < 0 || timestamp > duration) {
+    const timestampIsNumber = typeof rawTimestamp === 'number' && Number.isFinite(timestamp);
+    if (!timestampIsNumber) {
+      errors.push({ code: 'VIDEO_FRAME_TIMESTAMP_INVALID', index: index + 1 });
+    } else if (timestamp < 0 || timestamp > duration) {
       errors.push({ code: 'VIDEO_FRAME_TIMESTAMP_OUT_OF_RANGE', index: index + 1 });
     } else if (timestamp <= previousTimestamp) {
       errors.push({ code: 'VIDEO_FRAME_TIMESTAMPS_NOT_INCREASING', index: index + 1 });
     }
-    if (Number.isFinite(timestamp) && timestamp >= 0 && timestamp <= duration) {
+    if (timestampIsNumber && timestamp >= 0 && timestamp <= duration) {
       previousTimestamp = timestamp;
     }
 
