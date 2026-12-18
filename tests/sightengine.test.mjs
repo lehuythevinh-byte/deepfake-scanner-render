@@ -110,7 +110,7 @@ test('Claude content analysis is complementary and never votes on detector score
   });
   assert.equal(result.status, 'role_separated');
   assert.equal(result.claude.assessment, 'content_analysis_only');
-  assert.match(result.label, /Sightengine chấm AI\/Deepfake/);
+  assert.match(result.label, /Sightengine kiểm tra tín hiệu AI\/Deepfake/);
   assert.match(result.note, /không thay thế detector/);
 });
 
