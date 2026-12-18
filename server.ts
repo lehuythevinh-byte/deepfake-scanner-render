@@ -2604,7 +2604,10 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       });
     }
 
-    if (!getConfiguredAiProviders().length) throw new Error('AI_NOT_CONFIGURED');
+    // Sightengine can still provide a detector-only result when Claude is unavailable.
+    if (!getConfiguredAiProviders().length && !hasImage && !hasVideo) {
+      throw new Error('AI_NOT_CONFIGURED');
+    }
 
     // Keep system instructions separate from user-supplied evidence to reduce prompt-injection risk.
     let modeGuidance = '';
