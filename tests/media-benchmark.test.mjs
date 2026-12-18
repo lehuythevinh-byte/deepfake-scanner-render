@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { evaluateMediaBenchmark, MEDIA_BENCHMARK_CLASSES } from '../server/services/mediaBenchmarkCore.mjs';
 function row(id, expected = {}, predicted = {}, split = 'test') {
   return { id, split,
-    expected: Object.fromEntries(MEDIA_BENCHMARK_CLASSES.map((key) => [key, expected[key] ?? false])),
-    predicted: Object.fromEntries(MEDIA_BENCHMARK_CLASSES.map((key) => [key, predicted[key] ?? false])) };
+    expected: Object.fromEntries(MEDIA_BENCHMARK_CLASSES.map((key) => [key, expected[key] === undefined ? false : expected[key]])),
+    predicted: Object.fromEntries(MEDIA_BENCHMARK_CLASSES.map((key) => [key, predicted[key] === undefined ? false : predicted[key]])) };
 }
 
 test('computes confusion matrix, precision, recall, F1 and false-positive rate', () => {
