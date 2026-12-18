@@ -1108,7 +1108,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 </span>
               </div>
 
-              {threatResult.providerComparison && threatResult.scanMode !== 'message_scam' && (
+              {threatResult.providerComparison && (
                 <section className="rounded-2xl border border-cyan-300/30 bg-[#101C32] p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -1202,7 +1202,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[10px] uppercase tracking-wider font-bold text-cyan-300">TÓM TẮT & THÔNG TIN CHÍNH</p>
-                      <h4 className="text-base font-bold text-white mt-1">{threatResult.contextAnalysis?.title || 'Phân tích nội dung'}</h4>
+                      <h4 className="text-base font-bold text-white mt-1">{threatResult.contextAnalysis?.title || 'Nội dung chính được nhận diện'}</h4>
                       <p className="text-[10px] text-slate-400 mt-1">{threatResult.contextAnalysis?.contentCategory || threatResult.imageContentAnalysis?.contentType || 'Media'} · {threatResult.scanMode === 'video_frame' ? 'Video' : 'Ảnh'}</p>
                     </div>
                     <span className="text-[10px] rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-200 px-2 py-1 shrink-0">
