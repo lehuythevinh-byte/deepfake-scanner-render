@@ -22,6 +22,6 @@ export async function inspectOriginalMedia(file: File): Promise<MediaProvenanceR
   } catch { /* Fingerprinting is supplementary and must not block a scan. */ }
   return {
     fileName: file.name.slice(0, 180), mimeType, sizeBytes: file.size, sha256,
-    c2pa: { markerStatus: c2pa.status, markers: c2pa.markers, verification: 'not_performed' },
+    c2pa: { markerStatus: c2pa.status as MediaProvenanceReport['c2pa']['markerStatus'], markers: c2pa.markers, verification: 'not_performed' },
   };
 }
