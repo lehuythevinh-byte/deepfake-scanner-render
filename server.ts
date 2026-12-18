@@ -3072,12 +3072,6 @@ KHÔNG LÀM:
     if (!isMediaScan && !generated) {
       throw claudeOutcome.ok ? new Error('CLAUDE_RESULT_UNAVAILABLE') : claudeOutcome.error;
     }
-    if (isMediaScan && !claudeMediaAvailable && sightengineResult?.status !== 'completed') {
-      const unavailable = new Error('BOTH_MEDIA_ANALYSIS_ENGINES_UNAVAILABLE');
-      (unavailable as any).status = 503;
-      throw unavailable;
-    }
-
     if (generated) {
       usedModel = generated.model;
       usedProvider = generated.provider;
@@ -3212,11 +3206,13 @@ KHÔNG LÀM:
         explanation: String(rawImpersonation.explanation || ''),
       };
       const rawYouthRisks = parsedData.youthRisks && typeof parsedData.youthRisks === 'object' ? parsedData.youthRisks : {};
+      const groundedYouthRiskTypes = keepGroundedQuotes(rawYouthRisks.riskTypes, groundedEvidence);
       parsedData.youthRisks = {
         ...rawYouthRisks,
-        detected: Boolean(claudeMediaAvailable && rawYouthRisks.detected && Array.isArray(rawYouthRisks.riskTypes) && rawYouthRisks.riskTypes.length > 0),
-        riskLevel: !claudeMediaAvailable ? 'unverified' : String(rawYouthRisks.riskLevel || 'low'),
-        riskTypes: list(rawYouthRisks.riskTypes),
+        detected: Boolean(claudeMediaAvailable && rawYouthRisks.detected && groundedYouthRiskTypes.length > 0),
+        riskLevel: !claudeMediaAvailable || (rawYouthRisks.detected && !groundedYouthRiskTypes.length)
+          ? 'unverified' : String(rawYouthRisks.riskLevel || 'low'),
+        riskTypes: groundedYouthRiskTypes,
         studentGuidance: String(rawYouthRisks.studentGuidance || (claudeMediaAvailable ? '' : 'Chưa có kết quả phân tích nội dung.')),
       };
       parsedData.sourcesAndEvidence = {
@@ -3235,7 +3231,17 @@ KHÔNG LÀM:
         step3Protect: claudeContent.privacyExposure.detected ? ['Che thông tin cá nhân trước khi chia sẻ.'] : ['Không phát tán nội dung khi chưa rõ nguồn.'],
         step4GetHelp: [],
       };
-      parsedData.scientificDisclaimer = 'Điểm detector là tín hiệu kỹ thuật, không phải kết luận pháp lý. Điểm thấp không chứng minh nội dung là thật.';
+      parsedData.scientificDisclaimer = 'Sightengine là detector AI/Deepfake; Claude đọc nội dung và OCR. Cả hai có thể bỏ sót hoặc nhầm lẫn; ảnh không thay thế việc xác minh nguồn gốc.';
+
+      console.info('[Scan] media engines completed', JSON.stringify({
+        claudeContent: claudeMediaAvailable ? 'usable' : generated ? 'empty_or_invalid' : 'unavailable',
+        sightengine: sightengineResult?.status || 'unavailable',
+        detectorCoverage: sightengineAuthenticity.partialScores ? 'partial' : (sightengineResult?.status === 'completed' ? 'complete' : 'unavailable'),
+        ocrCharacters: groundedOcr.length,
+        visibleObjectCount: claudeContent.objectsAndEntities.length,
+        visualFindingCount: mediaForensics.authenticityFindings.length,
+        documentFindingCount: mediaForensics.integrityChecks.length,
+      }));
 
       // Máy chủ kết hợp kết quả theo hai vai trò độc lập: detector và phân tích nội dung.
       const groundedContentRisk = Boolean(
