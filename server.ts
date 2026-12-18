@@ -12,8 +12,9 @@ import { hasUsableClaudeMediaAnalysis, keepGroundedQuotes, combineMediaVerdict }
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
+import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot } from './server/services/mediaPrivacyCore.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
-import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
+import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
@@ -2529,6 +2530,9 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     if (estimatedBytes > MAX_IMAGE_BYTES) {
       return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh vượt quá giới hạn 20MB.' });
     }
+    if (!isValidBase64Payload(cleanBase64)) {
+      return res.status(400).json({ error: 'INVALID_IMAGE_DATA', message: 'Dữ liệu ảnh mã hóa không hợp lệ. Vui lòng tải lại tệp.' });
+    }
     const imageValidation = validateImageBuffer(Buffer.from(cleanBase64, 'base64'), mimeType, {
       maxBytes: MAX_IMAGE_BYTES,
       maxDimension: 8192,
@@ -2559,13 +2563,30 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     if (estimatedBytes > MAX_VIDEO_BYTES) {
       return res.status(413).json({ error: 'VIDEO_TOO_LARGE', message: 'Video vượt quá giới hạn 25MB của luồng quét đồng bộ.' });
     }
+    if (!isValidBase64Payload(normalizedVideoBase64)) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DATA', message: 'Dữ liệu video mã hóa không hợp lệ. Vui lòng tải lại tệp.' });
+    }
+    const videoDataUriMatch = typeof videoBase64 === 'string' ? videoBase64.match(/^data:([^;,]+);base64,/i) : null;
+    if (videoDataUriMatch && videoDataUriMatch[1].toLowerCase() !== videoMimeType.toLowerCase()) {
+      return res.status(400).json({ error: 'VIDEO_MIME_MISMATCH', message: 'Định dạng video khai báo không khớp dữ liệu video.' });
+    }
     const duration = Number(videoDurationSeconds);
     if (!Number.isFinite(duration) || duration <= 0 || duration >= 60) {
       return res.status(422).json({ error: 'VIDEO_DURATION_UNSUPPORTED', message: 'Phiên bản này quét video ngắn dưới 60 giây. Video dài hơn cần luồng xử lý bất đồng bộ.' });
     }
-    if (!Array.isArray(videoFrames) || videoFrames.length < 1 || videoFrames.length > 5 ||
-        videoFrames.some((frame: any) => typeof frame?.imageDataUri !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(frame.imageDataUri) || !Number.isFinite(Number(frame.timestampSeconds)))) {
-      return res.status(400).json({ error: 'VIDEO_FRAMES_INVALID', message: 'Không đọc được các khung hình đại diện của video.' });
+    const frameValidation = validateVideoFramePayloads(videoFrames, duration, {
+      maxFrameBytes: 5 * 1024 * 1024,
+      maxTotalBytes: 8 * 1024 * 1024,
+      maxFrameCount: 5,
+      maxDimension: 8192,
+      maxPixels: 40_000_000,
+    });
+    if (!frameValidation.valid) {
+      return res.status(422).json({
+        error: 'VIDEO_FRAMES_INVALID',
+        message: 'Một hoặc nhiều khung hình video bị lỗi, sai định dạng hoặc có timestamp không hợp lệ. Hãy tải lại video.',
+        details: frameValidation.errors,
+      });
     }
   }
 
@@ -2624,7 +2645,7 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const analysisEvidence = {
       scanMode: hasVideo ? 'video_frame' : scanMode,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
-      video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
+      video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, samplingStrategy: 'scene_change_plus_time_coverage', claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
       postData: scanMode === 'social_post' ? {
         platform: postData?.platform || 'Chưa chỉ định',
         accountName: postData?.accountName || '',
@@ -3184,6 +3205,23 @@ KHÔNG LÀM:
         ...visibleLines,
       ].filter((value) => typeof value === 'string' && value.trim());
       const groundedOcr = extractedOcrText || visibleLines.join('\n');
+      const privacyGuardResult = detectPersonalDataExposure(
+        [...userTextFields, extractedOcrText, ...visibleLines],
+        [rawContent.contentType, ...(Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections.flatMap((item: any) => [item?.category, item?.evidence]) : [])],
+      );
+      const priorPrivacy = claudeContent.privacyExposure || { detected: false, categories: [], note: '' };
+      const mergedPrivacyCategories = [...new Set([
+        ...(Array.isArray(priorPrivacy.categories) ? priorPrivacy.categories.filter((item: any) => typeof item === 'string' && item.trim()) : []),
+        ...privacyGuardResult.categories,
+      ])];
+      const combinedPrivacy = {
+        detected: Boolean(priorPrivacy.detected || privacyGuardResult.detected),
+        categories: mergedPrivacyCategories,
+        note: privacyGuardResult.detected
+          ? 'Hệ thống nhận ra loại dữ liệu có thể nhận diện cá nhân. Hãy che hoặc xóa trước khi đăng công khai; báo cáo không lặp lại giá trị riêng tư.'
+          : String(priorPrivacy.note || ''),
+      };
+      claudeContent.privacyExposure = combinedPrivacy;
       const rawScamRisks = parsedData.scamRisks && typeof parsedData.scamRisks === 'object' ? parsedData.scamRisks : {};
       const groundedScamQuotes = keepGroundedQuotes(rawScamRisks.exactQuotes, groundedEvidence);
       parsedData.scamRisks = {
@@ -3234,6 +3272,10 @@ KHÔNG LÀM:
         step3Protect: claudeContent.privacyExposure.detected ? ['Che thông tin cá nhân trước khi chia sẻ.'] : ['Không phát tán nội dung khi chưa rõ nguồn.'],
         step4GetHelp: [],
       };
+      if (combinedPrivacy.detected) {
+        const existingProtection = Array.isArray(parsedData.actionGuidance.step3Protect) ? parsedData.actionGuidance.step3Protect : [];
+        parsedData.actionGuidance.step3Protect = [...new Set([...existingProtection, 'Che số điện thoại, email, địa chỉ, số định danh và mã QR trước khi chia sẻ công khai.'])];
+      }
       parsedData.scientificDisclaimer = 'Sightengine là detector AI/Deepfake; Claude đọc nội dung và OCR. Cả hai có thể bỏ sót hoặc nhầm lẫn; ảnh không thay thế việc xác minh nguồn gốc.';
 
       console.info('[Scan] media engines completed', JSON.stringify({
@@ -3287,11 +3329,21 @@ KHÔNG LÀM:
         claudeAnalyzedFrames: claudeMediaAvailable ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
         sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
         reviewRanges: sightengineAuthenticity.reviewRanges || [],
+        strongRanges: sightengineAuthenticity.strongRanges || [],
         claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
         evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
       };
     } else {
       parsedData = normalizeThreatScanResult(parsedData, scanMode, []);
+      const textPrivacy = detectPersonalDataExposure([...userTextFields, contextualNotes], [scanMode]);
+      parsedData.privacyExposure = textPrivacy;
+      if (textPrivacy.detected) {
+        const existingProtection = Array.isArray(parsedData.actionGuidance?.step3Protect) ? parsedData.actionGuidance.step3Protect : [];
+        parsedData.actionGuidance = {
+          ...parsedData.actionGuidance,
+          step3Protect: [...new Set([...existingProtection, 'Che số điện thoại, email, địa chỉ, số định danh và mã QR trước khi chia sẻ công khai.'])],
+        };
+      }
       delete parsedData.imageContentAnalysis;
       parsedData.limitations = [
         `Phân tích văn bản từ ${usedProvider} (${usedModel}).`,
@@ -3340,9 +3392,9 @@ KHÔNG LÀM:
       reportId,
       status: 'completed',
       riskLevel: parsedData.overallStatus,
-      summaryLabel: parsedData.summary,
-      fileName: fileName || 'content_sample',
-      forensicsJson: (hasImage || hasVideo) ? parsedData : null,
+      summaryLabel: ({ suspicious: 'Cần xác minh', inconclusive: 'Chưa đủ dữ liệu', no_obvious_anomalies: 'Chưa thấy bất thường rõ', insufficient_data: 'Thiếu dữ liệu' } as Record<string, string>)[String(parsedData.overallStatus)] || 'Đã hoàn tất quét',
+      fileName: 'user-submitted-content',
+      forensicsJson: (hasImage || hasVideo) ? buildPrivacySafeMediaAuditSnapshot(parsedData) : null,
     });
     res.json({
       success: true,

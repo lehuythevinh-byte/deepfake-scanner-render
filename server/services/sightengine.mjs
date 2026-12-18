@@ -155,6 +155,25 @@ function scoreBand(value, reviewThreshold = 0.5, strongThreshold = 0.8) {
   return { key: 'low', label: 'Dưới ngưỡng rà soát' };
 }
 
+function scoreTimestamp(value) {
+  const number = Number(value);
+  return value !== null && value !== undefined && value !== '' && Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function groupTemporalSignals(frames, threshold, maxGapSeconds = 1.5) {
+  const ranges = [];
+  for (const frame of frames) {
+    const value = Math.max(score(frame?.aiGeneratedScore) ?? 0, score(frame?.deepfakeScore) ?? 0);
+    if (value < threshold) continue;
+    const timestamp = scoreTimestamp(frame?.timestampSeconds);
+    const last = ranges[ranges.length - 1];
+    if (timestamp !== null && last && last.endSeconds !== null && timestamp - last.endSeconds > 0 && timestamp - last.endSeconds <= maxGapSeconds) {
+      last.endSeconds = timestamp; last.frameCount += 1; last.peakScore = Math.max(last.peakScore, value);
+    } else ranges.push({ startSeconds: timestamp, endSeconds: timestamp, frameCount: 1, peakScore: value });
+  }
+  return ranges;
+}
+
 export function buildSightengineAuthenticity(detector, options = {}) {
   const reviewThreshold = Number.isFinite(Number(options.reviewThreshold)) ? Number(options.reviewThreshold) : 0.5;
   const strongThreshold = Number.isFinite(Number(options.strongThreshold)) ? Number(options.strongThreshold) : 0.8;
@@ -197,28 +216,31 @@ export function buildSightengineAuthenticity(detector, options = {}) {
       const reviewFrameCount = frames.filter((frame) =>
         (score(frame?.aiGeneratedScore) !== null && score(frame.aiGeneratedScore) >= reviewThreshold)
         || (score(frame?.deepfakeScore) !== null && score(frame.deepfakeScore) >= reviewThreshold)).length;
-      const strongFrameCount = frames.filter((frame) =>
-        (score(frame?.aiGeneratedScore) !== null && score(frame.aiGeneratedScore) >= strongThreshold)
-        || (score(frame?.deepfakeScore) !== null && score(frame.deepfakeScore) >= strongThreshold)).length;
-      const isolatedExtreme = maxScore >= 0.95;
-      if (strongFrameCount >= 2 || isolatedExtreme) {
+      const strongRanges = groupTemporalSignals(frames, strongThreshold);
+      const persistentStrongRange = strongRanges.some((range) => range.frameCount >= 2);
+      const isolatedStrongFrame = strongRanges.some((range) => range.frameCount === 1);
+      if (persistentStrongRange) {
         status = 'suspicious';
         statusLabel = 'Video có tín hiệu AI/Deepfake mạnh';
         confidenceLevel = 'high';
-      } else if (reviewFrameCount > 0 || !hasCompleteScores) {
+      } else if (reviewFrameCount > 0 || !hasCompleteScores || isolatedStrongFrame) {
         status = 'inconclusive';
-        statusLabel = hasCompleteScores ? 'Có khung hình cần kiểm chứng' : 'Sightengine chỉ trả một phần dữ liệu video';
+        statusLabel = !hasCompleteScores ? 'Sightengine chỉ trả một phần dữ liệu video' : isolatedStrongFrame ? 'Có khung hình tín hiệu mạnh đơn lẻ, cần đối chiếu thêm' : 'Có khung hình cần kiểm chứng';
         confidenceLevel = 'medium';
       } else {
         status = 'no_obvious_anomalies';
         statusLabel = 'Chưa thấy tín hiệu vượt ngưỡng ở khung hình đã lấy mẫu';
         confidenceLevel = 'low';
       }
-      detectorSummary = reviewFrameCount > 0
-        ? 'Có khung hình cần được kiểm chứng thêm.'
-        : !hasCompleteScores
-          ? 'Kết quả video thiếu một phần tín hiệu AI-generated/Deepfake; không xem dữ liệu thiếu là kết quả âm tính.'
-          : 'Chưa ghi nhận tín hiệu vượt ngưỡng ở các khung hình đã lấy mẫu.';
+      detectorSummary = persistentStrongRange
+        ? 'Có tín hiệu mạnh lặp lại trong các khung hình gần nhau; hãy kiểm tra khoảng thời gian được chỉ rõ.'
+        : isolatedStrongFrame
+          ? 'Có tín hiệu mạnh ở một khung hình đơn lẻ; chưa đủ để kết luận toàn bộ video là AI/Deepfake.'
+          : reviewFrameCount > 0
+            ? 'Có khung hình cần được kiểm chứng thêm.'
+            : !hasCompleteScores
+              ? 'Kết quả video thiếu một phần tín hiệu AI-generated/Deepfake; không xem dữ liệu thiếu là kết quả âm tính.'
+              : 'Chưa ghi nhận tín hiệu vượt ngưỡng ở các khung hình đã lấy mẫu.';
     } else {
       if (maxBand.key === 'strong') {
         status = 'suspicious';
@@ -258,6 +280,7 @@ export function buildSightengineAuthenticity(detector, options = {}) {
     highSignalFramesCount: isVideo ? (detector.summary?.highSignalFramesCount || 0) : undefined,
     reviewCoveragePercent: isVideo ? (detector.summary?.reviewCoveragePercent || 0) : undefined,
     reviewRanges: isVideo ? (detector.reviewRanges || []) : undefined,
+    strongRanges: isVideo ? groupTemporalSignals(frames, strongThreshold) : undefined,
     partialScores: !hasCompleteScores,
   };
 }

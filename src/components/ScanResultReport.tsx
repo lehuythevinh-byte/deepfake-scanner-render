@@ -346,8 +346,14 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
   const timeline = context?.timeline || [];
   const financial = context?.financialAnalysis;
   const links = result.sourcesAndEvidence?.analyzedLinks || [];
-  const privacy = content?.privacyExposure;
+  const privacy = content?.privacyExposure || result.privacyExposure;
   const privacyDetected = Boolean(privacy?.detected && (textList(privacy?.categories).length || textValue(privacy?.note)));
+  const provenance = result.mediaProvenance;
+  const engineComparison = result.providerComparison;
+  const evidenceCoverage = result.evidenceReport?.evidenceCoverage || 'insufficient';
+  const evidenceLimitations = result.evidenceReport?.limitations || [];
+  const videoReviewRanges = result.videoEvidence?.reviewRanges || [];
+  const videoStrongRanges = result.videoEvidence?.strongRanges || [];
   const contextFlags = textList(context?.riskAssessment?.flags);
   const unverifiedItems = uniqueBy([
     ...textList(result.sourcesAndEvidence?.unverifiedGaps),
@@ -663,6 +669,24 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
               ))}
             </div>
           )}
+          {result.videoEvidence && (
+            <div className="rounded-xl border border-slate-700/70 bg-slate-900/45 p-3 text-[11px] text-slate-300">
+              <p>Claude đọc nội dung tại <strong className="text-white">{result.videoEvidence.claudeAnalyzedFrames.length}</strong> khung hình đại diện; Sightengine trả tín hiệu cho <strong className="text-white">{result.videoEvidence.sightengineFrames.length}</strong> khung hình trong luồng video.</p>
+              <p className="mt-1 text-[10px] text-slate-500">Các mốc Claude chọn theo thay đổi cảnh kết hợp mốc phủ đầu–giữa–cuối. Đây không phải phân tích từng frame bằng Claude.</p>
+            </div>
+          )}
+          {videoReviewRanges.length > 0 && (
+            <div className="rounded-xl border border-amber-300/20 bg-amber-400/[0.045] p-3">
+              <p className="text-xs font-bold text-amber-100">Khoảng thời gian có tín hiệu cần kiểm tra</p>
+              <div className="mt-2 space-y-2">{videoReviewRanges.map((range, index) => (
+                <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-200">
+                  <span>{typeof range.startSeconds === 'number' ? formatTimestamp(range.startSeconds) : 'Không rõ mốc'} – {typeof range.endSeconds === 'number' ? formatTimestamp(range.endSeconds) : 'Không rõ mốc'}</span>
+                  <span className="text-slate-400">{range.frameCount} khung hình có tín hiệu</span>
+                </div>
+              ))}</div>
+              {videoStrongRanges.length > 0 && <p className="mt-2 text-[10px] leading-relaxed text-slate-400">{videoStrongRanges.filter((range) => range.frameCount >= 2).length} khoảng có tín hiệu mạnh lặp lại ở các khung hình gần nhau; tín hiệu đơn lẻ được giữ ở mức cần kiểm chứng.</p>}
+            </div>
+          )}
           {(result.videoFrameAnalyses?.length || 0) > 0 && (
             <div className="space-y-2">
               {result.videoFrameAnalyses?.map((frame, index) => (
@@ -692,6 +716,48 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
               ))}
             </div>
           )}
+        </ReportSection>
+      )}
+
+      {engineComparison && (
+        <ReportSection title="Vai trò và độ phủ bộ phân tích" icon={<ScanEye className="h-4 w-4" />} subtitle="Hai engine có nhiệm vụ riêng; không cộng điểm theo cách thay thế lẫn nhau.">
+          <div className="rounded-xl border border-slate-700/70 bg-slate-900/50 p-3.5">
+            <p className="text-xs font-semibold leading-relaxed text-slate-100">{engineComparison.label}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-700/70 bg-slate-950/45 p-3">
+                <p className="text-[11px] font-extrabold text-cyan-100">Sightengine · Detector media</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Kiểm tra tín hiệu AI-generated và thao túng khuôn mặt/Deepfake.</p>
+                <p className="mt-2 text-[10px] text-slate-400">{engineComparison.sightengine?.status === 'completed' ? 'Có phản hồi detector' : 'Chưa có phản hồi detector đầy đủ'}</p>
+              </div>
+              <div className="rounded-lg border border-slate-700/70 bg-slate-950/45 p-3">
+                <p className="text-[11px] font-extrabold text-violet-100">Claude · Phân tích nội dung</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Đọc chữ/OCR, mô tả nội dung nhìn thấy, đối tượng và ngữ cảnh.</p>
+                <p className="mt-2 text-[10px] text-slate-400">{engineComparison.claude?.status === 'completed' ? 'Đã trả phần đọc nội dung' : 'Chưa có phần đọc nội dung hoàn chỉnh'}</p>
+              </div>
+            </div>
+            <div className="mt-3 rounded-lg border border-slate-700/60 bg-slate-950/35 p-3">
+              <p className="text-[11px] font-bold text-white">Độ phủ dữ liệu: {evidenceCoverage === 'two_engine_review' ? 'Đủ dữ liệu từ hai vai trò' : evidenceCoverage === 'partial_review' ? 'Đang ở mức kiểm tra một phần' : 'Chưa đủ dữ liệu'}</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{engineComparison.note}</p>
+              {evidenceLimitations.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-400">
+                  {evidenceLimitations.slice(0, 3).map((item, index) => <li key={index}>• {item}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+        </ReportSection>
+      )}
+
+      {provenance && (
+        <ReportSection title="Nguồn gốc và Content Credentials" icon={<ShieldCheck className="h-4 w-4" />} subtitle="Kiểm tra cục bộ trên tệp gốc; mã băm và metadata không được gửi lên máy chủ.">
+          <div className="rounded-xl border border-slate-700/70 bg-slate-900/50 p-3.5">
+            <p className="text-xs font-bold text-white">
+              {provenance.c2pa.markerStatus === 'found' ? 'Đã tìm thấy vị trí metadata có dấu C2PA/JUMBF' : provenance.c2pa.markerStatus === 'not_found' ? 'Chưa tìm thấy dấu Content Credentials trong định dạng được hỗ trợ' : provenance.c2pa.markerStatus === 'unsupported' ? 'Định dạng tệp này chưa được hỗ trợ kiểm tra metadata' : 'Không thể đọc cấu trúc metadata của tệp'}
+            </p>
+            {provenance.c2pa.markers.length > 0 && <ul className="mt-2 space-y-1 text-[11px] text-slate-300">{provenance.c2pa.markers.map((marker, index) => <li key={index}>• {marker}</li>)}</ul>}
+            {provenance.sha256 && <p className="mt-3 break-all font-mono text-[10px] text-cyan-100">SHA-256: {provenance.sha256}</p>}
+            <p className="mt-2 text-[10px] leading-relaxed text-slate-400">Đây chỉ là dò vị trí dấu metadata, chưa đọc manifest và chưa xác minh chữ ký, chứng thư hay người phát hành. Có dấu không đồng nghĩa nội dung đúng; không có dấu cũng không chứng minh nội dung giả.</p>
+          </div>
         </ReportSection>
       )}
 

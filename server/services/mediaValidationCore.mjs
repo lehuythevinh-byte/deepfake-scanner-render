@@ -157,3 +157,134 @@ export function validateImageBuffer(input, declaredMimeType, overrides = {}) {
   if (declaredMimeType && declaredMimeType.toLowerCase() !== result.mimeType) return fail(result.format, 'IMAGE_MIME_MISMATCH', { width: result.width, height: result.height });
   return result;
 }
+
+/**
+ * Decode a canonical Base64 payload without accepting Buffer.from's permissive
+ * handling of misplaced padding or non-Base64 characters.
+ */
+function decodeBase64Strict(value) {
+  if (typeof value !== 'string' || value.length === 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return null;
+  const paddingIndex = value.indexOf('=');
+  if (paddingIndex !== -1) {
+    const paddingLength = value.length - paddingIndex;
+    if (value.length % 4 !== 0) return null;
+    if (paddingLength === 1 && paddingIndex % 4 !== 3) return null;
+    if (paddingLength === 2 && paddingIndex % 4 !== 2) return null;
+  } else if (value.length % 4 === 1) {
+    return null;
+  }
+
+  const bytes = Buffer.from(value, 'base64');
+  if (!bytes.length) return null;
+  const canonical = bytes.toString('base64').replace(/=+$/, '');
+  if (canonical !== value.replace(/=+$/, '')) return null;
+  return bytes;
+}
+
+export function isValidBase64Payload(value) {
+  return Boolean(decodeBase64Strict(value));
+}
+
+function estimateBase64Bytes(value) {
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(value.length * 3 / 4) - padding);
+}
+
+/**
+ * Validate all sampled video frames before either AI provider is called.
+ * This catches malformed data URIs, MIME/signature mismatches, oversized frames,
+ * repeated/out-of-order timestamps, and timestamps outside the source video.
+ */
+export function validateVideoFramePayloads(input, durationSeconds, overrides = {}) {
+  const maxFrameBytes = Number.isFinite(overrides.maxFrameBytes) ? overrides.maxFrameBytes : 5 * 1024 * 1024;
+  const maxTotalBytes = Number.isFinite(overrides.maxTotalBytes) ? overrides.maxTotalBytes : 8 * 1024 * 1024;
+  const maxFrameCount = Number.isInteger(overrides.maxFrameCount) ? Math.max(1, Math.min(12, overrides.maxFrameCount)) : 5;
+  const maxDimension = Number.isFinite(overrides.maxDimension) ? overrides.maxDimension : 8192;
+  const maxPixels = Number.isFinite(overrides.maxPixels) ? overrides.maxPixels : 40_000_000;
+  const errors = [];
+  const frames = [];
+
+  if (!Number.isFinite(Number(durationSeconds)) || Number(durationSeconds) <= 0 || Number(durationSeconds) >= 60) {
+    return { valid: false, totalBytes: 0, frames, errors: [{ code: 'VIDEO_DURATION_UNSUPPORTED' }] };
+  }
+  if (!Array.isArray(input) || input.length < 1 || input.length > maxFrameCount) {
+    return { valid: false, totalBytes: 0, frames, errors: [{ code: 'VIDEO_FRAME_COUNT_INVALID' }] };
+  }
+
+  const duration = Number(durationSeconds);
+  let totalBytes = 0;
+  let previousTimestamp = -1;
+
+  input.forEach((frame, index) => {
+    const rawTimestamp = frame?.timestampSeconds;
+    const timestamp = Number(rawTimestamp);
+    const timestampIsNumber = typeof rawTimestamp === 'number' && Number.isFinite(timestamp);
+    if (!timestampIsNumber) {
+      errors.push({ code: 'VIDEO_FRAME_TIMESTAMP_INVALID', index: index + 1 });
+    } else if (timestamp < 0 || timestamp > duration) {
+      errors.push({ code: 'VIDEO_FRAME_TIMESTAMP_OUT_OF_RANGE', index: index + 1 });
+    } else if (timestamp <= previousTimestamp) {
+      errors.push({ code: 'VIDEO_FRAME_TIMESTAMPS_NOT_INCREASING', index: index + 1 });
+    }
+    if (timestampIsNumber && timestamp >= 0 && timestamp <= duration) {
+      previousTimestamp = timestamp;
+    }
+
+    if (typeof frame?.imageDataUri !== 'string') {
+      errors.push({ code: 'VIDEO_FRAME_DATA_URI_INVALID', index: index + 1 });
+      return;
+    }
+
+    const match = frame.imageDataUri.match(/^data:(image\/(?:jpeg|png|webp));base64,([\s\S]*)$/i);
+    if (!match) {
+      errors.push({ code: 'VIDEO_FRAME_DATA_URI_INVALID', index: index + 1 });
+      return;
+    }
+
+    const declaredMimeType = match[1].toLowerCase();
+    const encoded = match[2];
+    if (!encoded || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 === 1) {
+      errors.push({ code: 'VIDEO_FRAME_BASE64_INVALID', index: index + 1 });
+      return;
+    }
+
+    const estimatedBytes = estimateBase64Bytes(encoded);
+    if (estimatedBytes > maxFrameBytes) {
+      errors.push({ code: 'VIDEO_FRAME_TOO_LARGE', index: index + 1 });
+      return;
+    }
+    if (totalBytes + estimatedBytes > maxTotalBytes) {
+      errors.push({ code: 'VIDEO_FRAMES_TOTAL_TOO_LARGE', index: index + 1 });
+      return;
+    }
+    totalBytes += estimatedBytes;
+
+    const bytes = decodeBase64Strict(encoded);
+    if (!bytes) {
+      errors.push({ code: 'VIDEO_FRAME_BASE64_INVALID', index: index + 1 });
+      return;
+    }
+
+    const validation = validateImageBuffer(bytes, declaredMimeType, {
+      maxBytes: maxFrameBytes,
+      maxDimension,
+      maxPixels,
+    });
+    if (!validation.valid) {
+      errors.push({ code: validation.errors[0] || 'VIDEO_FRAME_IMAGE_INVALID', index: index + 1 });
+      return;
+    }
+
+    frames.push({
+      timestampSeconds: timestamp,
+      mimeType: validation.mimeType,
+      format: validation.format,
+      width: validation.width,
+      height: validation.height,
+      byteLength: bytes.length,
+    });
+  });
+
+  return { valid: errors.length === 0 && frames.length === input.length, totalBytes, frames, errors };
+}
+

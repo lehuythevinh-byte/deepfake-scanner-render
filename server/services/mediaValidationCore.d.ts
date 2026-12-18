@@ -11,3 +11,28 @@ export function validateImageBuffer(
   declaredMimeType?: string,
   overrides?: { maxBytes?: number; maxDimension?: number; maxPixels?: number }
 ): ImageValidationResult;
+
+export interface VideoFrameValidationError {
+  code: string;
+  index?: number;
+}
+export interface ValidatedVideoFrame {
+  timestampSeconds: number;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  format: 'jpeg' | 'png' | 'webp';
+  width: number;
+  height: number;
+  byteLength: number;
+}
+export interface VideoFrameValidationResult {
+  valid: boolean;
+  totalBytes: number;
+  frames: ValidatedVideoFrame[];
+  errors: VideoFrameValidationError[];
+}
+export function isValidBase64Payload(value: string): boolean;
+export function validateVideoFramePayloads(
+  frames: unknown,
+  durationSeconds: number,
+  overrides?: { maxFrameBytes?: number; maxTotalBytes?: number; maxDimension?: number; maxPixels?: number }
+): VideoFrameValidationResult;
