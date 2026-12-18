@@ -26,6 +26,7 @@ export function hasUsableClaudeMediaAnalysis(value) {
   const textFields = [
     image.description,
     image.sceneContext,
+    image.privacyExposure?.note,
     context.executiveSummary,
     context.userQuestionAnswer,
     evidence.extractedOcrText,
@@ -36,6 +37,7 @@ export function hasUsableClaudeMediaAnalysis(value) {
     image.objectsAndEntities,
     image.visibleText,
     image.visualRegions,
+    image.privacyExposure?.categories,
     image.additionalDetections,
     context.keyFacts,
     context.participants,
