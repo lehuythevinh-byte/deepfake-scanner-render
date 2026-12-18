@@ -351,6 +351,7 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
   const provenance = result.mediaProvenance;
   const engineComparison = result.providerComparison;
   const evidenceCoverage = result.evidenceReport?.evidenceCoverage || 'insufficient';
+  const evidenceLimitations = result.evidenceReport?.limitations || [];
   const videoReviewRanges = result.videoEvidence?.reviewRanges || [];
   const videoStrongRanges = result.videoEvidence?.strongRanges || [];
   const contextFlags = textList(context?.riskAssessment?.flags);
@@ -737,9 +738,9 @@ const ScanResultReport: React.FC<ScanResultReportProps> = ({
             <div className="mt-3 rounded-lg border border-slate-700/60 bg-slate-950/35 p-3">
               <p className="text-[11px] font-bold text-white">Độ phủ dữ liệu: {evidenceCoverage === 'two_engine_review' ? 'Đủ dữ liệu từ hai vai trò' : evidenceCoverage === 'partial_review' ? 'Đang ở mức kiểm tra một phần' : 'Chưa đủ dữ liệu'}</p>
               <p className="mt-1 text-[10px] leading-relaxed text-slate-400">{engineComparison.note}</p>
-              {result.evidenceReport?.limitations?.length > 0 && (
+              {evidenceLimitations.length > 0 && (
                 <ul className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-400">
-                  {result.evidenceReport.limitations.slice(0, 3).map((item, index) => <li key={index}>• {item}</li>)}
+                  {evidenceLimitations.slice(0, 3).map((item, index) => <li key={index}>• {item}</li>)}
                 </ul>
               )}
             </div>
