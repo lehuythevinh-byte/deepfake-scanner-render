@@ -3,7 +3,7 @@ const asText = (value) => typeof value === 'string' ? value.trim() : '';
 const hasText = (value) => {
   const text = asText(value);
   if (text.length < 12) return false;
-  return !/^(?:chưa thể|chưa đủ dữ liệu|không thể đánh giá|đã phân tích ảnh|không có gì đáng chú ý)[.!…]*$/i.test(text);
+  return !/^(?:chưa thể|chưa đủ dữ liệu|không thể đánh giá|đã phân tích ảnh|không có gì đáng chú ý)/i.test(text);
 };
 const hasItems = (value) => Array.isArray(value) && value.some((item) => {
   if (typeof item === 'string') return hasText(item);
