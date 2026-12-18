@@ -3169,7 +3169,6 @@ KHÔNG LÀM:
               : claudeContent.description || contextAnalysis.title || 'Chưa trích xuất được nội dung đáng tin cậy.'
           )
         : 'Claude chưa đọc được nội dung trong lượt này. Sightengine đã được giữ riêng; hãy thử ảnh rõ hơn hoặc quét lại.';
-      parsedData.overallStatusLabel = contextAnalysis.title || 'Đã phân tích nội dung';
       parsedData.contextAnalysisProvider = claudeMediaAvailable ? 'anthropic' : null;
       parsedData.detectorProvider = 'sightengine';
       parsedData.contentAnalysisProvider = claudeMediaAvailable ? 'anthropic' : null;
@@ -3247,7 +3246,7 @@ KHÔNG LÀM:
       const hasReviewCue = Boolean(
         mediaForensics.authenticityFindings.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
         mediaForensics.integrityChecks.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
-        claudeContent.additionalDetections.some((item: any) => item.status === 'needs_verification') ||
+        claudeContent.additionalDetections.some((item: any) => ['detected', 'needs_verification'].includes(item.status)) ||
         contextAnalysis.riskAssessment.level === 'medium' ||
         contextAnalysis.riskAssessment.level === 'high' ||
         contextAnalysis.inconsistencies.length > 0
@@ -3276,7 +3275,7 @@ KHÔNG LÀM:
       parsedData.providerComparison = providerComparison;
       if (hasVideo) parsedData.videoEvidence = {
         durationSeconds: Number(videoDurationSeconds),
-        claudeAnalyzedFrames: generated ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
+        claudeAnalyzedFrames: claudeMediaAvailable ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
         sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
         reviewRanges: sightengineAuthenticity.reviewRanges || [],
         claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
