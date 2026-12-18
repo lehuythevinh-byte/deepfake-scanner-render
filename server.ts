@@ -3050,8 +3050,32 @@ KHÔNG LÀM:
       sightenginePromise,
     ]);
     const generated = claudeOutcome.ok ? claudeOutcome.value : null;
-    if (!generated && ((!hasImage && !hasVideo) || sightengineResult?.status !== 'completed')) {
+    let parsedData: any = {};
+    if (generated?.text) {
+      try {
+        parsedData = parseAiJson(generated.text);
+        if (!parsedData || typeof parsedData !== 'object' || Array.isArray(parsedData)) parsedData = {};
+      } catch (error) {
+        parsedData = {};
+        console.warn('[Scan] Claude structured result could not be parsed', JSON.stringify({
+          model: generated.model,
+          responseLength: String(generated.text || '').length,
+          reason: shortAiError(error),
+        }));
+      }
+    }
+
+    const isMediaScan = hasImage || hasVideo;
+    const claudeMediaAvailable = isMediaScan
+      ? Boolean(generated && hasUsableClaudeMediaAnalysis(parsedData))
+      : Boolean(generated);
+    if (!isMediaScan && !generated) {
       throw claudeOutcome.ok ? new Error('CLAUDE_RESULT_UNAVAILABLE') : claudeOutcome.error;
+    }
+    if (isMediaScan && !claudeMediaAvailable && sightengineResult?.status !== 'completed') {
+      const unavailable = new Error('BOTH_MEDIA_ANALYSIS_ENGINES_UNAVAILABLE');
+      (unavailable as any).status = 503;
+      throw unavailable;
     }
 
     if (generated) {
@@ -3060,22 +3084,12 @@ KHÔNG LÀM:
     } else {
       usedModel = 'unavailable';
       usedProvider = 'anthropic';
-      console.warn('[Scan] Claude content analysis unavailable; keeping the completed Sightengine detector result.');
     }
-
-    let parsedData: any = {};
-    if (generated?.text) {
-      try {
-        parsedData = parseAiJson(generated.text);
-        if (!parsedData || typeof parsedData !== 'object' || Array.isArray(parsedData)) parsedData = {};
-      } catch (error) {
-        parsedData = {};
-        console.warn('[Scan] Claude media JSON could not be parsed', JSON.stringify({
-          model: generated.model,
-          responseLength: String(generated.text || '').length,
-          reason: shortAiError(error),
-        }));
-      }
+    if (isMediaScan && !claudeMediaAvailable) {
+      console.warn('[Scan] Claude did not return usable OCR/content fields; keeping the detector result separate.', JSON.stringify({
+        providerSucceeded: Boolean(generated),
+        detectorStatus: sightengineResult?.status || 'unavailable',
+      }));
     }
 
     const totalMs = Math.round(performance.now() - requestStartedAt);
@@ -3091,7 +3105,7 @@ KHÔNG LÀM:
         rawVideoFrameAnalyses: parsedData.videoFrameAnalyses,
         contentCategory: parsedData.contextAnalysis?.contentCategory || rawContent.contentType,
         claudeModel: generated?.model || null,
-        claudeAvailable: Boolean(generated),
+        claudeAvailable: claudeMediaAvailable,
         isVideo: hasVideo,
       });
       parsedData.mediaAuthenticityFindings = mediaForensics.authenticityFindings;
@@ -3115,9 +3129,9 @@ KHÔNG LÀM:
       const rawFindings = Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections : [];
       const claudeContent = {
         contentType: String(rawContent.contentType || (hasVideo ? 'Video' : 'Ảnh')),
-        description: generated
-          ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.join(', ') : '') || 'Claude đã nhận ảnh nhưng chưa trích xuất được mô tả đáng tin cậy; hãy thử ảnh rõ hơn hoặc quét lại.')
-          : 'Claude tạm thời không phản hồi; kết quả detector Sightengine vẫn được giữ riêng.',
+        description: claudeMediaAvailable
+          ? String(rawContent.description || rawContent.sceneContext || parsedData.summary || (Array.isArray(rawContent.visibleText) && rawContent.visibleText.length ? 'Ảnh có chứa nội dung chữ: ' + rawContent.visibleText.join(' · ') : '') || (Array.isArray(rawContent.objectsAndEntities) && rawContent.objectsAndEntities.length ? 'Nội dung nhìn thấy gồm: ' + rawContent.objectsAndEntities.join(', ') : ''))
+          : 'Claude chưa trả về phần đọc nội dung/OCR có cấu trúc trong lượt này; kết quả detector Sightengine được giữ riêng.',
         sceneContext: String(rawContent.sceneContext || ''),
         objectsAndEntities: list(rawContent.objectsAndEntities, 6),
         visibleText: list(rawContent.visibleText, 5),
@@ -3141,41 +3155,74 @@ KHÔNG LÀM:
       parsedData.imageContentAnalysis = claudeContent;
 
       providerComparison = buildForensicComparison(sightengineResult, {
-        status: generated ? 'completed' : 'unavailable',
-        model: generated?.model || null,
-        summary: contextAnalysis.executiveSummary || claudeContent.description,
+        status: claudeMediaAvailable ? 'completed' : 'unavailable',
+        model: claudeMediaAvailable ? generated?.model || null : null,
+        summary: claudeMediaAvailable ? contextAnalysis.executiveSummary || claudeContent.description : '',
       });
       const sightengineAuthenticity = buildSightengineAuthenticity(sightengineResult);
       parsedData.imageAuthenticity = sightengineAuthenticity;
       parsedData.overallStatus = sightengineAuthenticity.status;
       parsedData.overallStatusLabel = sightengineAuthenticity.statusLabel;
-      parsedData.summary = String(
-        contextAnalysis.executiveSummary && !contextAnalysis.executiveSummary.startsWith('Chưa tạo được')
-          ? contextAnalysis.executiveSummary
-          : claudeContent.description || contextAnalysis.title || 'Chưa thể tạo tóm tắt đáng tin cậy từ dữ liệu Claude trả về.'
-      );
+      parsedData.summary = claudeMediaAvailable
+        ? String(
+            contextAnalysis.executiveSummary && !contextAnalysis.executiveSummary.startsWith('Chưa tạo được')
+              ? contextAnalysis.executiveSummary
+              : claudeContent.description || contextAnalysis.title || 'Chưa trích xuất được nội dung đáng tin cậy.'
+          )
+        : 'Claude chưa đọc được nội dung trong lượt này. Sightengine đã được giữ riêng; hãy thử ảnh rõ hơn hoặc quét lại.';
       parsedData.overallStatusLabel = contextAnalysis.title || 'Đã phân tích nội dung';
-      parsedData.contextAnalysisProvider = generated ? 'anthropic' : null;
+      parsedData.contextAnalysisProvider = claudeMediaAvailable ? 'anthropic' : null;
       parsedData.detectorProvider = 'sightengine';
-      parsedData.contentAnalysisProvider = generated ? 'anthropic' : null;
-      parsedData.analysisRoles = { authenticity: 'sightengine', content: generated ? 'anthropic' : 'unavailable' };
+      parsedData.contentAnalysisProvider = claudeMediaAvailable ? 'anthropic' : null;
+      parsedData.analysisRoles = { authenticity: 'sightengine', content: claudeMediaAvailable ? 'anthropic' : 'unavailable' };
       parsedData.matchedScenarioCodes = [];
-      parsedData.scamRisks = parsedData.scamRisks || {
-        detected: false, riskLevel: 'low', title: 'Không có nội dung lừa đảo rõ ràng',
-        deceptiveTactics: [], exactQuotes: [], explanation: '',
-      };
-      parsedData.impersonationRisks = parsedData.impersonationRisks || {
-        detected: false, riskLevel: 'low', suspiciousIndicators: [],
-        accountVerificationNeeds: [], explanation: '',
-      };
-      parsedData.youthRisks = parsedData.youthRisks || {
-        detected: false, riskLevel: 'low', riskTypes: [], studentGuidance: 'Không có khuyến nghị đặc biệt từ nội dung này.',
-      };
       const rawSources = parsedData.sourcesAndEvidence && typeof parsedData.sourcesAndEvidence === 'object'
         ? parsedData.sourcesAndEvidence
         : {};
+      const visibleLines = list(rawContent.visibleText);
+      const extractedOcrText = typeof rawSources.extractedOcrText === 'string'
+        ? rawSources.extractedOcrText.trim()
+        : '';
+      const groundedEvidence = [
+        ...userTextFields,
+        extractedOcrText,
+        ...visibleLines,
+      ].filter((value) => typeof value === 'string' && value.trim());
+      const groundedOcr = extractedOcrText || visibleLines.join('\n');
+      const rawScamRisks = parsedData.scamRisks && typeof parsedData.scamRisks === 'object' ? parsedData.scamRisks : {};
+      const groundedScamQuotes = keepGroundedQuotes(rawScamRisks.exactQuotes, groundedEvidence);
+      parsedData.scamRisks = {
+        ...rawScamRisks,
+        detected: Boolean(claudeMediaAvailable && rawScamRisks.detected && groundedScamQuotes.length > 0),
+        riskLevel: !claudeMediaAvailable || (rawScamRisks.detected && !groundedScamQuotes.length)
+          ? 'unverified' : String(rawScamRisks.riskLevel || 'low'),
+        title: String(rawScamRisks.title || (claudeMediaAvailable ? 'Chưa phát hiện dấu hiệu lừa đảo rõ ràng' : 'Chưa thể phân tích nội dung')),
+        deceptiveTactics: list(rawScamRisks.deceptiveTactics),
+        exactQuotes: groundedScamQuotes,
+        explanation: String(rawScamRisks.explanation || ''),
+      };
+      const rawImpersonation = parsedData.impersonationRisks && typeof parsedData.impersonationRisks === 'object'
+        ? parsedData.impersonationRisks : {};
+      const groundedImpersonationIndicators = keepGroundedQuotes(rawImpersonation.suspiciousIndicators, groundedEvidence);
+      parsedData.impersonationRisks = {
+        ...rawImpersonation,
+        detected: Boolean(claudeMediaAvailable && rawImpersonation.detected && groundedImpersonationIndicators.length > 0),
+        riskLevel: !claudeMediaAvailable || (rawImpersonation.detected && !groundedImpersonationIndicators.length)
+          ? 'unverified' : String(rawImpersonation.riskLevel || 'low'),
+        suspiciousIndicators: groundedImpersonationIndicators,
+        accountVerificationNeeds: list(rawImpersonation.accountVerificationNeeds),
+        explanation: String(rawImpersonation.explanation || ''),
+      };
+      const rawYouthRisks = parsedData.youthRisks && typeof parsedData.youthRisks === 'object' ? parsedData.youthRisks : {};
+      parsedData.youthRisks = {
+        ...rawYouthRisks,
+        detected: Boolean(claudeMediaAvailable && rawYouthRisks.detected && Array.isArray(rawYouthRisks.riskTypes) && rawYouthRisks.riskTypes.length > 0),
+        riskLevel: !claudeMediaAvailable ? 'unverified' : String(rawYouthRisks.riskLevel || 'low'),
+        riskTypes: list(rawYouthRisks.riskTypes),
+        studentGuidance: String(rawYouthRisks.studentGuidance || (claudeMediaAvailable ? '' : 'Chưa có kết quả phân tích nội dung.')),
+      };
       parsedData.sourcesAndEvidence = {
-        extractedOcrText: typeof rawSources.extractedOcrText === 'string' ? rawSources.extractedOcrText.trim() : '',
+        extractedOcrText: groundedOcr,
         analyzedLinks: Array.isArray(rawSources.analyzedLinks) ? rawSources.analyzedLinks.filter((item: any) =>
           item && typeof item.url === 'string' && typeof item.warning === 'string'
           && typeof item.isDeceptiveOrShortened === 'boolean'
@@ -3192,33 +3239,31 @@ KHÔNG LÀM:
       };
       parsedData.scientificDisclaimer = 'Điểm detector là tín hiệu kỹ thuật, không phải kết luận pháp lý. Điểm thấp không chứng minh nội dung là thật.';
 
-      // Kết luận hiển thị kết hợp tín hiệu xác thực media và rủi ro nội dung;
-      // điểm số chỉ dùng nội bộ, không được đưa ra giao diện.
-      const hasConfirmedSuspicion =
-        mediaForensics.authenticityFindings.some((item: any) => item.status === 'suspected') ||
-        claudeContent.additionalDetections.some((item: any) => item.status === 'detected') ||
-        Boolean(parsedData.scamRisks?.detected || parsedData.impersonationRisks?.detected || parsedData.youthRisks?.detected) ||
-        contextAnalysis.riskAssessment.level === 'high';
-      const hasReviewCue =
-        mediaForensics.authenticityFindings.some((item: any) => item.status === 'visual_cue' || item.status === 'needs_external_verification') ||
-        mediaForensics.integrityChecks.some((item: any) => item.status === 'visual_cue' || item.status === 'needs_external_verification') ||
+      // Máy chủ kết hợp kết quả theo hai vai trò độc lập: detector và phân tích nội dung.
+      const groundedContentRisk = Boolean(
+        parsedData.scamRisks.detected ||
+        parsedData.impersonationRisks.detected ||
+        parsedData.youthRisks.detected
+      );
+      const hasReviewCue = Boolean(
+        mediaForensics.authenticityFindings.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
+        mediaForensics.integrityChecks.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
         claudeContent.additionalDetections.some((item: any) => item.status === 'needs_verification') ||
-        contextAnalysis.riskAssessment.level === 'medium';
-      const detectorHasUsableData = sightengineResult?.status === 'completed' &&
-        (sightengineAuthenticity.aiGeneratedScore !== null || sightengineAuthenticity.deepfakeScore !== null);
-      if (hasConfirmedSuspicion) {
-        parsedData.overallStatus = 'suspicious';
-        parsedData.overallStatusLabel = 'Đáng ngờ';
-      } else if (hasReviewCue || (detectorHasUsableData && sightengineAuthenticity.status === 'inconclusive')) {
-        parsedData.overallStatus = 'inconclusive';
-        parsedData.overallStatusLabel = 'Chưa đủ căn cứ';
-      } else if (detectorHasUsableData && sightengineAuthenticity.status === 'no_obvious_anomalies') {
-        parsedData.overallStatus = 'no_obvious_anomalies';
-        parsedData.overallStatusLabel = 'Chưa phát hiện dấu hiệu đáng ngờ';
-      } else {
-        parsedData.overallStatus = 'insufficient_data';
-        parsedData.overallStatusLabel = 'Không thể đánh giá';
-      }
+        contextAnalysis.riskAssessment.level === 'medium' ||
+        contextAnalysis.riskAssessment.level === 'high' ||
+        contextAnalysis.inconsistencies.length > 0
+      );
+      const detectorHasCompleteData = sightengineResult?.status === 'completed' && !sightengineAuthenticity.partialScores;
+      const combinedVerdict = combineMediaVerdict({
+        detectorStatus: sightengineAuthenticity.status,
+        detectorHasCompleteData,
+        claudeAvailable: claudeMediaAvailable,
+        hasGroundedContentRisk: groundedContentRisk,
+        hasReviewCue,
+      });
+      parsedData.overallStatus = combinedVerdict.status;
+      parsedData.overallStatusLabel = combinedVerdict.label;
+      parsedData.verdictReason = combinedVerdict.reason;
       parsedData.limitations = [
         'Sightengine cung cấp điểm detector AI-generated/Deepfake; nhận định ghép ảnh/chỉnh sửa cục bộ của Claude là đánh giá thị giác định tính.',
         'Hóa đơn, quảng cáo, thương hiệu và sản phẩm cần đối chiếu nguồn gốc bên ngoài; một ảnh không đủ xác thực giao dịch hoặc hàng hóa.',
