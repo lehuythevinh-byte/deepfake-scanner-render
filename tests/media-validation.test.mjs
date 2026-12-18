@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateImageBuffer } from '../server/services/mediaValidationCore.mjs';
+import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from '../server/services/mediaValidationCore.mjs';
 
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n += 1) {
@@ -118,4 +118,81 @@ test('unsafe image dimensions are rejected', () => {
 test('unknown and empty media buffers are rejected', () => {
   assert.equal(validateImageBuffer(Buffer.alloc(0), 'image/png').valid, false);
   assert.equal(validateImageBuffer(Buffer.from('not an image'), 'image/png').valid, false);
+});
+
+test('strict Base64 validation rejects misplaced padding and invalid alphabet', () => {
+  assert.equal(isValidBase64Payload('AQ=='), true);
+  assert.equal(isValidBase64Payload('AQ'), true);
+  assert.equal(isValidBase64Payload('AQ='), false);
+  assert.equal(isValidBase64Payload('AA=A'), false);
+  assert.equal(isValidBase64Payload('A==='), false);
+  assert.equal(isValidBase64Payload('@@=='), false);
+  assert.equal(isValidBase64Payload(''), false);
+});
+
+test('video frame validation accepts real JPEG data with ordered timestamps inside duration', () => {
+  const imageDataUri = 'data:image/jpeg;base64,' + validJpeg(320, 240).toString('base64');
+  const result = validateVideoFramePayloads([
+    { timestampSeconds: 0.05, imageDataUri },
+    { timestampSeconds: 2.5, imageDataUri },
+    { timestampSeconds: 9.5, imageDataUri },
+  ], 10);
+  assert.equal(result.valid, true);
+  assert.equal(result.frames.length, 3);
+  assert.equal(result.frames[0].mimeType, 'image/jpeg');
+  assert.equal(result.frames[0].width, 320);
+  assert.equal(result.frames[2].timestampSeconds, 9.5);
+  assert.equal(result.errors.length, 0);
+});
+
+test('video frame validation rejects invalid image bytes and MIME/signature mismatches', () => {
+  const jpeg = validJpeg().toString('base64');
+  const notImage = Buffer.from('not an image').toString('base64');
+  const result = validateVideoFramePayloads([
+    { timestampSeconds: 0.1, imageDataUri: 'data:image/png;base64,' + jpeg },
+    { timestampSeconds: 0.2, imageDataUri: 'data:image/jpeg;base64,' + notImage },
+    { timestampSeconds: 0.3, imageDataUri: 'data:image/jpeg;base64,@@@' },
+  ], 1);
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.errors.map((error) => error.index), [1, 2, 3]);
+  assert.ok(result.errors.some((error) => error.code === 'IMAGE_MIME_MISMATCH'));
+  assert.ok(result.errors.some((error) => error.code === 'IMAGE_SIGNATURE_UNSUPPORTED'));
+  assert.ok(result.errors.some((error) => error.code === 'VIDEO_FRAME_BASE64_INVALID'));
+});
+
+test('video frame validation rejects duplicate, reversed and out-of-range timestamps', () => {
+  const imageDataUri = 'data:image/jpeg;base64,' + validJpeg().toString('base64');
+  const result = validateVideoFramePayloads([
+    { timestampSeconds: 0.5, imageDataUri },
+    { timestampSeconds: 0.5, imageDataUri },
+    { timestampSeconds: 0.4, imageDataUri },
+    { timestampSeconds: 10.1, imageDataUri },
+  ], 10);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMPS_NOT_INCREASING' && error.index === 2));
+  assert.ok(result.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMPS_NOT_INCREASING' && error.index === 3));
+  assert.ok(result.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMP_OUT_OF_RANGE' && error.index === 4));
+});
+
+test('video frame validation enforces per-frame and aggregate byte limits', () => {
+  const imageDataUri = 'data:image/jpeg;base64,' + validJpeg().toString('base64');
+  const tooLargePerFrame = validateVideoFramePayloads([{ timestampSeconds: 0.1, imageDataUri }], 1, {
+    maxFrameBytes: 8,
+    maxTotalBytes: 1000,
+  });
+  assert.equal(tooLargePerFrame.valid, false);
+  assert.equal(tooLargePerFrame.errors[0].code, 'VIDEO_FRAME_TOO_LARGE');
+
+  const totalLimited = validateVideoFramePayloads([
+    { timestampSeconds: 0.1, imageDataUri },
+    { timestampSeconds: 0.2, imageDataUri },
+  ], 1, { maxFrameBytes: 1000, maxTotalBytes: 35 });
+  assert.equal(totalLimited.valid, false);
+  assert.ok(totalLimited.errors.some((error) => error.code === 'VIDEO_FRAMES_TOTAL_TOO_LARGE'));
+});
+
+test('video frame validation rejects invalid durations and frame counts', () => {
+  assert.equal(validateVideoFramePayloads([], 10).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
+  assert.equal(validateVideoFramePayloads([{ timestampSeconds: 0, imageDataUri: 'bad' }], 0).errors[0].code, 'VIDEO_DURATION_UNSUPPORTED');
+  assert.equal(validateVideoFramePayloads(Array.from({ length: 6 }, () => ({})), 10).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
 });

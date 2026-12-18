@@ -13,7 +13,7 @@ import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineV
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
-import { validateImageBuffer } from './server/services/mediaValidationCore.mjs';
+import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeAnalysisHostname, hostnameHasBrandToken, findUrlIntentKeywords, hasSensitiveQueryParameter, urlContainsCredentials, sanitizeUrlForDisplay, classifyUrlIntentKeywordRisk } from './server/services/urlAnalysisCore.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
@@ -2529,6 +2529,9 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     if (estimatedBytes > MAX_IMAGE_BYTES) {
       return res.status(413).json({ error: 'IMAGE_TOO_LARGE', message: 'Ảnh vượt quá giới hạn 20MB.' });
     }
+    if (!isValidBase64Payload(cleanBase64)) {
+      return res.status(400).json({ error: 'INVALID_IMAGE_DATA', message: 'Dữ liệu ảnh mã hóa không hợp lệ. Vui lòng tải lại tệp.' });
+    }
     const imageValidation = validateImageBuffer(Buffer.from(cleanBase64, 'base64'), mimeType, {
       maxBytes: MAX_IMAGE_BYTES,
       maxDimension: 8192,
@@ -2559,13 +2562,29 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     if (estimatedBytes > MAX_VIDEO_BYTES) {
       return res.status(413).json({ error: 'VIDEO_TOO_LARGE', message: 'Video vượt quá giới hạn 25MB của luồng quét đồng bộ.' });
     }
+    if (!isValidBase64Payload(normalizedVideoBase64)) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DATA', message: 'Dữ liệu video mã hóa không hợp lệ. Vui lòng tải lại tệp.' });
+    }
+    const videoDataUriMatch = typeof videoBase64 === 'string' ? videoBase64.match(/^data:([^;,]+);base64,/i) : null;
+    if (videoDataUriMatch && videoDataUriMatch[1].toLowerCase() !== videoMimeType.toLowerCase()) {
+      return res.status(400).json({ error: 'VIDEO_MIME_MISMATCH', message: 'Định dạng video khai báo không khớp dữ liệu video.' });
+    }
     const duration = Number(videoDurationSeconds);
     if (!Number.isFinite(duration) || duration <= 0 || duration >= 60) {
       return res.status(422).json({ error: 'VIDEO_DURATION_UNSUPPORTED', message: 'Phiên bản này quét video ngắn dưới 60 giây. Video dài hơn cần luồng xử lý bất đồng bộ.' });
     }
-    if (!Array.isArray(videoFrames) || videoFrames.length < 1 || videoFrames.length > 5 ||
-        videoFrames.some((frame: any) => typeof frame?.imageDataUri !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(frame.imageDataUri) || !Number.isFinite(Number(frame.timestampSeconds)))) {
-      return res.status(400).json({ error: 'VIDEO_FRAMES_INVALID', message: 'Không đọc được các khung hình đại diện của video.' });
+    const frameValidation = validateVideoFramePayloads(videoFrames, duration, {
+      maxFrameBytes: 5 * 1024 * 1024,
+      maxTotalBytes: 15 * 1024 * 1024,
+      maxDimension: 8192,
+      maxPixels: 40_000_000,
+    });
+    if (!frameValidation.valid) {
+      return res.status(422).json({
+        error: 'VIDEO_FRAMES_INVALID',
+        message: 'Một hoặc nhiều khung hình video bị lỗi, sai định dạng hoặc có timestamp không hợp lệ. Hãy tải lại video.',
+        details: frameValidation.errors,
+      });
     }
   }
 
