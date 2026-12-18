@@ -3392,7 +3392,7 @@ KHÔNG LÀM:
       reportId,
       status: 'completed',
       riskLevel: parsedData.overallStatus,
-      summaryLabel: String(parsedData.overallStatusLabel || 'Đã hoàn tất quét nội dung'),
+      summaryLabel: ({ suspicious: 'Cần xác minh', inconclusive: 'Chưa đủ dữ liệu', no_obvious_anomalies: 'Chưa thấy bất thường rõ', insufficient_data: 'Thiếu dữ liệu' } as Record<string, string>)[String(parsedData.overallStatus)] || 'Đã hoàn tất quét',
       fileName: 'user-submitted-content',
       forensicsJson: (hasImage || hasVideo) ? buildPrivacySafeMediaAuditSnapshot(parsedData) : null,
     });
