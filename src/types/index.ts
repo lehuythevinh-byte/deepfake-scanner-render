@@ -156,6 +156,11 @@ export interface ContextAnalysisSection {
   timeline: Array<{ time: string; actorRole: string; event: string; evidence: string }>;
   inconsistencies: Array<{ title: string; evidence: string; whyItMatters: string; severity: 'low' | 'medium' | 'high' }>;
   riskAssessment: { level: 'none' | 'low' | 'medium' | 'high' | 'unverified'; rationale: string; flags: string[] };
+  studentSuitability: {
+    status: 'appropriate' | 'caution' | 'not_appropriate' | 'unverified';
+    rationale: string;
+    concerns: string[];
+  };
   recommendedActions: string[];
   openQuestions: string[];
 }
