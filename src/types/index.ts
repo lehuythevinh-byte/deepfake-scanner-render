@@ -296,6 +296,8 @@ export interface ThreatScanResult {
   evidenceReport?: EvidenceReport;
   /** Local-only inspection of the original upload; never submitted to the API. */
   mediaProvenance?: MediaProvenanceReport;
+  /** Category-only privacy warning for media OCR or submitted text. */
+  privacyExposure?: { detected: boolean; categories: string[]; categoryCounts?: Record<string, number>; note: string };
   scamRisks: ScamRiskSection;
   impersonationRisks: ImpersonationRiskSection;
   youthRisks: YouthRiskSection;

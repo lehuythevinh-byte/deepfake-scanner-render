@@ -3335,6 +3335,15 @@ KHÔNG LÀM:
       };
     } else {
       parsedData = normalizeThreatScanResult(parsedData, scanMode, []);
+      const textPrivacy = detectPersonalDataExposure([...userTextFields, contextualNotes], [scanMode]);
+      parsedData.privacyExposure = textPrivacy;
+      if (textPrivacy.detected) {
+        const existingProtection = Array.isArray(parsedData.actionGuidance?.step3Protect) ? parsedData.actionGuidance.step3Protect : [];
+        parsedData.actionGuidance = {
+          ...parsedData.actionGuidance,
+          step3Protect: [...new Set([...existingProtection, 'Che số điện thoại, email, địa chỉ, số định danh và mã QR trước khi chia sẻ công khai.'])],
+        };
+      }
       delete parsedData.imageContentAnalysis;
       parsedData.limitations = [
         `Phân tích văn bản từ ${usedProvider} (${usedModel}).`,
@@ -3383,8 +3392,8 @@ KHÔNG LÀM:
       reportId,
       status: 'completed',
       riskLevel: parsedData.overallStatus,
-      summaryLabel: (hasImage || hasVideo) ? String(parsedData.overallStatusLabel || 'Đã quét nội dung media') : parsedData.summary,
-      fileName: (hasImage || hasVideo) ? 'media-upload' : (fileName || 'content_sample'),
+      summaryLabel: String(parsedData.overallStatusLabel || 'Đã hoàn tất quét nội dung'),
+      fileName: 'user-submitted-content',
       forensicsJson: (hasImage || hasVideo) ? buildPrivacySafeMediaAuditSnapshot(parsedData) : null,
     });
     res.json({
