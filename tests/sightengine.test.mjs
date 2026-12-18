@@ -89,6 +89,30 @@ test('video with one moderate frame remains review-needed; repeated strong frame
   assert.equal(buildSightengineAuthenticity(repeated).status, 'suspicious');
 });
 
+test('one isolated extreme video frame is not used to label the entire clip suspicious', () => {
+  const video = normalizeSightengineVideoResponse({ status: 'success', data: { frames: [
+    { info: { position: 0 }, type: { ai_generated: 0.1, deepfake: 0.1 } },
+    { info: { position: 8 }, type: { ai_generated: 0.98, deepfake: 0.91 } },
+    { info: { position: 18 }, type: { ai_generated: 0.1, deepfake: 0.1 } },
+  ] } });
+  const result = buildSightengineAuthenticity(video);
+  assert.equal(result.status, 'inconclusive');
+  assert.match(result.statusLabel, /đơn lẻ/i);
+  assert.equal(result.strongRanges.length, 1);
+  assert.equal(result.strongRanges[0].frameCount, 1);
+});
+
+test('strong video signals separated in time do not count as a persistent sequence', () => {
+  const video = normalizeSightengineVideoResponse({ status: 'success', data: { frames: [
+    { info: { position: 1 }, type: { ai_generated: 0.88, deepfake: 0.12 } },
+    { info: { position: 9 }, type: { ai_generated: 0.1, deepfake: 0.89 } },
+  ] } });
+  const result = buildSightengineAuthenticity(video);
+  assert.equal(result.status, 'inconclusive');
+  assert.equal(result.strongRanges.length, 2);
+  assert.ok(result.strongRanges.every((range) => range.frameCount === 1));
+});
+
 test('video with no frame above review threshold is not declared authentic', () => {
   const video = normalizeSightengineVideoResponse({
     status: 'success',

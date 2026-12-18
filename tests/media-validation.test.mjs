@@ -198,5 +198,9 @@ test('video frame validation rejects invalid durations and frame counts', () => 
   assert.ok(invalidTimestamp.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMP_INVALID'));
   const stringTimestamp = validateVideoFramePayloads([{ timestampSeconds: '0.1', imageDataUri: 'bad' }], 10);
   assert.ok(stringTimestamp.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMP_INVALID'));
-  assert.equal(validateVideoFramePayloads(Array.from({ length: 6 }, () => ({})), 10).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
+  assert.equal(validateVideoFramePayloads(Array.from({ length: 8 }, () => ({})), 10, { maxFrameCount: 7 }).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
+  const imageDataUri = 'data:image/jpeg;base64,' + validJpeg().toString('base64');
+  const sevenFrames = validateVideoFramePayloads(Array.from({ length: 7 }, (_, index) => ({ timestampSeconds: index + 0.1, imageDataUri })), 10, { maxFrameCount: 7 });
+  assert.equal(sevenFrames.valid, true);
+  assert.equal(sevenFrames.frames.length, 7);
 });

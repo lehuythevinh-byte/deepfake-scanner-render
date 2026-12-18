@@ -12,6 +12,7 @@ import { hasUsableClaudeMediaAnalysis, keepGroundedQuotes, combineMediaVerdict }
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
+import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot } from './server/services/mediaPrivacyCore.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
@@ -2576,6 +2577,7 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const frameValidation = validateVideoFramePayloads(videoFrames, duration, {
       maxFrameBytes: 5 * 1024 * 1024,
       maxTotalBytes: 15 * 1024 * 1024,
+      maxFrameCount: 7,
       maxDimension: 8192,
       maxPixels: 40_000_000,
     });
@@ -2643,7 +2645,7 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     const analysisEvidence = {
       scanMode: hasVideo ? 'video_frame' : scanMode,
       contextualNotes: typeof contextualNotes === 'string' ? contextualNotes : '',
-      video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
+      video: hasVideo ? { durationSeconds: Number(videoDurationSeconds), analyzedBySightengineAtOneSecondIntervals: true, samplingStrategy: 'scene_change_plus_time_coverage', claudeSampleFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) } : undefined,
       postData: scanMode === 'social_post' ? {
         platform: postData?.platform || 'Chưa chỉ định',
         accountName: postData?.accountName || '',
@@ -3203,6 +3205,23 @@ KHÔNG LÀM:
         ...visibleLines,
       ].filter((value) => typeof value === 'string' && value.trim());
       const groundedOcr = extractedOcrText || visibleLines.join('\n');
+      const privacyGuardResult = detectPersonalDataExposure(
+        [...userTextFields, extractedOcrText, ...visibleLines],
+        [rawContent.contentType, ...(Array.isArray(rawContent.additionalDetections) ? rawContent.additionalDetections.flatMap((item: any) => [item?.category, item?.evidence]) : [])],
+      );
+      const priorPrivacy = claudeContent.privacyExposure || { detected: false, categories: [], note: '' };
+      const mergedPrivacyCategories = [...new Set([
+        ...(Array.isArray(priorPrivacy.categories) ? priorPrivacy.categories.filter((item: any) => typeof item === 'string' && item.trim()) : []),
+        ...privacyGuardResult.categories,
+      ])];
+      const combinedPrivacy = {
+        detected: Boolean(priorPrivacy.detected || privacyGuardResult.detected),
+        categories: mergedPrivacyCategories,
+        note: privacyGuardResult.detected
+          ? 'Hệ thống nhận ra loại dữ liệu có thể nhận diện cá nhân. Hãy che hoặc xóa trước khi đăng công khai; báo cáo không lặp lại giá trị riêng tư.'
+          : String(priorPrivacy.note || ''),
+      };
+      claudeContent.privacyExposure = combinedPrivacy;
       const rawScamRisks = parsedData.scamRisks && typeof parsedData.scamRisks === 'object' ? parsedData.scamRisks : {};
       const groundedScamQuotes = keepGroundedQuotes(rawScamRisks.exactQuotes, groundedEvidence);
       parsedData.scamRisks = {
@@ -3253,6 +3272,10 @@ KHÔNG LÀM:
         step3Protect: claudeContent.privacyExposure.detected ? ['Che thông tin cá nhân trước khi chia sẻ.'] : ['Không phát tán nội dung khi chưa rõ nguồn.'],
         step4GetHelp: [],
       };
+      if (combinedPrivacy.detected) {
+        const existingProtection = Array.isArray(parsedData.actionGuidance.step3Protect) ? parsedData.actionGuidance.step3Protect : [];
+        parsedData.actionGuidance.step3Protect = [...new Set([...existingProtection, 'Che số điện thoại, email, địa chỉ, số định danh và mã QR trước khi chia sẻ công khai.'])];
+      }
       parsedData.scientificDisclaimer = 'Sightengine là detector AI/Deepfake; Claude đọc nội dung và OCR. Cả hai có thể bỏ sót hoặc nhầm lẫn; ảnh không thay thế việc xác minh nguồn gốc.';
 
       console.info('[Scan] media engines completed', JSON.stringify({
@@ -3359,9 +3382,9 @@ KHÔNG LÀM:
       reportId,
       status: 'completed',
       riskLevel: parsedData.overallStatus,
-      summaryLabel: parsedData.summary,
-      fileName: fileName || 'content_sample',
-      forensicsJson: (hasImage || hasVideo) ? parsedData : null,
+      summaryLabel: (hasImage || hasVideo) ? String(parsedData.overallStatusLabel || 'Đã quét nội dung media') : parsedData.summary,
+      fileName: (hasImage || hasVideo) ? 'media-upload' : (fileName || 'content_sample'),
+      forensicsJson: (hasImage || hasVideo) ? buildPrivacySafeMediaAuditSnapshot(parsedData) : null,
     });
     res.json({
       success: true,

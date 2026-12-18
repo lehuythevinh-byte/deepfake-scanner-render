@@ -198,6 +198,7 @@ function estimateBase64Bytes(value) {
 export function validateVideoFramePayloads(input, durationSeconds, overrides = {}) {
   const maxFrameBytes = Number.isFinite(overrides.maxFrameBytes) ? overrides.maxFrameBytes : 5 * 1024 * 1024;
   const maxTotalBytes = Number.isFinite(overrides.maxTotalBytes) ? overrides.maxTotalBytes : 15 * 1024 * 1024;
+  const maxFrameCount = Number.isInteger(overrides.maxFrameCount) ? Math.max(1, Math.min(12, overrides.maxFrameCount)) : 5;
   const maxDimension = Number.isFinite(overrides.maxDimension) ? overrides.maxDimension : 8192;
   const maxPixels = Number.isFinite(overrides.maxPixels) ? overrides.maxPixels : 40_000_000;
   const errors = [];
@@ -206,7 +207,7 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
   if (!Number.isFinite(Number(durationSeconds)) || Number(durationSeconds) <= 0 || Number(durationSeconds) >= 60) {
     return { valid: false, totalBytes: 0, frames, errors: [{ code: 'VIDEO_DURATION_UNSUPPORTED' }] };
   }
-  if (!Array.isArray(input) || input.length < 1 || input.length > 5) {
+  if (!Array.isArray(input) || input.length < 1 || input.length > maxFrameCount) {
     return { valid: false, totalBytes: 0, frames, errors: [{ code: 'VIDEO_FRAME_COUNT_INVALID' }] };
   }
 
