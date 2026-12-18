@@ -215,8 +215,9 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
   let previousTimestamp = -1;
 
   input.forEach((frame, index) => {
-    const timestamp = Number(frame?.timestampSeconds);
-    if (!Number.isFinite(timestamp) || timestamp < 0 || timestamp > duration) {
+    const rawTimestamp = frame?.timestampSeconds;
+    const timestamp = Number(rawTimestamp);
+    if (typeof rawTimestamp !== 'number' || !Number.isFinite(timestamp) || timestamp < 0 || timestamp > duration) {
       errors.push({ code: 'VIDEO_FRAME_TIMESTAMP_OUT_OF_RANGE', index: index + 1 });
     } else if (timestamp <= previousTimestamp) {
       errors.push({ code: 'VIDEO_FRAME_TIMESTAMPS_NOT_INCREASING', index: index + 1 });
@@ -252,6 +253,7 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
       errors.push({ code: 'VIDEO_FRAMES_TOTAL_TOO_LARGE', index: index + 1 });
       return;
     }
+    totalBytes += estimatedBytes;
 
     const bytes = decodeBase64Strict(encoded);
     if (!bytes) {
@@ -269,7 +271,6 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
       return;
     }
 
-    totalBytes += bytes.length;
     frames.push({
       timestampSeconds: timestamp,
       mimeType: validation.mimeType,

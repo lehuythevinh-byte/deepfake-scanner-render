@@ -194,5 +194,7 @@ test('video frame validation enforces per-frame and aggregate byte limits', () =
 test('video frame validation rejects invalid durations and frame counts', () => {
   assert.equal(validateVideoFramePayloads([], 10).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
   assert.equal(validateVideoFramePayloads([{ timestampSeconds: 0, imageDataUri: 'bad' }], 0).errors[0].code, 'VIDEO_DURATION_UNSUPPORTED');
+  const invalidTimestamp = validateVideoFramePayloads([{ timestampSeconds: null, imageDataUri: 'bad' }], 10);
+  assert.ok(invalidTimestamp.errors.some((error) => error.code === 'VIDEO_FRAME_TIMESTAMP_OUT_OF_RANGE'));
   assert.equal(validateVideoFramePayloads(Array.from({ length: 6 }, () => ({})), 10).errors[0].code, 'VIDEO_FRAME_COUNT_INVALID');
 });
