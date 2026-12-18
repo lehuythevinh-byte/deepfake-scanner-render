@@ -3,6 +3,7 @@
 Bản đầy đủ tính năng website để chạy local/Node.js, đã bỏ mô-đun tạo báo cáo riêng.
 
 ## Các tính năng
+- **Message & Transaction Scanner:** phân tích rủi ro tin nhắn/giao dịch; Claude giải thích ngữ cảnh, trích xuất khoản tiền và điểm cần xác minh; bộ quy tắc cục bộ có 300 cụm từ/30 nhóm và kiểm tra phép tính, tiền cọc suy ra, luồng tiền vào/ra, điều kiện thanh toán trước bàn giao. Không tự động kết luận lừa đảo.
 - Trang giới thiệu, trang hướng dẫn và Dashboard người dùng.
 - AI Scanner: phân tích ảnh, bài đăng mạng xã hội, khung hình video và nội dung tin nhắn/lừa đảo.
 - Link Scanner: kiểm tra cấu trúc URL và dấu hiệu liên kết đáng ngờ.
@@ -63,4 +64,4 @@ npm start
 Trên Render dùng Build Command `npm install --include=dev --no-audit --no-fund && npm run build`, Start Command `npm start`. Cấu hình các biến môi trường trong Render Dashboard, không đưa `.env` lên GitHub.
 
 ## Ghi chú quyền riêng tư
-Ảnh và nội dung được gửi tới nhà cung cấp AI đã cấu hình để phân tích theo yêu cầu người dùng. Không gửi mật khẩu, OTP hoặc thông tin nhạy cảm. Kiểm tra và thiết lập chính sách dữ liệu trước khi dùng với dữ liệu cá nhân thật.
+Phần kiểm tra 300 cụm từ, trích xuất số tiền và phép tính của Message & Transaction Scanner chạy trong trình duyệt, không gửi dữ liệu hoặc dùng token. Nội dung chỉ được gửi tới Claude khi người dùng đánh dấu đồng ý và chủ động nhấn phân tích. Ảnh và nội dung ở các chế độ AI khác được gửi tới nhà cung cấp AI đã cấu hình khi người dùng chủ động yêu cầu phân tích. Không gửi mật khẩu, OTP hoặc thông tin nhạy cảm. Kiểm tra và thiết lập chính sách dữ liệu trước khi dùng với dữ liệu cá nhân thật.

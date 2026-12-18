@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { MessageTransactionReview } from './MessageTransactionReview';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
@@ -98,6 +99,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [senderName, setSenderName] = useState<string>('');
   const [senderPlatform, setSenderPlatform] = useState<string>('Zalo');
   const [messageText, setMessageText] = useState<string>('');
+  const [messagePrivacyConsent, setMessagePrivacyConsent] = useState<boolean>(false);
   const [extractedLinks, setExtractedLinks] = useState<string>('');
 
   // Execution states
@@ -162,6 +164,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   }, [videoFrameSamples]);
 
   const handleFileSelection = (file: File) => {
+    if (scanMode === 'message_scam') setMessagePrivacyConsent(false);
     const isVideo = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name);
     if (isVideo && file.size > 25 * 1024 * 1024) {
       setScanError('Video quá lớn. Vui lòng chọn video nhỏ hơn 25MB.');
@@ -337,6 +340,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
   // Quick preset loaders for all 3 modes
   const loadModeSample = (sampleType: string) => {
+    setMessagePrivacyConsent(false);
     cancelSelection();
 
     const canvas = document.createElement('canvas');
@@ -465,6 +469,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
   // Run the multi-layered scan with 5 visual stages and client-side compression
   const handleStartScan = async () => {
+    if (scanMode === 'message_scam' && !messagePrivacyConsent) {
+      setScanError('Hãy xác nhận đồng ý gửi nội dung đến máy chủ và Claude trước khi phân tích. Phần kiểm tra cục bộ không gửi dữ liệu đi.');
+      return;
+    }
     setIsScanning(true);
     setScanError(null);
     setThreatResult(null);
@@ -628,6 +636,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         <button
           onClick={() => {
             setScanMode('image');
+            setMessagePrivacyConsent(false);
             cancelSelection();
           }}
           className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
@@ -655,6 +664,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         <button
           onClick={() => {
             setScanMode('social_post');
+            setMessagePrivacyConsent(false);
             cancelSelection();
           }}
           className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
@@ -682,6 +692,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         <button
           onClick={() => {
             setScanMode('message_scam');
+            setMessagePrivacyConsent(false);
             cancelSelection();
           }}
           className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
@@ -699,9 +710,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ C</span>
             </div>
-            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Message & Scam Scanner</p>
+            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Message & Transaction Scanner</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Rà soát tin nhắn đòi tiền gấp, đòi mã OTP, trúng thưởng đóng phí, tống tiền hoặc ép giữ bí mật.
+              Phân tích tin nhắn và giao dịch: đọc yêu cầu thanh toán, tách khoản tiền, kiểm tra phép tính, luồng tiền và dấu hiệu cần xác minh.
             </p>
           </div>
         </button>
@@ -857,7 +868,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <label className="text-[11px] font-semibold text-slate-300 block mb-1">Ứng dụng nhắn tin</label>
                     <select
                       value={senderPlatform}
-                      onChange={(e) => setSenderPlatform(e.target.value)}
+                      onChange={(e) => { setSenderPlatform(e.target.value); setMessagePrivacyConsent(false); }}
                       className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white focus:outline-none focus:border-[#55DDF2]"
                     >
                       <option value="Zalo">Zalo Chat</option>
@@ -872,7 +883,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <input
                       type="text"
                       value={senderName}
-                      onChange={(e) => setSenderName(e.target.value)}
+                      onChange={(e) => { setSenderName(e.target.value); setMessagePrivacyConsent(false); }}
                       placeholder="Ví dụ: Mẹ, Bạn cùng lớp, Cô giáo..."
                       className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2]"
                     />
@@ -884,7 +895,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <textarea
                     rows={3}
                     value={messageText}
-                    onChange={(e) => setMessageText(e.target.value)}
+                    onChange={(e) => { setMessageText(e.target.value); setMessagePrivacyConsent(false); }}
                     placeholder="Dán câu chữ trong tin nhắn (ví dụ: đòi chuyển tiền, đòi gửi mã OTP, dọa nạt...)"
                     className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2] resize-none"
                   />
@@ -895,12 +906,29 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <input
                     type="text"
                     value={extractedLinks}
-                    onChange={(e) => setExtractedLinks(e.target.value)}
+                    onChange={(e) => { setExtractedLinks(e.target.value); setMessagePrivacyConsent(false); }}
                     placeholder="Ví dụ: STK 0987654321 MB Bank hoặc link đăng nhập..."
                     className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2]"
                   />
                 </div>
               </div>
+            )}
+
+            {scanMode === 'message_scam' && (
+              <>
+                <MessageTransactionReview text={messageText} />
+                <label className="flex items-start gap-2.5 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-[10px] leading-relaxed text-amber-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={messagePrivacyConsent}
+                    onChange={(event) => setMessagePrivacyConsent(event.target.checked)}
+                    className="mt-0.5 accent-cyan-300"
+                  />
+                  <span>
+                    Em đồng ý gửi nội dung tin nhắn, ảnh chụp và thông tin kèm theo đến máy chủ/Claude để phân tích. Em sẽ che mật khẩu, mã OTP, số giấy tờ và dữ liệu riêng tư không cần thiết trước khi gửi. Bỏ chọn hoặc chỉnh sửa nội dung sẽ yêu cầu xác nhận lại.
+                  </span>
+                </label>
+              </>
             )}
 
             {/* Contextual Notes (Available in all modes) */}
@@ -911,7 +939,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               <textarea
                 rows={2}
                 value={contextualNotes}
-                onChange={(e) => setContextualNotes(e.target.value)}
+                onChange={(e) => { setContextualNotes(e.target.value); if (scanMode === 'message_scam') setMessagePrivacyConsent(false); }}
                 placeholder="Ví dụ: Tóm tắt hội thoại; tôi phải trả bao nhiêu tiền? Có khoản nào tính sai? Họ đang yêu cầu tôi làm gì?..."
                 className="w-full text-xs rounded-xl bg-[#101C32] border border-slate-700 p-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-[#55DDF2] resize-none"
               />
@@ -959,6 +987,22 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 )}
                 {scanMode === 'message_scam' && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        cancelSelection();
+                        setScanMode('message_scam');
+                        setSenderPlatform('Zalo');
+                        setSenderName('Thiết kế VN');
+                        setMessageText('Kế toán báo đã nhận cọc của khách anh nhé. Bán vé 42.000.000 đồng, thanh toán trước 70% bên em gửi file cho anh là 29.400.000 đồng. Trừ đi cọc của khách anh chỉ cần thanh toán 19.400.000 đồng để bên em gửi file cho anh nhé, sau đó anh thu số tiền 32.000.000 đồng phía khách luôn anh nhé.');
+                        setContextualNotes('Kiểm tra số tiền, phép tính, khoản cọc được suy ra và ai phải trả tiền cho ai. Không kết luận lừa đảo nếu chưa có bằng chứng.');
+                        setMessagePrivacyConsent(false);
+                      }}
+                      className="text-left px-3 py-2 rounded-lg bg-[#101C32] border border-violet-300/30 hover:border-violet-200 text-slate-300 hover:text-white flex items-center justify-between"
+                    >
+                      <span>Mẫu D1: Giao dịch bán vé, thanh toán trước và thu tiền khách</span>
+                      <span className="text-[10px] text-violet-200 font-mono">Kiểm tra số học</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => loadModeSample('voice_money_msg')}
@@ -1014,7 +1058,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {/* Privacy pledge */}
             <p className="text-[10px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
               <Lock className="w-3 h-3 text-[#41866C]" />
-              <span>Bảo mật: Nội dung được gửi đến Claude API (Anthropic) đã cấu hình. Nếu API lỗi hoặc hết quota, hệ thống sẽ báo lỗi và không tạo kết quả quy tắc thay thế. Không gửi mật khẩu, OTP hoặc dữ liệu riêng tư.</span>
+              <span>{scanMode === 'message_scam' ? 'Tin nhắn chỉ được gửi đến Claude sau khi em đánh dấu đồng ý và chủ động bấm phân tích. Các phép tính và 300 cụm từ cục bộ không gửi dữ liệu đi.' : 'Nội dung ảnh/video được gửi đến Claude API (Anthropic) đã cấu hình để phân tích khi em chủ động bấm nút. Không gửi mật khẩu, OTP hoặc dữ liệu riêng tư.'}</span>
             </p>
           </div>
         </div>
@@ -1199,6 +1243,20 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 </div>
               )}
 
+              {threatResult.scanMode === 'message_scam' && (
+                <div className="rounded-xl border border-cyan-300/20 bg-[#101C32] p-4 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-100">Đối chiếu số học độc lập sau khi đọc nội dung</p>
+                  <p className="text-[10px] leading-relaxed text-slate-400">Với ảnh chụp, bộ quy tắc chạy trên phần chữ Claude/OCR trích xuất; với văn bản, hệ thống dùng chính nội dung đã nhập. Không phát sinh thêm lượt gọi AI.</p>
+                  <MessageTransactionReview text={
+                    messageText.trim()
+                      || threatResult.sourcesAndEvidence?.extractedOcrText
+                      || threatResult.imageContentAnalysis?.visibleText?.join('\n')
+                      || threatResult.contextAnalysis?.keyFacts?.map((fact) => [fact.label, fact.value, fact.evidence].filter(Boolean).join(': ')).join('\n')
+                      || ''
+                  } />
+                </div>
+              )}
+
               {threatResult.providerComparison && (
                 <div className="rounded-2xl bg-[#101C32] border border-cyan-500/30 p-4 space-y-4">
                   <div className="flex items-start justify-between gap-3">
@@ -1222,6 +1280,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <p className="text-sm text-slate-100 leading-relaxed">
                     {threatResult.contextAnalysis?.executiveSummary || threatResult.imageContentAnalysis?.description || 'Claude chưa trả phần tóm tắt nội dung.'}
                   </p>
+
+
 
                   {(threatResult.contextAnalysis?.keyFacts?.length ?? 0) > 0 && (
                     <div className="space-y-2">
@@ -1899,7 +1959,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-bold text-white">{scenario.title}</h4><span className="text-[9px] rounded-full px-2 py-1 border border-cyan-500/25 text-cyan-200 whitespace-nowrap">AI cập nhật</span></div>
                   <p className="text-xs text-slate-300 leading-relaxed">{scenario.summary}</p>
                   {Array.isArray(scenario.signs) && <ul className="space-y-1 text-xs text-slate-400">{scenario.signs.slice(0, 4).map((sign: string, i: number) => <li key={`${scenario.id}-${i}`}>• {sign}</li>)}</ul>}
-                  {scenario.exampleMessage && <button onClick={() => { setShowScenariosModal(false); setMessageText(scenario.exampleMessage); setScanMode('message_scam'); }} className="text-[10px] text-[#55DDF2] font-semibold hover:underline">Dùng ví dụ này để phân tích →</button>}
+                  {scenario.exampleMessage && <button onClick={() => { setShowScenariosModal(false); setMessageText(scenario.exampleMessage); setScanMode('message_scam'); setMessagePrivacyConsent(false); }} className="text-[10px] text-[#55DDF2] font-semibold hover:underline">Dùng ví dụ này để phân tích →</button>}
                 </article>
               ))}
             </div>
