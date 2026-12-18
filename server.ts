@@ -3253,8 +3253,8 @@ KHÔNG LÀM:
         parsedData.youthRisks.detected
       );
       const hasReviewCue = Boolean(
-        mediaForensics.authenticityFindings.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
-        mediaForensics.integrityChecks.some((item: any) => ['visual_cue', 'needs_external_verification'].includes(item.status)) ||
+        mediaForensics.authenticityFindings.some((item: any) => ['suspected', 'visual_cue', 'needs_external_verification'].includes(item.status)) ||
+        mediaForensics.integrityChecks.some((item: any) => ['suspected', 'visual_cue', 'needs_external_verification'].includes(item.status)) ||
         claudeContent.additionalDetections.some((item: any) => ['detected', 'needs_verification'].includes(item.status)) ||
         contextAnalysis.riskAssessment.level === 'medium' ||
         contextAnalysis.riskAssessment.level === 'high' ||
