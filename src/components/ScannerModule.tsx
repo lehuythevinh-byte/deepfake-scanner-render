@@ -131,12 +131,6 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     }
   };
 
-  useEffect(() => {
-    void loadDynamicScenarios();
-    const timer = window.setInterval(() => void loadDynamicScenarios(), 60 * 60 * 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   // AI Speed optimization & 5-step progression states
   const [currentProgressStep, setCurrentProgressStep] = useState<number>(1);
   const [progressPercent, setProgressPercent] = useState<number>(0);
@@ -1130,31 +1124,21 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 </div>
 
                 <span className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 ${
-                  threatResult.providerComparison
-                    ? threatResult.contextAnalysis?.riskAssessment?.level === 'high'
-                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                      : threatResult.contextAnalysis?.riskAssessment?.level === 'medium'
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-cyan-500/10 text-cyan-200 border-cyan-500/30'
-                    : threatResult.overallStatus === 'suspicious'
-                      ? 'bg-[#CF5B65]/20 text-[#CF5B65] border-[#CF5B65]/40'
-                      : threatResult.overallStatus === 'inconclusive'
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  threatResult.overallStatus === 'suspicious'
+                    ? 'bg-[#CF5B65]/20 text-[#CF5B65] border-[#CF5B65]/40'
+                    : threatResult.overallStatus === 'inconclusive'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      : threatResult.overallStatus === 'no_obvious_anomalies'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-700/50 text-slate-300 border-slate-600/60'
                 }`}>
-                  {threatResult.providerComparison
-                    ? threatResult.contextAnalysis?.riskAssessment?.level === 'high'
-                      ? 'RỦI RO CAO'
-                      : threatResult.contextAnalysis?.riskAssessment?.level === 'medium'
-                        ? 'CẦN KIỂM TRA'
-                        : threatResult.contextAnalysis?.riskAssessment?.level === 'unverified'
-                          ? 'CẦN XÁC MINH'
-                          : 'ĐÃ PHÂN TÍCH NỘI DUNG'
-                    : threatResult.overallStatus === 'suspicious'
-                      ? 'CÓ DẤU HIỆU ĐÁNG NGỜ'
-                      : threatResult.overallStatus === 'inconclusive'
-                        ? 'CHƯA ĐỦ THÔNG TIN'
-                        : 'CHƯA PHÁT HIỆN BẤT THƯỜNG'}
+                  {threatResult.overallStatus === 'suspicious'
+                    ? 'CÓ DẤU HIỆU ĐÁNG NGỜ'
+                    : threatResult.overallStatus === 'inconclusive'
+                      ? 'CHƯA ĐỦ CĂN CỨ'
+                      : threatResult.overallStatus === 'no_obvious_anomalies'
+                        ? 'CHƯA PHÁT HIỆN DẤU HIỆU RÕ'
+                        : 'KHÔNG THỂ ĐÁNH GIÁ'}
                 </span>
               </div>
 
@@ -1863,7 +1847,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               <div>
                 <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">TRÍ TUỆ ĐE DỌA ĐƯỢC CẬP NHẬT</span>
                 <h3 className="text-xl font-bold text-white mt-1">Tình huống mới do AI tổng hợp</h3>
-                <p className="text-xs text-slate-400 mt-1">Không khóa vào bộ mẫu cố định. AI tìm thông tin web gần đây và tạo mới 12–15 tình huống theo chu kỳ 24 giờ.</p>
+                <p className="text-xs text-slate-400 mt-1">Thư viện tình huống tham khảo, chỉ tải khi bạn mở mục này. Dữ liệu không được đưa vào lượt quét ảnh/video.</p>
                 {dynamicScenariosUpdatedAt && <p className="text-[10px] text-slate-500 mt-2">Lần cập nhật: {new Date(dynamicScenariosUpdatedAt).toLocaleString('vi-VN')}</p>}
                 {dynamicScenariosNextRefreshAt && <p className="text-[10px] text-slate-500 mt-1">Làm mới dự kiến: {new Date(dynamicScenariosNextRefreshAt).toLocaleString('vi-VN')}</p>}
               </div>

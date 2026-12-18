@@ -24,7 +24,7 @@ test('clamps region coordinates and discards empty regions',()=>{
  assert.equal(r.length,2);assert.equal(r[0].x,120);assert.equal(r[1].width,100);assert.equal(r[0].coordinateSpace,'normalized_0_to_1000');
 });
 test('includes engine provenance and honest video coverage limitations',()=>{
- const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.6,deepfakeScore:.1,frames:[{},{}]},claudeAvailable:true,claudeModel:'claude-sonnet-5-5',isVideo:true,rawVideoFrameAnalyses:[{timestampSeconds:3.2,summary:'Person enters',visualChanges:['person enters']}]});
+ const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.6,deepfakeScore:.1,frames:[{aiGeneratedScore:.6,deepfakeScore:.1},{aiGeneratedScore:.3,deepfakeScore:.1}]},claudeAvailable:true,claudeModel:'claude-sonnet-5-5',isVideo:true,rawVideoFrameAnalyses:[{timestampSeconds:3.2,summary:'Person enters',visualChanges:['person enters']}]});
  assert.equal(r.evidenceReport.evidenceCoverage,'two_engine_review');assert.equal(r.evidenceReport.sources[0].sampledFrameCount,2);
  assert.equal(r.videoFrameAnalyses[0].timestampSeconds,3.2);assert.ok(r.evidenceReport.limitations.some(x=>x.includes('mọi frame')));
 });
@@ -119,4 +119,29 @@ test('detector evidence labels are qualitative and do not expose percentages',()
  assert.ok(finding);
  assert.doesNotMatch(finding.evidence, /\\d+\\s*%/);
  assert.equal(finding.status,'suspected');
+});
+
+test('Claude cannot independently label AI-generated or face-swap content as suspected',()=>{
+ const r=buildMediaForensicsReport({
+  detectorResult:{status:'completed',aiGeneratedScore:.12,deepfakeScore:.09},
+  claudeAvailable:true,
+  rawAuthenticityFindings:[
+   {type:'ai_generated_or_ai_edited',label:'Ảnh có thể tạo bằng AI',status:'suspected',evidence:'Vùng da mịn bất thường'},
+   {type:'face_swap_or_deepfake',label:'Nghi vấn hoán đổi mặt',status:'suspected',evidence:'Đường viền khuôn mặt thiếu tự nhiên'},
+   {type:'screenshot_tampering',label:'Nghi vấn sửa ảnh chụp màn hình',status:'suspected',evidence:'Dòng số tiền lệch phông chữ'}
+  ]
+ });
+ assert.equal(r.authenticityFindings.find(x=>x.type==='ai_generated_or_ai_edited').status,'visual_cue');
+ assert.equal(r.authenticityFindings.find(x=>x.type==='face_swap_or_deepfake').status,'visual_cue');
+ assert.equal(r.authenticityFindings.find(x=>x.type==='screenshot_tampering').status,'suspected');
+});
+
+test('missing detector dimension is recorded as incomplete coverage',()=>{
+ const r=buildMediaForensicsReport({
+  detectorResult:{status:'completed',aiGeneratedScore:.12,deepfakeScore:null},
+  claudeAvailable:true
+ });
+ assert.equal(r.evidenceReport.evidenceCoverage,'partial_review');
+ assert.equal(r.evidenceReport.sources[0].scoreCoverage,'partial');
+ assert.ok(r.evidenceReport.limitations.some(x=>x.includes('thiếu một phần tín hiệu')));
 });

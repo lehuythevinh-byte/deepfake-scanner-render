@@ -163,7 +163,11 @@ export function buildSightengineAuthenticity(detector, options = {}) {
   const deepfakeScore = isVideo ? score(detector?.summary?.deepfake?.max) : score(detector?.deepfakeScore);
   const aiBand = scoreBand(aiScore, reviewThreshold, strongThreshold);
   const deepfakeBand = scoreBand(deepfakeScore, reviewThreshold, strongThreshold);
+  const frames = isVideo && Array.isArray(detector?.frames) ? detector.frames : [];
   const hasAnyScore = aiScore !== null || deepfakeScore !== null;
+  const hasCompleteScores = isVideo
+    ? frames.length > 0 && frames.every((frame) => score(frame?.aiGeneratedScore) !== null && score(frame?.deepfakeScore) !== null)
+    : aiScore !== null && deepfakeScore !== null;
   const observations = [];
   if (aiScore !== null && aiBand.key !== 'low') observations.push({
     category: 'Tạo sinh hoặc chỉnh sửa bằng AI',
@@ -190,43 +194,48 @@ export function buildSightengineAuthenticity(detector, options = {}) {
     const maxScore = Math.max(aiScore ?? 0, deepfakeScore ?? 0);
     const maxBand = scoreBand(maxScore, reviewThreshold, strongThreshold);
     if (isVideo) {
-      const frames = Array.isArray(detector.frames) ? detector.frames : [];
       const reviewFrameCount = frames.filter((frame) =>
-        (frame.aiGeneratedScore !== null && frame.aiGeneratedScore >= reviewThreshold)
-        || (frame.deepfakeScore !== null && frame.deepfakeScore >= reviewThreshold)).length;
+        (score(frame?.aiGeneratedScore) !== null && score(frame.aiGeneratedScore) >= reviewThreshold)
+        || (score(frame?.deepfakeScore) !== null && score(frame.deepfakeScore) >= reviewThreshold)).length;
       const strongFrameCount = frames.filter((frame) =>
-        (frame.aiGeneratedScore !== null && frame.aiGeneratedScore >= strongThreshold)
-        || (frame.deepfakeScore !== null && frame.deepfakeScore >= strongThreshold)).length;
+        (score(frame?.aiGeneratedScore) !== null && score(frame.aiGeneratedScore) >= strongThreshold)
+        || (score(frame?.deepfakeScore) !== null && score(frame.deepfakeScore) >= strongThreshold)).length;
       const isolatedExtreme = maxScore >= 0.95;
       if (strongFrameCount >= 2 || isolatedExtreme) {
         status = 'suspicious';
         statusLabel = 'Video có tín hiệu AI/Deepfake mạnh';
         confidenceLevel = 'high';
-      } else if (reviewFrameCount > 0) {
+      } else if (reviewFrameCount > 0 || !hasCompleteScores) {
         status = 'inconclusive';
-        statusLabel = 'Có khung hình cần kiểm chứng';
+        statusLabel = hasCompleteScores ? 'Có khung hình cần kiểm chứng' : 'Sightengine chỉ trả một phần dữ liệu video';
         confidenceLevel = 'medium';
       } else {
         status = 'no_obvious_anomalies';
         statusLabel = 'Chưa thấy tín hiệu vượt ngưỡng ở khung hình đã lấy mẫu';
         confidenceLevel = 'low';
       }
-      detectorSummary = reviewFrameCount > 0 ? 'Có khung hình cần được kiểm chứng thêm.' : 'Chưa ghi nhận tín hiệu vượt ngưỡng ở các khung hình đã lấy mẫu.';
+      detectorSummary = reviewFrameCount > 0
+        ? 'Có khung hình cần được kiểm chứng thêm.'
+        : !hasCompleteScores
+          ? 'Kết quả video thiếu một phần tín hiệu AI-generated/Deepfake; không xem dữ liệu thiếu là kết quả âm tính.'
+          : 'Chưa ghi nhận tín hiệu vượt ngưỡng ở các khung hình đã lấy mẫu.';
     } else {
       if (maxBand.key === 'strong') {
         status = 'suspicious';
         statusLabel = 'Ảnh có tín hiệu AI/Deepfake mạnh';
         confidenceLevel = 'high';
-      } else if (maxBand.key === 'review') {
+      } else if (maxBand.key === 'review' || !hasCompleteScores) {
         status = 'inconclusive';
-        statusLabel = 'Ảnh có tín hiệu cần kiểm chứng';
+        statusLabel = hasCompleteScores ? 'Ảnh có tín hiệu cần kiểm chứng' : 'Sightengine chỉ trả một phần dữ liệu ảnh';
         confidenceLevel = 'medium';
       } else {
         status = 'no_obvious_anomalies';
         statusLabel = 'Chưa thấy tín hiệu vượt ngưỡng rà soát';
         confidenceLevel = 'low';
       }
-      detectorSummary = 'Detector đã hoàn tất rà soát ảnh.';
+      detectorSummary = hasCompleteScores
+        ? 'Detector đã hoàn tất rà soát ảnh.'
+        : 'Kết quả ảnh thiếu một trong hai tín hiệu AI-generated/Deepfake; không xem dữ liệu thiếu là kết quả âm tính.';
     }
   }
 
@@ -249,26 +258,35 @@ export function buildSightengineAuthenticity(detector, options = {}) {
     highSignalFramesCount: isVideo ? (detector.summary?.highSignalFramesCount || 0) : undefined,
     reviewCoveragePercent: isVideo ? (detector.summary?.reviewCoveragePercent || 0) : undefined,
     reviewRanges: isVideo ? (detector.reviewRanges || []) : undefined,
-    partialScores: aiScore === null || deepfakeScore === null,
+    partialScores: !hasCompleteScores,
   };
 }
 
 export function buildForensicComparison(sightengine, claude) {
   const detector = sightengine || { status: 'not_configured' };
-  const isReady = detector.status === 'completed';
   const claudeReady = claude?.status === 'completed';
+  const hasAnyDetectorScore = Array.isArray(detector.frames)
+    ? detector.frames.some((frame) => score(frame?.aiGeneratedScore) !== null || score(frame?.deepfakeScore) !== null)
+    : score(detector.aiGeneratedScore) !== null || score(detector.deepfakeScore) !== null;
+  const hasCompleteDetectorScores = Array.isArray(detector.frames)
+    ? detector.frames.length > 0 && detector.frames.every((frame) => score(frame?.aiGeneratedScore) !== null && score(frame?.deepfakeScore) !== null)
+    : score(detector.aiGeneratedScore) !== null && score(detector.deepfakeScore) !== null;
+  const detectorReady = detector.status === 'completed' && hasAnyDetectorScore;
+  const bothReady = detectorReady && claudeReady && hasCompleteDetectorScores;
   return {
-    status: isReady && claudeReady ? 'role_separated' : isReady ? 'detector_only' : claudeReady ? 'content_only' : 'both_unavailable',
-    label: isReady
-      ? 'Sightengine chấm AI/Deepfake · Claude mô tả nội dung và rủi ro'
-      : 'Chưa có kết quả Sightengine để phân loại AI/Deepfake',
-    note: isReady && claudeReady
-      ? 'Hai hệ thống chạy độc lập song song; không gộp điểm và không để Claude thay thế detector.'
-      : isReady
-        ? 'Sightengine đã trả kết quả; Claude chưa hoàn tất phần mô tả nội dung.'
-        : claudeReady
-          ? 'Claude đã mô tả nội dung; kết luận AI/Deepfake đang chờ Sightengine.'
-          : 'Cả hai hệ thống chưa trả kết quả hợp lệ.',
+    status: bothReady ? 'role_separated' : detectorReady && claudeReady ? 'partial_review' : detectorReady ? 'detector_only' : claudeReady ? 'content_only' : 'both_unavailable',
+    label: detectorReady
+      ? 'Sightengine kiểm tra tín hiệu AI/Deepfake · Claude đọc nội dung, OCR và ngữ cảnh'
+      : 'Chưa có đủ dữ liệu Sightengine để phân loại AI/Deepfake',
+    note: bothReady
+      ? 'Hai hệ thống chạy song song với nhiệm vụ riêng. Sightengine quyết định tín hiệu AI/Deepfake; Claude không thay thế detector.'
+      : detectorReady && claudeReady
+        ? 'Cả hai hệ thống đã phản hồi nhưng Sightengine thiếu một phần tín hiệu. Kết luận được giữ ở mức cần kiểm chứng.'
+        : detectorReady
+          ? 'Sightengine đã trả tín hiệu detector; Claude chưa tạo được bản đọc nội dung có cấu trúc.'
+          : claudeReady
+            ? 'Claude đã đọc nội dung; chưa có đủ kết quả detector để kết luận AI/Deepfake.'
+            : 'Cả hai hệ thống chưa trả kết quả hợp lệ.',
     sightengine: detector,
     claude: {
       status: claude?.status || 'unknown',

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMultipleIndependentRiskSignals, resolveScanClaudeTask } from '../server/services/modelRouting.mjs';
 
-test('routes uploaded images, face-swap inputs, and video frames to Opus', () => {
+test('routes uploaded images, face-swap inputs, and video frames to the dedicated vision task', () => {
   assert.equal(resolveScanClaudeTask({ hasImage: true, scanMode: 'image' }), 'image_forensics');
   assert.equal(resolveScanClaudeTask({ hasImage: true, scanMode: 'social_post' }), 'image_forensics');
   assert.equal(resolveScanClaudeTask({ mediaType: 'video', scanMode: 'image' }), 'image_forensics');

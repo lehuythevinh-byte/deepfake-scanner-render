@@ -17,8 +17,8 @@ export function hasMultipleIndependentRiskSignals(value = '') {
 }
 
 /**
- * Select the Claude task tier. Images and extracted video frames always use Opus;
- * ordinary text scans use Sonnet unless multiple independent risk dimensions exist.
+ * Route uploaded images and video frames to the fast vision-capable Sonnet path.
+ * Reserve Opus for complex text cases with multiple independent risk dimensions.
  */
 export function resolveScanClaudeTask({
   hasImage = false,
