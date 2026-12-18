@@ -659,7 +659,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     || (deepfakeScore !== null && deepfakeScore >= 0.5);
   const detectorHasStrongSignal = (aiGeneratedScore !== null && aiGeneratedScore >= 0.8)
     || (deepfakeScore !== null && deepfakeScore >= 0.8);
-  const headlineVerdict = currentResult.isHeuristicNotice
+  const headlineVerdict = Boolean(threatResult?.isHeuristicNotice)
     ? 'Kết quả tạm thời · cần quét lại'
     : detectorHasStrongSignal
       ? 'Có tín hiệu AI / Deepfake mạnh'
@@ -672,7 +672,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             : effectiveRiskLevel === 'low' || effectiveRiskLevel === 'none'
               ? 'Chưa thấy dấu hiệu đáng ngờ rõ'
               : 'Chưa đủ căn cứ kết luận';
-  const headlineTone = currentResult.isHeuristicNotice
+  const headlineTone = Boolean(threatResult?.isHeuristicNotice)
     ? 'border-amber-300/30 bg-amber-300/[0.08] text-amber-100'
     : detectorHasStrongSignal || effectiveRiskLevel === 'high'
       ? 'border-rose-300/30 bg-rose-300/[0.08] text-rose-100'
@@ -685,7 +685,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const isPortraitContent = /chân dung|portrait/i.test(
     (contextAnalysis?.contentCategory || '') + ' ' + (contextAnalysis?.title || '') + ' ' + (contextAnalysis?.primaryTopic || '')
   );
-  const calmActionPlan = currentResult.scanMode === 'message_scam'
+  const calmActionPlan = threatResult?.scanMode === 'message_scam'
     ? {
         stop: 'Chưa cần thao tác khẩn cấp chỉ dựa trên nội dung hiện có. Nếu cuộc trò chuyện chuyển sang yêu cầu tiền, mã xác thực hoặc dữ liệu riêng tư, hãy dừng lại để kiểm tra trước.',
         verify: ['Nếu nội dung nhắc đến người thân, nhà trường hoặc tổ chức, hãy xác minh qua số điện thoại hay kênh liên hệ đã lưu từ trước.', 'Đọc lại toàn bộ cuộc trò chuyện; không dựa vào một câu hoặc ảnh chụp tách rời để kết luận.'],
