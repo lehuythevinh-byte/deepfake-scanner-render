@@ -24,7 +24,7 @@ test('clamps region coordinates and discards empty regions',()=>{
  assert.equal(r.length,2);assert.equal(r[0].x,120);assert.equal(r[1].width,100);assert.equal(r[0].coordinateSpace,'normalized_0_to_1000');
 });
 test('includes engine provenance and honest video coverage limitations',()=>{
- const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.6,deepfakeScore:.1,frames:[{},{}]},claudeAvailable:true,claudeModel:'claude-sonnet-5-5',isVideo:true,rawVideoFrameAnalyses:[{timestampSeconds:3.2,summary:'Person enters',visualChanges:['person enters']}]});
+ const r=buildMediaForensicsReport({detectorResult:{status:'completed',aiGeneratedScore:.6,deepfakeScore:.1,frames:[{aiGeneratedScore:.6,deepfakeScore:.1},{aiGeneratedScore:.3,deepfakeScore:.1}]},claudeAvailable:true,claudeModel:'claude-sonnet-5-5',isVideo:true,rawVideoFrameAnalyses:[{timestampSeconds:3.2,summary:'Person enters',visualChanges:['person enters']}]});
  assert.equal(r.evidenceReport.evidenceCoverage,'two_engine_review');assert.equal(r.evidenceReport.sources[0].sampledFrameCount,2);
  assert.equal(r.videoFrameAnalyses[0].timestampSeconds,3.2);assert.ok(r.evidenceReport.limitations.some(x=>x.includes('mọi frame')));
 });
