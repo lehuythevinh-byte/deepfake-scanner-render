@@ -3329,6 +3329,7 @@ KHÔNG LÀM:
         claudeAnalyzedFrames: claudeMediaAvailable ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
         sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
         reviewRanges: sightengineAuthenticity.reviewRanges || [],
+        strongRanges: sightengineAuthenticity.strongRanges || [],
         claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
         evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
       };

@@ -263,6 +263,14 @@ export interface EvidenceReport {
   sources:Array<Record<string,any>>;limitations:string[];
 }
 
+export interface MediaProvenanceReport {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string | null;
+  c2pa: { markerStatus: 'found' | 'not_found' | 'malformed' | 'unsupported'; markers: string[]; verification: 'not_performed' };
+}
+
 export interface ThreatScanResult {
   reportId?: string;
   analyzedAt?: string;
@@ -286,6 +294,8 @@ export interface ThreatScanResult {
   documentIntegrityChecks?: DocumentIntegrityCheck[];
   videoFrameAnalyses?: VideoFrameContextAnalysis[];
   evidenceReport?: EvidenceReport;
+  /** Local-only inspection of the original upload; never submitted to the API. */
+  mediaProvenance?: MediaProvenanceReport;
   scamRisks: ScamRiskSection;
   impersonationRisks: ImpersonationRiskSection;
   youthRisks: YouthRiskSection;
@@ -306,6 +316,8 @@ export interface ThreatScanResult {
     durationSeconds: number;
     claudeAnalyzedFrames: Array<{ timestampSeconds: number }>;
     sightengineFrames: Array<{ frameIndex: number; timestampSeconds: number | null; aiGeneratedScore: number | null; deepfakeScore: number | null }>;
+    reviewRanges?: Array<{ startSeconds: number | null; endSeconds: number | null; frameCount: number; peakAiGeneratedScore: number | null; peakDeepfakeScore: number | null }>;
+    strongRanges?: Array<{ startSeconds: number | null; endSeconds: number | null; frameCount: number; peakScore: number }>;
   };
 }
 

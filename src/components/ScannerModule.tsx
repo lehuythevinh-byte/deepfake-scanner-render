@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
+import { calculateFrameDifference, selectAdaptiveVideoTimestamps } from '../utils/videoSceneSamplingCore.mjs';
+import { inspectOriginalMedia } from '../utils/mediaProvenance';
 import { 
   Upload, 
   FileText, 
@@ -183,7 +185,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setOriginalVideoName(null);
 
     if (isVideo) {
-      setScanError('Đang đọc video và trích xuất tối đa 5 khung hình có timestamp...');
+      setScanError('Đang đọc video và chọn tối đa 7 khung hình theo thay đổi cảnh...');
       setSelectedFile(null);
       setPreviewUrl(null);
       setCompressionStats(null);
@@ -207,19 +209,49 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       video.src = videoBlobUrl;
       video.load();
 
-      const extractFrame = async (timestampSeconds: number, index: number): Promise<{ file: File; timestampSeconds: number }> => {
-        if (Math.abs(video.currentTime - timestampSeconds) >= 0.04) await new Promise<void>((resolve, reject) => {
-          const timeout = window.setTimeout(() => {
-            video.removeEventListener('seeked', onSeeked);
-            reject(new Error('Quá thời gian đọc khung hình video.'));
-          }, 10000);
-          const onSeeked = () => {
+      const seekVideoTo = async (timestampSeconds: number): Promise<void> => {
+        if (Math.abs(video.currentTime - timestampSeconds) < 0.04 && video.readyState >= 2) return;
+        await new Promise<void>((resolve, reject) => {
+          const cleanup = () => {
             window.clearTimeout(timeout);
-            resolve();
+            video.removeEventListener('seeked', onSeeked);
+            video.removeEventListener('error', onError);
           };
+          const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Quá thời gian đọc khung hình video.')); }, 10000);
+          const onSeeked = () => { cleanup(); resolve(); };
+          const onError = () => { cleanup(); reject(new Error('Không giải mã được khung hình video.')); };
           video.addEventListener('seeked', onSeeked, { once: true });
-          video.currentTime = timestampSeconds;
+          video.addEventListener('error', onError, { once: true });
+          try { video.currentTime = timestampSeconds; } catch (error) { cleanup(); reject(error); }
         });
+      };
+
+      const probeSceneChanges = async (duration: number): Promise<Array<{ timestampSeconds: number; changeScore: number }>> => {
+        const width = 48, height = 27;
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return [];
+        const probeCount = Math.min(30, Math.max(8, Math.ceil(duration / 2)));
+        const candidates: Array<{ timestampSeconds: number; changeScore: number }> = [];
+        let previousLuma: Uint8Array | null = null;
+        for (let index = 0; index < probeCount; index++) {
+          const timestampSeconds = Math.max(0, Math.min(duration - Math.min(0.03, duration * 0.01), duration * ((index + 0.5) / probeCount)));
+          await seekVideoTo(timestampSeconds);
+          context.drawImage(video, 0, 0, width, height);
+          const pixels = context.getImageData(0, 0, width, height).data;
+          const luma = new Uint8Array(width * height);
+          for (let pixel = 0, offset = 0; pixel < luma.length; pixel++, offset += 4) {
+            luma[pixel] = Math.round(0.2126 * pixels[offset] + 0.7152 * pixels[offset + 1] + 0.0722 * pixels[offset + 2]);
+          }
+          if (previousLuma) candidates.push({ timestampSeconds, changeScore: calculateFrameDifference(previousLuma, luma) });
+          previousLuma = luma;
+        }
+        return candidates;
+      };
+
+      const extractFrame = async (timestampSeconds: number, index: number): Promise<{ file: File; timestampSeconds: number }> => {
+        await seekVideoTo(timestampSeconds);
         const sourceWidth = video.videoWidth || 640;
         const sourceHeight = video.videoHeight || 360;
         const scale = Math.min(1, 1280 / Math.max(sourceWidth, sourceHeight));
@@ -232,10 +264,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
         if (!blob) throw new Error('Không thể xuất khung hình video.');
         const baseName = file.name.replace(/\.[^/.]+$/, '');
-        return {
-          file: new File([blob], 'frame_' + index + '_' + baseName + '.jpg', { type: 'image/jpeg' }),
-          timestampSeconds,
-        };
+        return { file: new File([blob], 'frame_' + index + '_' + baseName + '.jpg', { type: 'image/jpeg' }), timestampSeconds };
       };
 
       void (async () => {
@@ -244,9 +273,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           const duration = Number(video.duration);
           if (!Number.isFinite(duration) || duration <= 0) throw new Error('Không đọc được thời lượng video.');
           if (duration >= 60) throw new Error('Phiên bản hiện tại hỗ trợ video ngắn dưới 60 giây để Sightengine trả kết quả đồng bộ.');
-          const targetTimes = [0.05, 0.25, 0.5, 0.75, 0.95]
-            .map((ratio) => Math.max(0, Math.min(Math.max(0, duration - 0.03), duration * ratio)))
-            .filter((time, index, values) => index === 0 || time - values[index - 1] >= 0.2);
+          const sceneCandidates = await probeSceneChanges(duration);
+          const targetTimes = selectAdaptiveVideoTimestamps(sceneCandidates, duration, { maxSamples: 7, minDistanceSeconds: Math.min(1.1, duration / 4) });
           const samples: Array<{ file: File; timestampSeconds: number }> = [];
           for (let index = 0; index < targetTimes.length; index++) {
             samples.push(await extractFrame(targetTimes[index], index + 1));
@@ -492,7 +520,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude phân tích khung hình độc lập...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
+      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude đọc tối đa 7 khung hình đại diện theo cảnh...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
 
       // Incremental progress ticker while awaiting AI server response
       progressInterval = setInterval(() => {
@@ -552,7 +580,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       const totalSec = (performance.now() - startTime) / 1000;
       setLastScanDuration(totalSec);
 
-      setThreatResult({ ...result.data, isHeuristicNotice: Boolean(result.isHeuristicNotice) } as ThreatScanResult);
+      let mediaProvenance: Awaited<ReturnType<typeof inspectOriginalMedia>> | undefined;
+      const originalMediaFile = isVideoScan ? selectedVideoFile : selectedFile;
+      if (originalMediaFile) {
+        try { mediaProvenance = await inspectOriginalMedia(originalMediaFile); }
+        catch { /* Supplementary inspection must never block a completed scan. */ }
+      }
+      setThreatResult({ ...result.data, mediaProvenance, isHeuristicNotice: Boolean(result.isHeuristicNotice) } as ThreatScanResult);
     } catch (err: any) {
       console.error('Scan request error:', err);
       setScanError(err?.message || 'Chưa kết nối được máy chủ Claude API. Bạn kiểm tra mạng rồi thử lại nhé.');
