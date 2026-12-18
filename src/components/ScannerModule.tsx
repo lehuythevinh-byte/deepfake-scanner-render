@@ -625,6 +625,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const shortExplanation = shortExplanationRaw.length > 440
     ? shortExplanationRaw.slice(0, 437).trimEnd() + '…'
     : shortExplanationRaw;
+  // The JSX below is rendered only in the non-null threatResult branch.
+  const currentResult = threatResult as ThreatScanResult;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -1156,11 +1158,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <h4 className="mt-1 text-base font-black text-white">1. Ý chính quan trọng</h4>
                   </div>
                   <span className="rounded-full border border-slate-600 bg-slate-900/70 px-2.5 py-1 text-[10px] text-slate-300">
-                    {threatResult.scanMode === 'video_frame' ? 'VIDEO' : threatResult.scanMode === 'message_scam' ? 'TIN NHẮN' : 'ẢNH'}
+                    {currentResult.scanMode === 'video_frame' ? 'VIDEO' : currentResult.scanMode === 'message_scam' ? 'TIN NHẮN' : 'ẢNH'}
                   </span>
                 </div>
 
-                {threatResult.isHeuristicNotice && (
+                {currentResult.isHeuristicNotice && (
                   <div className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
                     <strong>Chưa có kết quả AI đầy đủ.</strong> Kết quả quy tắc dự phòng không đủ để kết luận nội dung thật, giả hoặc an toàn.
                   </div>
@@ -1200,11 +1202,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                           <span>Deepfake</span>
                           <strong className={'tabular-nums ' + detectorScoreTone(deepfakeScore)}>{deepfakeScore === null ? 'Chưa có điểm' : Math.round(deepfakeScore * 100) + '/100'}</strong>
                         </div>
-                        <p className="text-[10px] leading-relaxed text-slate-400">{threatResult.imageAuthenticity?.statusLabel || 'Điểm detector cần được đối chiếu với tệp gốc.'}</p>
+                        <p className="text-[10px] leading-relaxed text-slate-400">{currentResult.imageAuthenticity?.statusLabel || 'Điểm detector cần được đối chiếu với tệp gốc.'}</p>
                       </div>
                     ) : (
                       <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
-                        {threatResult.scanMode === 'message_scam' ? 'Lượt này chưa có ảnh/video được detector kiểm tra.' : 'Chưa nhận được dữ liệu detector AI/Deepfake.'}
+                        {currentResult.scanMode === 'message_scam' ? 'Lượt này chưa có ảnh/video được detector kiểm tra.' : 'Chưa nhận được dữ liệu detector AI/Deepfake.'}
                       </p>
                     )}
                   </article>
@@ -1213,7 +1215,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 {(aiGeneratedScore !== null || deepfakeScore !== null) && (
                   <p className="text-[10px] leading-relaxed text-slate-400">
                     Điểm là tín hiệu sàng lọc, không phải xác suất pháp lý. Điểm thấp không chứng minh ảnh/video là thật.
-                    {threatResult.scanMode === 'video_frame' ? ' Điểm video là mức cao nhất trong các frame đã lấy mẫu, không đại diện cho toàn bộ video.' : ''}
+                    {currentResult.scanMode === 'video_frame' ? ' Điểm video là mức cao nhất trong các frame đã lấy mẫu, không đại diện cho toàn bộ video.' : ''}
                   </p>
                 )}
               </section>
@@ -1249,23 +1251,23 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     </div>
                   </div>
                 )}
-                {threatResult.scanMode === 'message_scam' && (
+                {currentResult.scanMode === 'message_scam' && (
                   <div className="rounded-xl border border-cyan-300/20 bg-slate-900/50 p-3 space-y-2">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-cyan-100">Đối chiếu số tiền tại thiết bị</p>
                     <p className="text-[10px] leading-relaxed text-slate-400">Kiểm tra này chạy cục bộ trên nội dung đã nhập hoặc chữ OCR, không phát sinh thêm lượt gọi AI.</p>
                     <MessageTransactionReview text={
                       messageText.trim()
-                        || threatResult.sourcesAndEvidence?.extractedOcrText
-                        || threatResult.imageContentAnalysis?.visibleText?.join('\n')
+                        || currentResult.sourcesAndEvidence?.extractedOcrText
+                        || currentResult.imageContentAnalysis?.visibleText?.join('\n')
                         || contextAnalysis?.keyFacts?.map((fact) => [fact.label, fact.value, fact.evidence].filter(Boolean).join(': ')).join('\n')
                         || ''
                     } />
                   </div>
                 )}
-                {(threatResult.scamRisks?.exactQuotes?.length || 0) > 0 && (
+                {(currentResult.scamRisks?.exactQuotes?.length || 0) > 0 && (
                   <div className="rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-amber-200">Câu chữ làm căn cứ</p>
-                    {threatResult.scamRisks.exactQuotes.slice(0, 3).map((quote, index) => (
+                    {currentResult.scamRisks.exactQuotes.slice(0, 3).map((quote, index) => (
                       <p key={index} className="mt-1 border-l-2 border-amber-300 pl-2 text-xs italic leading-relaxed text-amber-100">“{quote}”</p>
                     ))}
                   </div>
@@ -1299,9 +1301,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     <p className="text-xs font-bold text-cyan-100">Bước 4 · Nhờ người lớn hỗ trợ</p>
                     <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-slate-300">
                       {(helpActions.length ? helpActions : ['Cho cha mẹ hoặc người giám hộ xem nội dung và kết quả quét.','Trao đổi với giáo viên nếu sự việc liên quan đến trường, bạn học hoặc nhóm lớp.']).map((item, index) => <li key={index}>{item}</li>)}
-                      {threatResult.youthRisks?.studentGuidance && <li>{threatResult.youthRisks.studentGuidance}</li>}
+                      {currentResult.youthRisks?.studentGuidance && <li>{currentResult.youthRisks.studentGuidance}</li>}
                     </ul>
-                    {threatResult.youthRisks?.emergencyNotice && <p className="mt-2 rounded-lg bg-rose-400/10 p-2 text-xs text-rose-100">{threatResult.youthRisks.emergencyNotice}</p>}
+                    {currentResult.youthRisks?.emergencyNotice && <p className="mt-2 rounded-lg bg-rose-400/10 p-2 text-xs text-rose-100">{currentResult.youthRisks.emergencyNotice}</p>}
                   </article>
                 </div>
               </section>
@@ -1327,10 +1329,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       ))}
                     </div>
                   )}
-                  {(threatResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').length || 0) > 0 && (
+                  {(currentResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').length || 0) > 0 && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-cyan-200">Phát hiện bổ sung</p>
-                      {threatResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').slice(0, 5).map((item, index) => (
+                      {currentResult.imageContentAnalysis?.additionalDetections?.filter((item) => item.status !== 'not_observed').slice(0, 5).map((item, index) => (
                         <div key={index} className="mt-1 rounded-lg bg-slate-900/60 p-2.5">
                           <p className="text-xs font-semibold text-white">{item.category}</p>
                           <p className="mt-1 text-[11px] text-slate-300">{item.evidence || item.explanation}</p>
@@ -1339,10 +1341,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       ))}
                     </div>
                   )}
-                  {(threatResult.documentIntegrityChecks?.length || 0) > 0 && (
+                  {(currentResult.documentIntegrityChecks?.length || 0) > 0 && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-orange-200">Kiểm tra tài liệu</p>
-                      {threatResult.documentIntegrityChecks?.slice(0, 4).map((item, index) => (
+                      {currentResult.documentIntegrityChecks?.slice(0, 4).map((item, index) => (
                         <div key={index} className="mt-1 rounded-lg bg-slate-900/60 p-2.5">
                           <p className="text-xs font-semibold text-white">{item.title}</p>
                           <p className="mt-1 text-[11px] text-slate-300">{item.evidence || item.limitation}</p>
@@ -1351,25 +1353,25 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       ))}
                     </div>
                   )}
-                  {(threatResult.matchedScenarioCodes?.length || 0) > 0 && (
+                  {(currentResult.matchedScenarioCodes?.length || 0) > 0 && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-amber-200">Mẫu rủi ro có liên quan</p>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        {threatResult.matchedScenarioCodes.map((item, index) => <span key={index} className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-slate-300">{item.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}</span>)}
+                        {currentResult.matchedScenarioCodes.map((item, index) => <span key={index} className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-slate-300">{item.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}</span>)}
                       </div>
                     </div>
                   )}
-                  {(threatResult.imageContentAnalysis?.privacyExposure?.detected || threatResult.privacyExposure?.detected) && (
+                  {(currentResult.imageContentAnalysis?.privacyExposure?.detected || currentResult.privacyExposure?.detected) && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-amber-200">Dữ liệu cá nhân cần bảo vệ</p>
-                      <p className="mt-1 text-xs text-slate-300">{threatResult.imageContentAnalysis?.privacyExposure?.note || threatResult.privacyExposure?.note}</p>
-                      <p className="mt-1 text-[11px] text-slate-400">{(threatResult.imageContentAnalysis?.privacyExposure?.categories || threatResult.privacyExposure?.categories || []).join(' · ')}</p>
+                      <p className="mt-1 text-xs text-slate-300">{currentResult.imageContentAnalysis?.privacyExposure?.note || currentResult.privacyExposure?.note}</p>
+                      <p className="mt-1 text-[11px] text-slate-400">{(currentResult.imageContentAnalysis?.privacyExposure?.categories || currentResult.privacyExposure?.categories || []).join(' · ')}</p>
                     </div>
                   )}
-                  {(threatResult.sourcesAndEvidence?.analyzedLinks?.length || 0) > 0 && (
+                  {(currentResult.sourcesAndEvidence?.analyzedLinks?.length || 0) > 0 && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-amber-200">Liên kết xuất hiện trong nội dung</p>
-                      {threatResult.sourcesAndEvidence.analyzedLinks.slice(0, 5).map((link, index) => (
+                      {currentResult.sourcesAndEvidence.analyzedLinks.slice(0, 5).map((link, index) => (
                         <div key={index} className="mt-1 rounded-lg bg-slate-900/60 p-2.5">
                           <p className="break-all font-mono text-[10px] text-amber-100">{link.url}</p>
                           <p className="mt-1 text-[11px] text-slate-300">{link.warning}</p>
@@ -1377,13 +1379,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       ))}
                     </div>
                   )}
-                  {threatResult.evidenceReport && (
+                  {currentResult.evidenceReport && (
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-300">Nguồn phân tích</p>
-                      {threatResult.evidenceReport.sources.map((source, index) => (
+                      {currentResult.evidenceReport.sources.map((source, index) => (
                         <p key={index} className="mt-1 text-[11px] text-slate-400">{source.provider} · {source.status}{source.model ? ' · ' + source.model : ''}</p>
                       ))}
-                      {threatResult.evidenceReport.limitations.map((item, index) => <p key={index} className="mt-1 text-[10px] text-slate-500">• {item}</p>)}
+                      {currentResult.evidenceReport.limitations.map((item, index) => <p key={index} className="mt-1 text-[10px] text-slate-500">• {item}</p>)}
                     </div>
                   )}
                 </div>
