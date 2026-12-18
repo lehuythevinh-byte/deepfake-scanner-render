@@ -450,7 +450,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     // Live timer
     const timerInterval = setInterval(() => {
       setScanDurationSeconds((performance.now() - startTime) / 1000);
-    }, 100);
+    }, 500);
 
     let progressInterval: any = null;
 
@@ -470,13 +470,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         });
         rawVideoBase64 = videoDataUri.replace(/^data:video\/[^;]+;base64,/i, '');
         compressedVideoFrames = await Promise.all(videoFrameSamples.map(async (sample) => {
-          const compressed = await compressImage(sample.file, 1280, 0.9);
+          const compressed = await compressImage(sample.file, 1120, 0.84);
           return { timestampSeconds: sample.timestampSeconds, imageDataUri: compressed.base64 };
         }));
       } else if (selectedFile) {
         let comp = compressionStats;
         if (!comp) {
-          comp = await compressImage(selectedFile, 2576, 0.9);
+          comp = await compressImage(selectedFile, 2048, 0.86);
           setCompressionStats(comp);
         }
         base64Data = comp.base64;
@@ -560,6 +560,30 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       setIsScanning(false);
     }
   };
+
+  const detectorData = threatResult?.providerComparison?.sightengine;
+  const toDetectorScore = (value: unknown): number | null => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) return null;
+    return value;
+  };
+  const aiGeneratedScore = toDetectorScore(threatResult?.scanMode === 'video_frame'
+    ? detectorData?.summary?.aiGenerated?.max
+    : detectorData?.aiGeneratedScore);
+  const deepfakeScore = toDetectorScore(threatResult?.scanMode === 'video_frame'
+    ? detectorData?.summary?.deepfake?.max
+    : detectorData?.deepfakeScore);
+  const detectorScoreLabel = (value: number | null): string => value === null
+    ? 'Chưa có dữ liệu'
+    : value >= 0.8
+      ? 'Tín hiệu mạnh — cần xác minh'
+      : value >= 0.5
+        ? 'Có tín hiệu cần kiểm tra'
+        : 'Dưới ngưỡng rà soát — không chứng minh là thật';
+  const detectorScoreTone = (value: number | null): string => value === null
+    ? 'text-slate-300'
+    : value >= 0.5
+      ? 'text-amber-200'
+      : 'text-emerald-200';
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -1084,6 +1108,58 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 </span>
               </div>
 
+              {threatResult.providerComparison && threatResult.scanMode !== 'message_scam' && (
+                <section className="rounded-2xl border border-cyan-300/30 bg-[#101C32] p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-extrabold text-white">Có phải AI không?</p>
+                      <p className="mt-1 text-xs font-semibold text-cyan-100">
+                        {threatResult.imageAuthenticity?.statusLabel || 'Chưa đủ dữ liệu detector để kết luận'}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-slate-600 bg-slate-900/70 px-2.5 py-1 text-[10px] text-slate-300">
+                      {threatResult.scanMode === 'video_frame' ? 'Điểm cao nhất ở frame mẫu' : 'Sightengine · Detector'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="rounded-xl border border-slate-700/70 bg-slate-900/65 p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-cyan-200">AI-generated · AI tạo sinh</p>
+                      <p className={'mt-1 text-lg font-black tabular-nums ' + detectorScoreTone(aiGeneratedScore)}>
+                        {aiGeneratedScore === null ? '—' : Math.round(aiGeneratedScore * 100) + '/100'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{detectorScoreLabel(aiGeneratedScore)}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-700/70 bg-slate-900/65 p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-violet-200">Deepfake · Hoán đổi khuôn mặt</p>
+                      <p className={'mt-1 text-lg font-black tabular-nums ' + detectorScoreTone(deepfakeScore)}>
+                        {deepfakeScore === null ? '—' : Math.round(deepfakeScore * 100) + '/100'}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{detectorScoreLabel(deepfakeScore)}</p>
+                    </div>
+                  </div>
+                  {threatResult.scanMode === 'video_frame' && (
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      Điểm hiển thị là mức cao nhất trong các khung hình đã lấy mẫu, không đại diện cho toàn bộ video. Một khung hình riêng lẻ có điểm cao chưa đủ để kết luận cả video là Deepfake.
+                      {' '}{detectorData?.summary?.sampledFrames ?? 0} khung đã lấy mẫu; {detectorData?.summary?.reviewFramesCount ?? 0} khung cần kiểm tra thêm.
+                    </p>
+                  )}
+                  {(detectorData?.generatorScores?.length ?? 0) > 0 && (
+                    <div className="rounded-lg bg-slate-900/60 p-2.5">
+                      <p className="text-[10px] font-semibold text-slate-300">Detector gợi ý model tạo sinh</p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {detectorData.generatorScores.slice(0, 3).map((item: any, index: number) => (
+                          <span key={index} className="rounded-md border border-slate-700 px-2 py-1 text-[10px] text-slate-200">{item.generator}</span>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[9px] text-slate-500">Đây là gợi ý của detector, không phải thông tin nguồn gốc đã xác minh.</p>
+                    </div>
+                  )}
+                  <p className="text-[10px] leading-relaxed text-slate-400">
+                    Điểm là mức độ tín hiệu của detector, không phải xác suất pháp lý. Điểm thấp không chứng minh ảnh/video là thật. Claude chỉ đọc nội dung và ngữ cảnh, không tự kết luận AI/Deepfake.
+                  </p>
+                </section>
+              )}
+
               {/* Matched Scenarios Badges */}
               {threatResult.isHeuristicNotice && (
                 <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-xs leading-relaxed text-amber-100" role="status">
@@ -1125,7 +1201,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                 <div className="rounded-2xl bg-[#101C32] border border-cyan-500/30 p-4 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[10px] uppercase tracking-wider font-bold text-cyan-300">AI Context Intelligence · Báo cáo trọng tâm</p>
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-cyan-300">TÓM TẮT & THÔNG TIN CHÍNH</p>
                       <h4 className="text-base font-bold text-white mt-1">{threatResult.contextAnalysis?.title || 'Phân tích nội dung'}</h4>
                       <p className="text-[10px] text-slate-400 mt-1">{threatResult.contextAnalysis?.contentCategory || threatResult.imageContentAnalysis?.contentType || 'Media'} · {threatResult.scanMode === 'video_frame' ? 'Video' : 'Ảnh'}</p>
                     </div>
@@ -1388,69 +1464,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       </div>
                     </details>
                   )}
-                  {(
-                    threatResult.providerComparison.sightengine?.aiGeneratedScore != null ||
-                    threatResult.providerComparison.sightengine?.deepfakeScore != null
-                  ) && (
-                    <div className={`rounded-xl border p-3 space-y-3 ${
-                      (threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
-                      (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
-                        ? 'border-amber-400/60 bg-amber-950/30 shadow-lg shadow-amber-950/20'
-                        : 'border-slate-700/70 bg-slate-900/40'
-                    }`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] font-bold text-white">KIỂM TRA AI-GENERATED / DEEPFAKE · SIGHTENGINE</p>
-                        {(threatResult.providerComparison.sightengine?.aiGeneratedScore ?? 0) >= 0.5 ||
-                         (threatResult.providerComparison.sightengine?.deepfakeScore ?? 0) >= 0.5
-                          ? <span className="rounded-full bg-amber-400/15 border border-amber-300/40 px-2 py-1 text-[10px] font-bold text-amber-200">CÓ TÍN HIỆU CẦN CHÚ Ý</span>
-                          : <span className="rounded-full bg-slate-700/60 px-2 py-1 text-[10px] text-slate-300">Chưa ghi nhận tín hiệu nổi bật</span>}
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
-                        {threatResult.providerComparison.sightengine?.aiGeneratedScore != null && (
-                          <div className="rounded-lg bg-slate-900 p-2.5">
-                            <p className="text-[10px] text-emerald-300 uppercase font-bold">AI-generated</p>
-                            <p className="text-sm font-semibold text-white">
-                              {threatResult.providerComparison.sightengine.aiGeneratedScore >= 0.5 ? 'Có tín hiệu cần chú ý' : 'Chưa ghi nhận tín hiệu rõ'}
-                            </p>
-                          </div>
-                        )}
-                        {threatResult.providerComparison.sightengine?.deepfakeScore != null && (
-                          <div className="rounded-lg bg-slate-900 p-2.5">
-                            <p className="text-[10px] text-rose-300 uppercase font-bold">Deepfake / Face Swap</p>
-                            <p className="text-sm font-semibold text-white">
-                              {threatResult.providerComparison.sightengine.deepfakeScore >= 0.5 ? 'Có tín hiệu cần chú ý' : 'Chưa ghi nhận tín hiệu rõ'}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                      {(threatResult.providerComparison.sightengine?.generatorScores?.length ?? 0) > 0 && (
-                        <div className="mt-2 rounded-lg bg-slate-900/70 p-2.5">
-                          <p className="text-[10px] font-semibold text-slate-300 mb-1">Model tạo sinh được detector gợi ý</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {threatResult.providerComparison.sightengine.generatorScores.slice(0,5).map((item:any,index:number)=>(
-                              <span key={index} className="text-[10px] rounded-md border border-slate-700 px-2 py-1 text-slate-200">
-                                {item.generator}
-                              </span>
-                            ))}
-                          </div>
-                          <p className="text-[9px] text-slate-500 mt-1">Đây là gợi ý từ detector, không phải metadata xác minh nguồn gốc ảnh.</p>
-                        </div>
-                      )}
-                      {threatResult.scanMode === 'video_frame' && (
-                        <p className="text-[10px] text-slate-400 mt-2">
-                          {threatResult.providerComparison.sightengine?.summary?.sampledFrames || 0} khung hình đã lấy mẫu; {threatResult.providerComparison.sightengine?.summary?.reviewFramesCount || 0} khung cần xem lại.
-                        </p>
-                      )}
-                      {threatResult.providerComparison.sightengine?.reviewRanges?.length > 0 && (
-                        <p className="text-[10px] text-amber-200 mt-2">
-                          Mốc cần xem lại: {threatResult.providerComparison.sightengine.reviewRanges.slice(0, 6).map((range: any) => range.startSeconds == null ? 'khung hình' : `${range.startSeconds}s`).join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <p className="text-[10px] text-slate-500">
-                    Claude phân tích nội dung và bối cảnh; Sightengine hỗ trợ kiểm tra tín hiệu AI/Deepfake. Các tín hiệu này không tự chứng minh ảnh thật hay giả.
-                  </p>
+
                 </div>
               )}
 
