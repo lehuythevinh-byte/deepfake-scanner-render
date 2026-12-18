@@ -1,5 +1,6 @@
 const FINDINGS = new Set(['ai_generated_or_ai_edited','ai_generated_portrait','composited_or_collage','face_swap_or_deepfake','ai_local_edit','local_retouch','screenshot_tampering','receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch','other_visual_manipulation']);
 const REGION_TYPES = new Set(['face','object','text','background','edit_boundary','document_area','other']);
+const DETECTOR_OWNED_TYPES = new Set(['ai_generated_or_ai_edited','ai_generated_portrait','face_swap_or_deepfake']);
 const text = (v,n=1400) => typeof v==='string' ? v.trim().slice(0,n) : '';
 const validScore = v => v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1 ? Number(v) : null;
 const confidence = v => ['low','medium','high'].includes(String(v)) ? String(v) : 'low';
@@ -28,6 +29,11 @@ export function buildMediaForensicsReport(options={}) {
     const type=String(raw?.type||'other_visual_manipulation');
     if(!FINDINGS.has(type)) continue;
     let status=['suspected','visual_cue','needs_external_verification','not_observed'].includes(String(raw?.status))?String(raw.status):'needs_external_verification';
+    if(status==='not_observed') continue;
+    // Claude can describe visual cues, but Sightengine alone owns the AI-generated
+    // and face-swap detector verdict. Keep Claude's observation without allowing
+    // it to independently declare those detector categories suspicious.
+    if(DETECTOR_OWNED_TYPES.has(type)&&status==='suspected') status='visual_cue';
     if(['receipt_or_invoice_integrity','brand_or_ad_impersonation','product_visual_mismatch'].includes(type)&&status==='suspected') status='needs_external_verification';
     findings.push({type,label:text(raw?.label,100)||type.replace(/_/g,' '),status,evidence:text(raw?.evidence,1400),
       affectedArea:text(raw?.affectedArea,140),confidenceLevel:confidence(raw?.confidenceLevel),
@@ -69,14 +75,20 @@ export function buildMediaForensicsReport(options={}) {
     confidenceLevel:confidence(raw?.confidenceLevel),evidenceSource:'claude_visual_review'
   })).filter(x=>x.summary||x.visualChanges.length);
   const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{maxRegions:isVideo?12:18});
-  const detectorReady=detector.status==='completed', claudeReady=Boolean(options.claudeAvailable);
+  const detectorFrames=Array.isArray(detector.frames)?detector.frames:[];
+  const detectorHasAnyData=detector.status==='completed'&&(ai!==null||deepfake!==null);
+  const detectorHasCompleteData=detector.status==='completed'&&(isVideo
+    ? detectorFrames.length>0&&detectorFrames.every(frame=>validScore(frame?.aiGeneratedScore)!==null&&validScore(frame?.deepfakeScore)!==null)
+    : ai!==null&&deepfake!==null);
+  const claudeReady=Boolean(options.claudeAvailable);
   const evidenceReport={
-    reportVersion:'2.0',
-    evidenceCoverage:detectorReady&&claudeReady?'two_engine_review':detectorReady||claudeReady?'partial_review':'insufficient',
+    reportVersion:'2.1',
+    evidenceCoverage:detectorHasCompleteData&&claudeReady?'two_engine_review':detectorHasAnyData||claudeReady?'partial_review':'insufficient',
     sources:[
       {provider:'Sightengine',role:'AI-generated and deepfake detector',status:detector.status||'unknown',
        requestId:text(detector.requestId,100),operations:Number.isFinite(Number(detector.operations))?Number(detector.operations):null,
        nativeScores:{aiGenerated:ai,deepfake},
+       scoreCoverage:detectorHasCompleteData?'complete':detectorHasAnyData?'partial':'unavailable',
        generatorAttribution:Array.isArray(detector.generatorScores)?detector.generatorScores.slice(0,5):[],
        sampledFrameCount:isVideo&&Array.isArray(detector.frames)?detector.frames.length:null,
        frameEvidence:isVideo&&Array.isArray(detector.frames)?detector.frames.slice(0,600).map(frame=>({
@@ -92,8 +104,9 @@ export function buildMediaForensicsReport(options={}) {
       'Điểm thấp không chứng minh media là thật.',
       'Dấu hiệu ghép/chỉnh sửa của Claude là nhận định thị giác định tính; không thay thế metadata hoặc file gốc.',
       ...(isVideo?['Video được đánh giá tại các khung hình đã lấy mẫu; không đồng nghĩa mọi frame đã được xem.']:[]),
-      ...(!detectorReady?['Không có kết quả detector Sightengine hợp lệ trong lượt quét này.']:[]),
-      ...(!claudeReady?['Claude không hoàn tất phân tích trong lượt quét này.']:[])
+      ...(!detectorHasAnyData?['Không có điểm detector Sightengine hợp lệ trong lượt quét này.']:[]),
+      ...(detectorHasAnyData&&!detectorHasCompleteData?['Sightengine chỉ trả một phần tín hiệu detector; không được xem phần còn thiếu là kết quả âm tính.']:[]),
+      ...(!claudeReady?['Claude không hoàn tất phần đọc nội dung có cấu trúc trong lượt quét này.']:[])
     ]
   };
   return {authenticityFindings:unique,integrityChecks,visualRegions,videoFrameAnalyses:frameAnalyses,evidenceReport};
