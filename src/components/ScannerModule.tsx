@@ -185,7 +185,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     setOriginalVideoName(null);
 
     if (isVideo) {
-      setScanError('Đang đọc video và chọn tối đa 7 khung hình theo thay đổi cảnh...');
+      setScanError('Đang đọc video và chọn tối đa 5 khung hình theo thay đổi cảnh...');
       setSelectedFile(null);
       setPreviewUrl(null);
       setCompressionStats(null);
@@ -274,7 +274,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           if (!Number.isFinite(duration) || duration <= 0) throw new Error('Không đọc được thời lượng video.');
           if (duration >= 60) throw new Error('Phiên bản hiện tại hỗ trợ video ngắn dưới 60 giây để Sightengine trả kết quả đồng bộ.');
           const sceneCandidates = await probeSceneChanges(duration);
-          const targetTimes = selectAdaptiveVideoTimestamps(sceneCandidates, duration, { maxSamples: 7, minDistanceSeconds: Math.min(1.1, duration / 4) });
+          const targetTimes = selectAdaptiveVideoTimestamps(sceneCandidates, duration, { maxSamples: 5, minDistanceSeconds: Math.min(1.1, duration / 4) });
           const samples: Array<{ file: File; timestampSeconds: number }> = [];
           for (let index = 0; index < targetTimes.length; index++) {
             samples.push(await extractFrame(targetTimes[index], index + 1));
@@ -520,7 +520,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude đọc tối đa 7 khung hình đại diện theo cảnh...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
+      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude đọc tối đa 5 khung hình đại diện theo cảnh...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
 
       // Incremental progress ticker while awaiting AI server response
       progressInterval = setInterval(() => {

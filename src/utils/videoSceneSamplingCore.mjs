@@ -13,7 +13,7 @@ export function calculateFrameDifference(previous, current) {
 export function selectAdaptiveVideoTimestamps(candidates, durationSeconds, overrides = {}) {
   const duration = safeDuration(durationSeconds);
   if (!duration) throw new RangeError('VIDEO_DURATION_UNSUPPORTED');
-  const maxSamples = Math.max(3, Math.min(7, Number.isInteger(overrides.maxSamples) ? overrides.maxSamples : 7));
+  const maxSamples = Math.max(3, Math.min(5, Number.isInteger(overrides.maxSamples) ? overrides.maxSamples : 5));
   const minDistance = Math.max(0.15, Math.min(Number.isFinite(overrides.minDistanceSeconds) ? overrides.minDistanceSeconds : 1.1, duration / 4));
   const changeThreshold = Number.isFinite(overrides.changeThreshold) ? overrides.changeThreshold : 0.08;
   const upperBound = Math.max(0, duration - Math.min(0.03, duration * 0.01));

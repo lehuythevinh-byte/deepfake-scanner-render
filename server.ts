@@ -2576,8 +2576,8 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     }
     const frameValidation = validateVideoFramePayloads(videoFrames, duration, {
       maxFrameBytes: 5 * 1024 * 1024,
-      maxTotalBytes: 15 * 1024 * 1024,
-      maxFrameCount: 7,
+      maxTotalBytes: 8 * 1024 * 1024,
+      maxFrameCount: 5,
       maxDimension: 8192,
       maxPixels: 40_000_000,
     });
