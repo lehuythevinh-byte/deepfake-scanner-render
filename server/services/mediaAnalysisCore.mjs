@@ -1,15 +1,22 @@
 const asObject = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const asText = (value) => typeof value === 'string' ? value.trim() : '';
-const hasText = (value) => asText(value).length >= 3;
+const hasText = (value) => {
+  const text = asText(value);
+  if (text.length < 12) return false;
+  return !/^(?:chưa thể|chưa đủ dữ liệu|không thể đánh giá|đã phân tích ảnh|không có gì đáng chú ý)[.!…]*$/i.test(text);
+};
 const hasItems = (value) => Array.isArray(value) && value.some((item) => {
   if (typeof item === 'string') return hasText(item);
   if (!item || typeof item !== 'object') return false;
-  return Object.values(item).some((field) => typeof field === 'string' && hasText(field));
+  return Object.entries(item).some(([key, field]) =>
+    !['status', 'confidenceLevel', 'priority', 'sourceType'].includes(key) &&
+    typeof field === 'string' && hasText(field)
+  );
 });
 
 /**
- * A syntactically valid JSON object is not automatically a successful vision result.
- * Require at least one concrete observation or extracted piece of content.
+ * Valid JSON alone is not a completed vision result. Require concrete image,
+ * OCR, object, frame, document, or context evidence; generic summaries do not count.
  */
 export function hasUsableClaudeMediaAnalysis(value) {
   const root = asObject(value);
@@ -17,11 +24,8 @@ export function hasUsableClaudeMediaAnalysis(value) {
   const context = asObject(root.contextAnalysis);
   const evidence = asObject(root.sourcesAndEvidence);
   const textFields = [
-    root.summary,
-    image.contentType,
     image.description,
     image.sceneContext,
-    context.primaryTopic,
     context.executiveSummary,
     context.userQuestionAnswer,
     evidence.extractedOcrText,
@@ -33,7 +37,6 @@ export function hasUsableClaudeMediaAnalysis(value) {
     image.visibleText,
     image.visualRegions,
     image.additionalDetections,
-    image.recommendedChecks,
     context.keyFacts,
     context.participants,
     context.timeline,
