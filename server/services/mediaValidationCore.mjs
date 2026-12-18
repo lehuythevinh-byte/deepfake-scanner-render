@@ -234,7 +234,7 @@ export function validateVideoFramePayloads(input, durationSeconds, overrides = {
       return;
     }
 
-    const match = frame.imageDataUri.match(/^data:(image\/(?:jpeg|png|webp));base64,([\\s\\S]*)$/i);
+    const match = frame.imageDataUri.match(/^data:(image\/(?:jpeg|png|webp));base64,([\s\S]*)$/i);
     if (!match) {
       errors.push({ code: 'VIDEO_FRAME_DATA_URI_INVALID', index: index + 1 });
       return;
