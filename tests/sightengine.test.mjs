@@ -111,7 +111,7 @@ test('Claude content analysis is complementary and never votes on detector score
   assert.equal(result.status, 'role_separated');
   assert.equal(result.claude.assessment, 'content_analysis_only');
   assert.match(result.label, /Sightengine chấm AI\/Deepfake/);
-  assert.match(result.note, /không gộp điểm/);
+  assert.match(result.note, /không thay thế detector/);
 });
 
 test('Claude-unavailable and detector-unavailable states are explicit', () => {
@@ -145,4 +145,33 @@ test('mixed video preserves timestamps and groups only adjacent suspicious frame
  assert.equal(result.reviewRanges[0].endSeconds,5);
  assert.equal(result.reviewRanges[0].frameCount,2);
  assert.equal(result.frames[2].generatorScores[0].generator,'sora');
+});
+
+test('one missing low detector dimension remains inconclusive, not a negative verdict',()=>{
+ const result=buildSightengineAuthenticity({status:'completed',aiGeneratedScore:.12,deepfakeScore:null});
+ assert.equal(result.status,'inconclusive');
+ assert.equal(result.partialScores,true);
+ assert.match(result.statusLabel,/một phần dữ liệu/i);
+});
+
+test('partial video frames cannot be used as a clean detector result',()=>{
+ const video=normalizeSightengineVideoResponse({
+  status:'success',
+  data:{frames:[
+   {info:{position:0},type:{ai_generated:.12,deepfake:.08}},
+   {info:{position:1},type:{ai_generated:.14}}
+  ]}
+ });
+ const result=buildSightengineAuthenticity(video);
+ assert.equal(result.status,'inconclusive');
+ assert.equal(result.partialScores,true);
+});
+
+test('comparison marks incomplete Sightengine output as partial review',()=>{
+ const result=buildForensicComparison(
+  {status:'completed',aiGeneratedScore:.12,deepfakeScore:null},
+  {status:'completed',summary:'Ảnh chụp màn hình hội thoại.'}
+ );
+ assert.equal(result.status,'partial_review');
+ assert.match(result.note,/thiếu một phần tín hiệu/i);
 });
