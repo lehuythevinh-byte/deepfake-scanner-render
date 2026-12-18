@@ -107,6 +107,13 @@ export function combineMediaVerdict({
       reason: 'grounded_content_risk',
     };
   }
+  if (!claudeAvailable && !detectorHasCompleteData) {
+    return {
+      status: 'insufficient_data',
+      label: 'KHÔNG THỂ ĐÁNH GIÁ',
+      reason: 'both_unavailable',
+    };
+  }
   if (detectorStatus === 'inconclusive' || hasReviewCue) {
     return {
       status: 'inconclusive',
