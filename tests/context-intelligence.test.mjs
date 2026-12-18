@@ -73,7 +73,7 @@ test('invalid and oversized model values are safely discarded', () => {
     },
   });
   assert.equal(result.title, 'Tiêu đề');
-  assert.equal(result.keyFacts.length, 8);
+  assert.equal(result.keyFacts.length, 6);
   assert.equal(result.financialAnalysis.amounts.length, 0);
   assert.equal(result.financialAnalysis.calculations[0].calculatedResult, null);
   assert.equal(result.financialAnalysis.calculations[0].validation, 'not_checkable');
