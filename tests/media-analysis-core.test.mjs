@@ -62,6 +62,15 @@ test('content risk can be suspicious only when its supporting quote was grounded
   assert.equal(combineMediaVerdict({ hasReviewCue: true, claudeAvailable: true }).status, 'inconclusive');
 });
 
+test('Claude visual manipulation cues prevent a clean verdict but do not independently prove Deepfake', () => {
+  assert.equal(combineMediaVerdict({
+    detectorStatus: 'no_obvious_anomalies',
+    detectorHasCompleteData: true,
+    claudeAvailable: true,
+    hasReviewCue: true,
+  }).status, 'inconclusive');
+});
+
 test('requires both engines and complete detector data before saying no warning was found', () => {
   assert.equal(combineMediaVerdict({
     detectorStatus: 'no_obvious_anomalies',
