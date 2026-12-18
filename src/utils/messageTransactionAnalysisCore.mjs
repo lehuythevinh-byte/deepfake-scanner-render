@@ -292,7 +292,7 @@ export function analyzeMessageTransaction(text) {
         kind: 'deposit',
         flow: 'unclear',
         sourceType: 'inferred',
-        evidence: 'Suy ra từ ' + formatMoney(prepayment.amount) + ' trừ ' + formatMoney(due.amount) + '; nội dung không nêu trực tiếp số tiền cọc.',
+        evidence: 'Suy ra từ ' + formatMoney(prepayment.amount) + ' trừ ' + formatMoney(due.amount) + '; chưa phải số tiền cọc được xác nhận trực tiếp.',
       };
       amounts.push(inferredDeposit);
       calculations.push({
