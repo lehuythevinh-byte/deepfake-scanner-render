@@ -73,7 +73,7 @@ test('invalid and oversized model values are safely discarded', () => {
     },
   });
   assert.equal(result.title, 'Tiêu đề');
-  assert.equal(result.keyFacts.length, 20);
+  assert.equal(result.keyFacts.length, 8);
   assert.equal(result.financialAnalysis.amounts.length, 0);
   assert.equal(result.financialAnalysis.calculations[0].calculatedResult, null);
   assert.equal(result.financialAnalysis.calculations[0].validation, 'not_checkable');
@@ -96,4 +96,38 @@ test('normalizes THCS suitability and defaults unsupported values to unverified'
   });
   assert.equal(unknown.studentSuitability.status, 'unverified');
   assert.match(unknown.studentSuitability.rationale, /Chưa đủ dữ liệu/);
+});
+
+
+test('normalizes observed and inferred source labels for clear evidence badges', () => {
+  const result = normalizeContextIntelligence({
+    keyFacts: [
+      { label: 'Chữ trong ảnh', value: 'Không có', sourceType: 'observed' },
+      { label: 'Nguồn gốc', value: 'Có thể đã qua chỉnh sửa', sourceType: 'inferred' },
+      { label: 'Danh tính', value: 'Chưa xác minh', sourceType: 'unknown_value' },
+    ],
+    financialAnalysis: {
+      applicable: true,
+      amounts: [
+        { label: 'Giá hiển thị', amount: 100000, sourceType: 'direct observation' },
+      ],
+    },
+  });
+  assert.equal(result.keyFacts[0].sourceType, 'visible');
+  assert.equal(result.keyFacts[1].sourceType, 'inferred');
+  assert.equal(result.keyFacts[2].sourceType, 'unclear');
+  assert.equal(result.financialAnalysis.amounts[0].sourceType, 'visible');
+});
+
+test('limits long summaries, repeated facts, actions and timeline to report-friendly sizes', () => {
+  const result = normalizeContextIntelligence({
+    executiveSummary: 'S'.repeat(2000),
+    keyFacts: Array.from({ length: 12 }, (_, i) => ({ label: 'Dữ kiện ' + i, value: 'Giá trị ' + i, sourceType: 'visible' })),
+    timeline: Array.from({ length: 10 }, (_, i) => ({ event: 'Mốc ' + i })),
+    recommendedActions: Array.from({ length: 8 }, (_, i) => 'Hành động ' + i),
+  });
+  assert.equal(result.executiveSummary.length, 480);
+  assert.equal(result.keyFacts.length, 6);
+  assert.equal(result.timeline.length, 6);
+  assert.equal(result.recommendedActions.length, 4);
 });
