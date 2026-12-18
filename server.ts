@@ -3093,7 +3093,6 @@ KHÔNG LÀM:
     }
 
     const totalMs = Math.round(performance.now() - requestStartedAt);
-    const isMediaScan = hasImage || hasVideo;
     let providerComparison: any = null;
     if (isMediaScan) {
       const rawContent = parsedData.imageContentAnalysis || {};
