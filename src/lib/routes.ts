@@ -17,7 +17,6 @@ export const TAB_PATHS: Record<ActiveTab, string> = {
   history: '/app/history',
   'evidence-lab': '/app/evidence-lab',
   simulator: '/app/simulator',
-  research: '/app/research',
   account: '/account',
   admin: '/admin',
 };

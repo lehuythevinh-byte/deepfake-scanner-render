@@ -9,7 +9,6 @@ const EvidenceLabModule = React.lazy(() => import('./components/EvidenceLabModul
 const AcademyModule = React.lazy(() => import('./components/AcademyModule').then((module) => ({ default: module.AcademyModule })));
 const SimulatorModule = React.lazy(() => import('./components/SimulatorModule').then((module) => ({ default: module.SimulatorModule })));
 const SafeBotModule = React.lazy(() => import('./components/SafeBotModule').then((module) => ({ default: module.SafeBotModule })));
-const ResearchDashboardModule = React.lazy(() => import('./components/ResearchDashboardModule').then((module) => ({ default: module.ResearchDashboardModule })));
 const EmergencyModule = React.lazy(() => import('./components/EmergencyModule').then((module) => ({ default: module.EmergencyModule })));
 const AccountModule = React.lazy(() => import('./components/AccountModule').then((module) => ({ default: module.AccountModule })));
 const HistoryModule = React.lazy(() => import('./components/HistoryModule').then((module) => ({ default: module.HistoryModule })));
@@ -249,11 +248,6 @@ export default function App() {
         {/* SafeBot AI Chat */}
         {activeTab === 'safebot' && (
           <SafeBotModule onTabChange={handleTabChange} aiConfigured={aiConfigured} />
-        )}
-
-        {/* Research Dashboard & Survey Data */}
-        {activeTab === 'research' && (
-          <ResearchDashboardModule onTabChange={handleTabChange} />
         )}
 
         {/* Emergency Response & Hotlines */}

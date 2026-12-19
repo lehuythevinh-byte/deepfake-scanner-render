@@ -47,10 +47,10 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
               <span className="font-bold text-white text-sm tracking-wide">{siteConfig.siteName}</span>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-300">
-              Sản phẩm đề tài nghiên cứu khoa học: <strong>"Giải pháp giúp học sinh trung học cơ sở tránh một số tác động rủi ro từ Deepfake khi sử dụng mạng xã hội"</strong>.
+              Sản phẩm hỗ trợ học sinh trung học cơ sở nhận biết và phòng tránh một số rủi ro từ Deepfake khi sử dụng mạng xã hội.
             </p>
             <p className="text-[11px] text-slate-400">
-              Định hướng: Nghiên cứu ứng dụng, bảo vệ quyền trẻ em trên không gian mạng và phát triển năng lực tư duy phản biện số.
+              Mục tiêu: Bảo vệ trẻ em trên không gian mạng và phát triển năng lực tư duy phản biện số.
             </p>
           </div>
 
@@ -77,11 +77,6 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
               <li>
                 <button onClick={() => onTabChange('safebot')} className="hover:text-white transition-colors">
                   Trợ lý an toàn số SafeBot AI
-                </button>
-              </li>
-              <li>
-                <button onClick={() => onTabChange('research')} className="hover:text-white transition-colors">
-                  Trung tâm dữ liệu & Khảo sát học sinh
                 </button>
               </li>
             </ul>
