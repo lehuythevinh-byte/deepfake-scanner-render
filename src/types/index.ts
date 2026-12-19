@@ -11,7 +11,6 @@ export type ActiveTab =
   | 'academy'
   | 'simulator'
   | 'safebot'
-  | 'research'
   | 'emergency'
   | 'account'
   | 'admin'
