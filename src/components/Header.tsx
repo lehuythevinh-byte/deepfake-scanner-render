@@ -4,7 +4,7 @@ import { isMarketingTab } from '../lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
   ShieldAlert, Menu, X, UserRound, ShieldCheck, LogOut, ChevronDown,
-  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, BarChart3, AlertTriangle,
+  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -27,7 +27,6 @@ const MORE = [
   { id: 'evidence-lab' as ActiveTab, label: 'Kiểm chứng', icon: CheckSquare },
   { id: 'academy' as ActiveTab, label: 'Học viện', icon: BookOpen },
   { id: 'simulator' as ActiveTab, label: 'Tình huống', icon: Gamepad2 },
-  { id: 'research' as ActiveTab, label: 'Nghiên cứu', icon: BarChart3 },
   { id: 'emergency' as ActiveTab, label: 'Ứng phó khẩn', icon: AlertTriangle },
 ];
 
