@@ -169,3 +169,32 @@ test('visual region normalizer enforces caller limit and unique ids',()=>{
  assert.equal(new Set(r.map((item)=>item.id)).size,4);
  assert.deepEqual(r.map((item)=>item.id),['duplicate','duplicate-2','duplicate-3','duplicate-4']);
 });
+
+
+test('video narratives require a real timestamp and align to a submitted sample frame',()=>{
+ const r=buildMediaForensicsReport({
+  isVideo:true,
+  videoDurationSeconds:10,
+  submittedVideoTimestamps:[1,4,8],
+  claudeAvailable:true,
+  rawVideoFrameAnalyses:[
+   {timestampSeconds:null,summary:'No timestamp must not become second zero'},
+   {timestampSeconds:'',summary:'Empty timestamp must be rejected'},
+   {timestampSeconds:4.2,summary:'Aligned narrative',visualChanges:['edge changes']},
+   {timestampSeconds:6,summary:'Not one of the submitted frame times'},
+   {timestampSeconds:12,summary:'Outside clip duration'}
+  ],
+  rawVisualRegions:[
+   {id:'aligned',x:100,y:100,width:120,height:120,timestampSeconds:4.2,observation:'Aligned region'},
+   {id:'unmatched',x:300,y:300,width:120,height:120,timestampSeconds:6,observation:'Unmatched region'},
+   {id:'untimed',x:500,y:500,width:100,height:100,timestampSeconds:null,observation:'General untimed region'}
+  ]
+ });
+ assert.equal(r.videoFrameAnalyses.length,1);
+ assert.equal(r.videoFrameAnalyses[0].timestampSeconds,4);
+ assert.equal(r.videoFrameAnalyses[0].reportedTimestampSeconds,4.2);
+ assert.deepEqual(r.videoFrameAnalyses[0].visualChanges,['edge changes']);
+ assert.equal(r.visualRegions.find((region)=>region.id==='aligned').timestampSeconds,4);
+ assert.equal(r.visualRegions.some((region)=>region.id==='unmatched'),false);
+ assert.equal(r.visualRegions.find((region)=>region.id==='untimed').timestampSeconds,null);
+});
