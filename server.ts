@@ -1864,7 +1864,7 @@ app.get('/api/admin/overview', async (req, res) => {
     const [users, scans, recentUsers, recentScans] = await Promise.all([
       dbPool!.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'active')::int AS active, COUNT(*) FILTER (WHERE role = 'admin' AND status = 'active')::int AS admins FROM app_users`),
       dbPool!.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS last7days, COUNT(*) FILTER (WHERE engine = 'heuristic')::int AS heuristic FROM scan_audit`),
-      dbPool!.query(`SELECT id, email, display_name, role, status, created_at, last_login_at FROM app_users ORDER BY created_at DESC LIMIT 8`),
+      dbPool!.query(`SELECT id, email, display_name, role, status, created_at, last_login_at, email_verified_at FROM app_users ORDER BY created_at DESC LIMIT 8`),
       dbPool!.query(`SELECT a.id, a.scan_mode, a.engine, a.model, a.duration_ms, a.created_at, u.email FROM scan_audit a LEFT JOIN app_users u ON u.id = a.user_id ORDER BY a.created_at DESC LIMIT 8`),
     ]);
     res.json({
@@ -1966,7 +1966,7 @@ app.patch('/api/admin/users/:id', async (req, res) => {
     }
     const updated = await dbPool!.query(
       `UPDATE app_users SET role = COALESCE($1, role), status = COALESCE($2, status)
-       WHERE id = $3 RETURNING id, email, display_name, role, status, created_at, last_login_at`,
+       WHERE id = $3 RETURNING id, email, display_name, role, status, created_at, last_login_at, email_verified_at`,
       [role ?? null, status ?? null, targetId],
     );
     if (updated.rows[0]?.status === 'disabled') await dbPool!.query('DELETE FROM app_sessions WHERE user_id = $1', [targetId]);
