@@ -38,6 +38,7 @@ export default function App() {
   const [surveyMax, setSurveyMax] = useState(1000);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const promptedThisLoad = useRef(false);
+  const lastAnalyticsPageRef = useRef<string | null>(null);
 
   const refreshAuth = useCallback(async () => {
     try {
@@ -56,6 +57,37 @@ export default function App() {
   useEffect(() => {
     void refreshAuth();
   }, [refreshAuth]);
+
+  // First-party aggregate analytics. Admin/account/auth pages are excluded.
+  useEffect(() => {
+    if (!authLoaded || activeTab === 'admin' || activeTab === 'account' || activeTab === 'login' || activeTab === 'register') return;
+    const pagePath = window.location.pathname.split('?')[0] || '/';
+    if (lastAnalyticsPageRef.current === pagePath) return;
+    lastAnalyticsPageRef.current = pagePath;
+
+    const query = new URLSearchParams(window.location.search);
+    let referrerHost = '';
+    try {
+      referrerHost = document.referrer ? new URL(document.referrer).hostname : '';
+    } catch {
+      referrerHost = '';
+    }
+
+    void fetch('/api/analytics/track', {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'page_view',
+        pagePath,
+        utmSource: query.get('utm_source') || '',
+        utmMedium: query.get('utm_medium') || '',
+        utmCampaign: query.get('utm_campaign') || '',
+        referrerHost,
+      }),
+    }).catch(() => undefined);
+  }, [activeTab, authLoaded]);
 
   // Load the latest public website configuration saved by an administrator.
   useEffect(() => {
