@@ -8,7 +8,7 @@ const confidence = v => ['low','medium','high'].includes(String(v)) ? String(v) 
 export function normalizeVisualRegions(raw, options={}) {
   if(!Array.isArray(raw)) return [];
   const requestedLimit=Number(options.maxRegions);
-  const maxRegions=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(30,requestedLimit):18;
+  const maxRegions=Number.isInteger(requestedLimit)&&requestedLimit>0?Math.min(30,requestedLimit):30;
   const finiteCoordinate=value=>{
     if(value===null||value===undefined||value==='')return null;
     const number=Number(value);
@@ -129,7 +129,7 @@ export function buildMediaForensicsReport(options={}) {
     };
   }).filter(x=>x&&(x.summary||x.visualChanges.length));
   const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{
-    maxRegions:isVideo?12:18,
+    maxRegions:isVideo?12:30,
     validTimestamps:isVideo?submittedTimestamps:undefined
   });
   const detectorFrames=Array.isArray(detector.frames)?detector.frames:[];
