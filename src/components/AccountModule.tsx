@@ -5,6 +5,7 @@ import { FeedbackAdminPanel } from './FeedbackAdminPanel';
 import { ResultFeedbackAdminPanel } from './ResultFeedbackAdminPanel';
 import { SystemStatusPanel } from './SystemStatusPanel';
 import { SiteCustomizerAdminPanel } from './SiteCustomizerAdminPanel';
+import { AnalyticsAdminPanel } from './AnalyticsAdminPanel';
 import {
   AlertCircle, BarChart3, Check, Clock3, Database, LogIn, LogOut, RefreshCw,
   ShieldCheck, UserPlus, Users, UserRound, Activity, LockKeyhole, ShieldAlert, Eye, EyeOff, Star,
@@ -337,6 +338,8 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
       {user?.role === 'admin' && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-emerald-400/10 flex items-center justify-center text-emerald-300"><ShieldCheck className="w-6 h-6" /></div><div><h2 className="font-bold text-white">Bảng điều khiển quản trị</h2><p className="text-xs text-slate-400">Đăng nhập với quyền admin · {user.email}</p></div></div><button onClick={() => void loadAdmin()} disabled={adminLoading} className="inline-flex items-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-200 hover:bg-[#172941] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${adminLoading ? 'animate-spin' : ''}`} /> Làm mới</button></div>
+
+          <AnalyticsAdminPanel />
 
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {[
