@@ -63,7 +63,11 @@ export const AnalyticsAdminPanel: React.FC = () => {
     }
   }, [days]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   const maxDaily = Math.max(1, ...(data?.daily || []).map((item) => item.activeUsers));
   const maxSource = Math.max(1, ...(data?.sources || []).map((item) => item.visitors));
