@@ -1952,8 +1952,11 @@ app.patch('/api/admin/users/:id', async (req, res) => {
     if (targetId === admin.id && (role === 'user' || status === 'disabled')) {
       return res.status(400).json({ error: 'SELF_LOCKOUT_BLOCKED', message: 'Bạn không thể tự hạ quyền hoặc khóa chính tài khoản của mình.' });
     }
-    const existing = await dbPool!.query('SELECT id, role, status FROM app_users WHERE id = $1', [targetId]);
+    const existing = await dbPool!.query('SELECT id, role, status, email_verified_at FROM app_users WHERE id = $1', [targetId]);
     if (!existing.rows[0]) return res.status(404).json({ error: 'USER_NOT_FOUND', message: 'Không tìm thấy tài khoản.' });
+    if (role === 'admin' && !existing.rows[0].email_verified_at) {
+      return res.status(400).json({ error: 'EMAIL_VERIFICATION_REQUIRED', message: 'Không thể cấp quyền quản trị cho tài khoản chưa xác minh email.' });
+    }
     if (existing.rows[0].role === 'admin' && (role === 'user' || status === 'disabled')) {
       const admins = await dbPool!.query("SELECT COUNT(*)::int AS count FROM app_users WHERE role = 'admin' AND status = 'active' AND id <> $1", [targetId]);
       if (Number(admins.rows[0]?.count || 0) < 1) return res.status(400).json({ error: 'LAST_ADMIN', message: 'Không thể hạ quyền hoặc khóa quản trị viên hoạt động cuối cùng.' });
