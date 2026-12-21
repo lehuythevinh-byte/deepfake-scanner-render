@@ -222,7 +222,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {/* Card 1: Deepfake & Video Scanner */}
-          <div className="bg-[#142036] border border-slate-800 hover:border-blue-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
+          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-blue-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-4 group-hover:scale-105 transition-transform">
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -257,7 +257,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Card 3: SafeBot AI */}
-          <div className="bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
+          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-4 group-hover:scale-105 transition-transform">
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
