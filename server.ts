@@ -1469,10 +1469,18 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
     if (existing.rows[0]) {
       const row = existing.rows[0];
       if (row.email_verified_at || row.status !== 'active') {
-        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này không thể đăng ký thêm. Hãy đăng nhập hoặc dùng chức năng khôi phục tài khoản.' });
+        return res.status(202).json({
+          success: true,
+          verificationRequired: true,
+          message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
+        });
       }
       if (!(await verifyPassword(password, row.password_hash))) {
-        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này đã có yêu cầu đăng ký. Hãy dùng đúng mật khẩu đã tạo hoặc liên hệ quản trị viên.' });
+        return res.status(202).json({
+          success: true,
+          verificationRequired: true,
+          message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
+        });
       }
       userId = String(row.id);
     } else {
@@ -1872,7 +1880,7 @@ app.get('/api/admin/users', async (req, res) => {
   try {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
-    const result = await dbPool!.query('SELECT id, email, display_name, role, status, created_at, last_login_at FROM app_users ORDER BY created_at DESC LIMIT 200');
+    const result = await dbPool!.query('SELECT id, email, display_name, role, status, created_at, last_login_at, email_verified_at FROM app_users ORDER BY created_at DESC LIMIT 200');
     res.json({ success: true, users: result.rows.map(toPublicUser) });
   } catch (error: any) {
     console.error('[Admin] Users query failed:', String(error?.message || error).slice(0, 160));
