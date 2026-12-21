@@ -247,7 +247,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="df-module-page df-account-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-7">
       <div className="border-b border-[#243956] pb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-[#55DDF2] text-xs font-bold uppercase tracking-widest mb-2">
