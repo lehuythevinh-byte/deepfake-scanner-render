@@ -158,6 +158,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   }, [videoFrameSamples]);
 
   const handleFileSelection = (file: File) => {
+    setSelectedVisualRegionId(null);
     if (scanMode === 'message_scam') setMessagePrivacyConsent(false);
     const isVideo = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name);
     if (isVideo && file.size > 25 * 1024 * 1024) {
@@ -442,6 +443,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       return;
     }
     setIsScanning(true);
+    setSelectedVisualRegionId(null);
     setScanError(null);
     setThreatResult(null);
     setCurrentProgressStep(1);
@@ -1645,8 +1647,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                               {[
                                 { label: 'Thời lượng clip', value: duration !== null ? `${duration.toFixed(1)}s` : 'Không rõ' },
-                                { label: 'Mẫu Claude nhận', value: String(videoEvidencePresentation.metrics.claudeSampleCount) },
-                                { label: 'Frame detector', value: String(videoEvidencePresentation.metrics.detectorFrameCount) },
+                                { label: 'Ảnh mẫu gửi Claude', value: String(videoEvidencePresentation.metrics.claudeSampleCount) },
+                                { label: 'Frame Sightengine trả về', value: String(videoEvidencePresentation.metrics.detectorFrameCount) },
                                 { label: 'Frame có tín hiệu rà soát', value: String(videoEvidencePresentation.metrics.reviewFrameCount) },
                               ].map((item) => (
                                 <div key={item.label} className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
@@ -1663,7 +1665,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                                   <span className="text-[9px] text-slate-400">{videoEvidencePresentation.metrics.claudeNarrativeCount}/{videoEvidencePresentation.metrics.claudeSampleCount} mẫu có mô tả</span>
                                 </div>
                                 <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
-                                  Claude chỉ diễn giải các ảnh mẫu được gửi lên, không tự chấm điểm Deepfake.
+                                  Các ảnh này đã được gửi tới Claude. Chỉ những mốc có mô tả khớp timestamp mới được tính là có phân tích nội dung; Claude không tự chấm điểm Deepfake.
                                 </p>
                               </div>
                               <div className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.045] p-3">
@@ -1672,7 +1674,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                                   <span className="text-[9px] text-slate-400">{videoEvidencePresentation.metrics.fullyScoredFrameCount}/{videoEvidencePresentation.metrics.detectorFrameCount} frame đủ hai điểm</span>
                                 </div>
                                 <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
-                                  {videoEvidencePresentation.metrics.timestampedDetectorFrameCount} frame có timestamp · {videoEvidencePresentation.metrics.strongFrameCount} frame đạt ngưỡng tín hiệu mạnh (≥80%).
+                                  {videoEvidencePresentation.metrics.timestampedDetectorFrameCount} frame có timestamp · {videoEvidencePresentation.metrics.strongFrameCount} frame đạt ngưỡng tín hiệu mạnh (≥80%). {videoEvidencePresentation.metrics.outOfRangeTimestampFrameCount > 0 ? `Đã loại ${videoEvidencePresentation.metrics.outOfRangeTimestampFrameCount} mốc vượt thời lượng clip.` : ''}
                                 </p>
                               </div>
                             </div>
@@ -1756,8 +1758,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
                             <div className="mt-4">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-200">Khung hình Claude đã đọc</p>
-                                <span className="text-[9px] text-slate-500">Tối đa 5 mẫu theo thay đổi cảnh</span>
+                                <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-200">Ảnh mẫu đã gửi cho Claude</p>
+                                <span className="text-[9px] text-slate-500">Tối đa 5 mẫu được chọn theo thay đổi cảnh</span>
                               </div>
                               {videoEvidencePresentation.samples.length > 0 ? (
                                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1801,6 +1803,11 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                                       <span className="text-[9px] tabular-nums text-slate-400">{frame.timestampSeconds === null ? '—' : `${frame.timestampSeconds.toFixed(2)}s`}</span>
                                       <span className="text-[9px] text-slate-300">AI: <b className="text-white">{formatDetectorPercent(frame.aiGeneratedScore)}</b></span>
                                       <span className="text-[9px] text-slate-300">Deepfake: <b className="text-white">{formatDetectorPercent(frame.deepfakeScore)}</b></span>
+                                      {frame.generatorScores.length > 0 && (
+                                        <p className="col-span-3 text-[8px] leading-relaxed text-slate-500">
+                                          Attribution do detector trả về: {frame.generatorScores.map((item) => item.generator).filter(Boolean).join(', ') || 'Không có'}
+                                        </p>
+                                      )}
                                     </div>
                                   ))}
                                   {videoEvidencePresentation.detectorFrames.length > 120 && <p className="text-[9px] text-slate-500">Đang hiển thị 120 frame đầu trong tổng số {videoEvidencePresentation.detectorFrames.length} frame; số liệu tổng hợp vẫn tính trên toàn bộ dữ liệu đã nhận.</p>}
@@ -1914,13 +1921,70 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     </section>
                   )}
                   {currentResult.evidenceReport && (
-                    <div>
-                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Động cơ và giới hạn phân tích</h4>
-                      <div className="mt-2 space-y-1.5 text-[10px] leading-relaxed text-slate-500">
-                        {currentResult.evidenceReport.sources.map((source, index) => <p key={index}>{source.provider} · {source.status}{source.model ? ' · ' + source.model : ''}</p>)}
-                        {currentResult.evidenceReport.limitations.map((item, index) => <p key={index}>• {item}</p>)}
+                    <section className="rounded-2xl border border-slate-700/70 bg-[#0b1b2e] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[9px] font-extrabold uppercase tracking-[.16em] text-slate-400">Evidence provenance</p>
+                          <h4 className="mt-1 text-sm font-extrabold text-white">Nguồn và phạm vi bằng chứng</h4>
+                        </div>
+                        <span className={
+                          'rounded-full border px-2.5 py-1 text-[9px] font-bold ' +
+                          (currentResult.evidenceReport.evidenceCoverage === 'two_engine_review'
+                            ? 'border-emerald-300/25 bg-emerald-300/10 text-emerald-100'
+                            : currentResult.evidenceReport.evidenceCoverage === 'partial_review'
+                              ? 'border-amber-300/25 bg-amber-300/10 text-amber-100'
+                              : 'border-slate-600 bg-slate-800 text-slate-300')
+                        }>
+                          {currentResult.evidenceReport.evidenceCoverage === 'two_engine_review'
+                            ? 'Hai engine có dữ liệu đầy đủ'
+                            : currentResult.evidenceReport.evidenceCoverage === 'partial_review'
+                              ? 'Đánh giá một phần'
+                              : 'Chưa đủ dữ liệu'}
+                        </span>
                       </div>
-                    </div>
+                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {currentResult.evidenceReport.sources.map((source, index) => (
+                          <article key={index} className="rounded-xl border border-slate-700/70 bg-slate-950/55 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[10px] font-extrabold text-white">{source.provider || 'Nguồn phân tích'}</p>
+                              <span className="rounded-full bg-slate-800 px-2 py-1 text-[8px] font-bold text-slate-300">{source.status || 'unknown'}</span>
+                            </div>
+                            <p className="mt-1 text-[9px] leading-relaxed text-slate-400">{source.role || 'Không có mô tả vai trò nguồn.'}</p>
+                            {source.model && <p className="mt-1 text-[9px] text-slate-500">Model: {source.model}</p>}
+                            {source.scoreCoverage && <p className="mt-1 text-[9px] text-slate-400">Độ phủ điểm detector: {source.scoreCoverage}</p>}
+                            {source.nativeScores && (
+                              <div className="mt-2 grid grid-cols-2 gap-2">
+                                <div className="rounded-lg bg-slate-900/80 p-2">
+                                  <p className="text-[8px] text-slate-500">AI-generated</p>
+                                  <p className="mt-0.5 text-xs font-bold text-white">{formatDetectorPercent(source.nativeScores.aiGenerated)}</p>
+                                </div>
+                                <div className="rounded-lg bg-slate-900/80 p-2">
+                                  <p className="text-[8px] text-slate-500">Deepfake</p>
+                                  <p className="mt-0.5 text-xs font-bold text-white">{formatDetectorPercent(source.nativeScores.deepfake)}</p>
+                                </div>
+                              </div>
+                            )}
+                            {source.sampledFrameCount !== null && source.sampledFrameCount !== undefined && (
+                              <p className="mt-2 text-[9px] text-slate-400">Số frame detector: {source.sampledFrameCount}</p>
+                            )}
+                            {source.analyzedFrameTimestamps?.length > 0 && (
+                              <p className="mt-1 text-[9px] leading-relaxed text-slate-500">
+                                Mốc có mô tả cấu trúc: {source.analyzedFrameTimestamps.map((value: number) => String(Number(value).toFixed(2)) + 's').join(' · ')}
+                              </p>
+                            )}
+                            {source.requestId && <p className="mt-1 break-all font-mono text-[8px] text-slate-600">Request ID: {source.requestId}</p>}
+                            {source.operations !== null && source.operations !== undefined && <p className="mt-1 text-[8px] text-slate-600">Operations reported: {source.operations}</p>}
+                          </article>
+                        ))}
+                      </div>
+                      {currentResult.providerComparison?.note && (
+                        <p className="mt-3 rounded-lg border border-cyan-300/10 bg-cyan-300/[.035] p-2.5 text-[10px] leading-relaxed text-slate-400">{currentResult.providerComparison.note}</p>
+                      )}
+                      <div className="mt-3 space-y-1.5">
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Giới hạn cần giữ khi đọc báo cáo</p>
+                        {currentResult.evidenceReport.limitations.map((item, index) => <p key={index} className="text-[9px] leading-relaxed text-slate-500">• {item}</p>)}
+                      </div>
+                    </section>
                   )}
                   {currentResult.limitations?.length ? (
                     <div><h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Giới hạn của kết quả</h4><ul className="mt-2 space-y-1 text-[10px] leading-relaxed text-slate-500">{currentResult.limitations.slice(0, 5).map((item, index) => <li key={index}>• {item}</li>)}</ul></div>
