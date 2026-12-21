@@ -1898,6 +1898,21 @@ app.get('/api/admin/analytics', async (req, res) => {
   }
 });
 
+app.get('/api/learning/progress', sameOriginOnly, async (req, res) => {
+  try {
+    const result = await learningTracking.getMyProgress(req, res);
+    res.setHeader('Cache-Control', 'no-store, private');
+    return res.json({ success: true, ...result });
+  } catch (error: any) {
+    const code = String(error?.message || '');
+    console.warn('[Learning] Could not load personal progress:', code.slice(0, 140));
+    return res.status(503).json({
+      error: 'LEARNING_PROGRESS_UNAVAILABLE',
+      message: 'Chưa tải được tiến trình học tập. Bạn vẫn có thể tiếp tục học; hãy thử tải lại sau.',
+    });
+  }
+});
+
 app.post('/api/learning/record', sameOriginOnly, learningRecordLimiter, async (req, res) => {
   try {
     const sessionUser = await getRequestUser(req);
