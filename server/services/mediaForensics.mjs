@@ -33,8 +33,14 @@ export function normalizeVisualRegions(raw, options={}) {
     const width=Math.max(0,Math.min(1000-x,rawWidth)),height=Math.max(0,Math.min(1000-y,rawHeight));
     const observation=text(v.observation,1200);
     if(width<=0||height<=0||!observation)continue;
-    const timestampSeconds=nullableTimestamp(v.timestampSeconds);
-    if(timestampSeconds!==null&&validTimestamps.length>0&&!validTimestamps.some(value=>Math.abs(value-timestampSeconds)<=0.75))continue;
+    const reportedTimestampSeconds=nullableTimestamp(v.timestampSeconds);
+    let timestampSeconds=reportedTimestampSeconds;
+    if(reportedTimestampSeconds!==null&&validTimestamps.length>0){
+      let nearest=null,delta=Infinity;
+      for(const candidate of validTimestamps){const next=Math.abs(candidate-reportedTimestampSeconds);if(next<delta){delta=next;nearest=candidate;}}
+      if(nearest===null||delta>0.75)continue;
+      timestampSeconds=nearest;
+    }
     const baseId=text(v.id,40)||'region-'+(i+1);
     let id=baseId,suffix=2;
     while(seenIds.has(id)){id=baseId+'-'+suffix;suffix++;}
