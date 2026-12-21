@@ -3,7 +3,7 @@ import { ActiveTab, AuthUser } from '../types';
 import { isMarketingTab } from '../lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  ShieldAlert, Menu, X, UserRound, ShieldCheck, LogOut, ChevronDown,
+  ShieldCheck, Menu, X, UserRound, LogOut, ChevronDown,
   LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle,
 } from 'lucide-react';
 
@@ -32,12 +32,12 @@ const MORE = [
 
 const Brand: React.FC<{ onClick: () => void; siteConfig?: SiteConfig }> = ({ onClick, siteConfig = DEFAULT_SITE_CONFIG }) => (
   <button onClick={onClick} className="flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2] rounded-lg">
-    <div className="df-brand-mark w-10 h-10 rounded-2xl bg-gradient-to-br from-[#55DDF2]/25 to-[#0b1426] border border-[#55DDF2]/40 flex items-center justify-center text-[#55DDF2] group-hover:border-[#55DDF2] transition-colors">
-      <ShieldAlert className="w-5 h-5" />
+    <div className="df-brand-mark relative w-10 h-10 rounded-2xl bg-gradient-to-br from-[#55DDF2]/25 to-[#0b1426] border border-[#55DDF2]/40 flex items-center justify-center text-[#55DDF2] group-hover:border-[#55DDF2] transition-colors">
+      <ShieldCheck className="w-5 h-5" />
     </div>
     <div className="leading-tight">
-      <div className="font-extrabold text-sm sm:text-base tracking-[0.14em] text-white">{siteConfig.siteName}</div>
-      <p className="text-[9px] sm:text-[10px] font-medium tracking-[0.28em]" style={{ color: siteConfig.accentColor }}>{siteConfig.brandSubtitle}</p>
+      <div className="font-extrabold text-sm sm:text-base tracking-[0.11em] text-white">{siteConfig.siteName}</div>
+      <p className="text-[9px] sm:text-[10px] font-semibold tracking-[0.22em]" style={{ color: siteConfig.accentColor }}>{siteConfig.brandSubtitle}</p>
     </div>
   </button>
 );
