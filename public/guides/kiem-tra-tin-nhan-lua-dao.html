@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ | Deepfake Scanner</title>
+<meta name="description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://deepfake-scanner-safety-center.onrender.com/guides/kiem-tra-tin-nhan-lua-dao.html">
+<meta name="theme-color" content="#0b1424">
+<meta property="og:type" content="article"><meta property="og:site_name" content="DEEPFAKE SCANNER – TRUNG TÂM AN TOÀN SỐ">
+<meta property="og:title" content="Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ"><meta property="og:description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết."><meta property="og:url" content="https://deepfake-scanner-safety-center.onrender.com/guides/kiem-tra-tin-nhan-lua-dao.html">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ"><meta name="twitter:description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ","description":"Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.","inLanguage":"vi-VN","datePublished":"2026-12-21","dateModified":"2026-12-21","mainEntityOfPage":"https://deepfake-scanner-safety-center.onrender.com/guides/kiem-tra-tin-nhan-lua-dao.html","author":{"@type":"Organization","name":"DEEPFAKE SCANNER – TRUNG TÂM AN TOÀN SỐ"},"publisher":{"@type":"Organization","name":"DEEPFAKE SCANNER – TRUNG TÂM AN TOÀN SỐ"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;font-family:"Be Vietnam Pro",system-ui,sans-serif;background:#0b1424;color:#e6eef8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#183654 0%,#0b1424 58%);line-height:1.75}
+a{color:#67e8f9;text-decoration:none}a:hover{text-decoration:underline}
+.shell{max-width:900px;margin:auto;padding:28px 22px 70px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0 24px;border-bottom:1px solid #263a55}
+.brand{font-size:13px;font-weight:800;letter-spacing:.08em;color:#fff}.brand span{color:#55DDF2}
+.crumb{font-size:13px;color:#9fb0c7;margin:28px 0 12px}.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#55DDF2;font-weight:800}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.18;letter-spacing:-.04em;color:#fff;margin:12px 0 18px}
+.lead{font-size:1.1rem;color:#bdcce0;max-width:760px}.meta{font-size:12px;color:#8fa3bd;margin-top:16px}
+article{margin-top:34px}h2{font-size:1.45rem;line-height:1.3;color:#fff;margin:38px 0 12px}h3{font-size:1.08rem;color:#eaf7ff;margin:24px 0 8px}
+p,li{color:#c2cfdf}ul,ol{padding-left:24px}li{padding:4px 0}.note{border:1px solid #3a627e;background:#10253b;border-radius:16px;padding:18px 20px;margin:26px 0}
+.warning{border-color:#785b2b;background:#2b2114}.cta{border:1px solid #24647c;background:linear-gradient(135deg,#122b42,#0d1d31);border-radius:20px;padding:24px;margin:38px 0}
+.btn{display:inline-block;margin-top:8px;padding:12px 18px;border-radius:10px;background:#55DDF2;color:#071321;font-weight:800}
+footer{border-top:1px solid #263a55;margin-top:46px;padding-top:22px;font-size:13px;color:#8fa3bd}
+small{color:#8fa3bd}.toc{padding:18px 22px;border:1px solid #263a55;border-radius:16px;background:#0d1b2d}
+@media(max-width:560px){.shell{padding:18px 16px 50px}.top{align-items:flex-start}.lead{font-size:1rem}}
+</style>
+</head>
+<body><div class="shell">
+<header class="top"><a class="brand" href="/">DEEPFAKE <span>SCANNER</span></a><nav><a href="/">Trang chủ</a> · <a href="/emergency">Trợ giúp khẩn cấp</a></nav></header>
+<div class="crumb"><a href="/">Trang chủ</a> / Cẩm nang an toàn số</div>
+<main><div class="eyebrow">PHÒNG TRÁNH LỪA ĐẢO TRỰC TUYẾN</div><h1>Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ</h1><p class="lead">Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.</p><div class="meta">Cẩm nang an toàn số · Cập nhật ngày 21/12/2026</div>
+<article><div class="toc"><strong>Trong bài này</strong><ul><li><a href="#warning">Dấu hiệu thường gặp</a></li><li><a href="#link">Kiểm tra đường link</a></li><li><a href="#steps">Việc nên làm khi nhận tin nhắn</a></li></ul></div>
+<h2 id="warning">Dấu hiệu thường gặp trong tin nhắn lừa đảo</h2>
+<ul>
+<li><strong>Tạo cảm giác khẩn cấp:</strong> thông báo tài khoản sắp bị khóa, đơn hàng có vấn đề hoặc phải xử lý ngay trong vài phút.</li>
+<li><strong>Yêu cầu bí mật:</strong> đề nghị không nói với gia đình, ngân hàng hoặc đồng nghiệp.</li>
+<li><strong>Đòi mã xác thực:</strong> yêu cầu gửi OTP, mật khẩu, mã khôi phục hoặc ảnh giấy tờ qua chat.</li>
+<li><strong>Thông báo trúng thưởng/hoàn tiền:</strong> bắt nộp phí trước, cung cấp thông tin ngân hàng hoặc cài ứng dụng lạ.</li>
+<li><strong>Mạo danh người quen:</strong> tài khoản dùng ảnh đại diện quen thuộc nhưng cách nói chuyện và yêu cầu khác thường.</li>
+</ul>
+<h2 id="link">Cách kiểm tra đường link đáng ngờ</h2>
+<ol>
+<li><strong>Đọc tên miền từ phải sang trái.</strong> Chú ý tên miền chính thực sự, không chỉ nhìn tên thương hiệu xuất hiện ở đầu đường dẫn.</li>
+<li><strong>Kiểm tra lỗi chính tả và ký tự lạ.</strong> Tên miền có thể dùng chữ gần giống, dấu gạch nối hoặc ký tự quốc tế để giả mạo.</li>
+<li><strong>Cẩn thận với link rút gọn.</strong> Nếu không biết người gửi và mục đích, đừng mở đường dẫn chỉ để xem nó dẫn đi đâu.</li>
+<li><strong>Không tin chỉ vì có HTTPS.</strong> Kết nối mã hóa không chứng minh website đó thuộc về ngân hàng, đơn vị vận chuyển hay cơ quan nhà nước.</li>
+<li><strong>Tự mở ứng dụng hoặc nhập địa chỉ chính thức.</strong> Không đăng nhập từ link trong tin nhắn; hãy mở ứng dụng chính chủ hoặc gõ địa chỉ đã biết.</li>
+<li><strong>So sánh thông tin qua kênh độc lập.</strong> Tìm số điện thoại trên thẻ, ứng dụng hoặc website chính thức đã lưu trước đó.</li>
+</ol>
+<h2 id="steps">Việc nên làm khi nhận tin nhắn đáng ngờ</h2>
+<p>Không trả lời, không tải tệp đính kèm và không cung cấp thông tin bí mật. Chụp màn hình cả nội dung và tài khoản gửi, đồng thời lưu thời gian và đường dẫn để báo cáo. Nếu tin nhắn giả danh người thân, hãy gọi cho họ bằng số đã có trong danh bạ.</p>
+<p>Nếu đã nhập mật khẩu hoặc thông tin ngân hàng, hãy đổi mật khẩu từ thiết bị và trang chính thức, đăng xuất các phiên lạ, bật xác thực đa yếu tố và liên hệ ngân hàng ngay khi có nguy cơ giao dịch trái phép.</p>
+<p>Với tin nhắn có nội dung đe dọa, tống tiền hoặc mời gọi chuyển tiền, hãy nhờ người tin cậy hỗ trợ. Không làm theo yêu cầu “giữ bí mật” của người gửi.</p>
+<h2>Công cụ AI có thể hỗ trợ đến đâu?</h2>
+<p>Phân tích văn bản có thể chỉ ra ngôn ngữ thúc ép, mạo danh hoặc yêu cầu nhạy cảm. Tuy nhiên, công cụ không thể tự xác nhận danh tính người gửi chỉ từ một tin nhắn; cần kiểm tra tài khoản và liên hệ qua kênh độc lập.</p>
+<div class="note warning"><strong>Lưu ý quan trọng:</strong> Không có một dấu hiệu đơn lẻ hay công cụ AI nào chứng minh tuyệt đối nội dung là thật hoặc giả. Hãy kết hợp nhiều nguồn kiểm chứng; khi có nguy cơ tiền bạc, tài khoản hoặc an toàn cá nhân, ưu tiên liên hệ người tin cậy và cơ quan hỗ trợ.</div>
+<div class="cta"><h2 style="margin-top:0">Muốn kiểm tra nội dung đáng ngờ?</h2><p>Deepfake Scanner hỗ trợ phân tích dấu hiệu trong ảnh, khung hình video và tin nhắn. Kết quả chỉ là thông tin tham khảo, không thay thế kết luận giám định.</p><a class="btn" href="/register">Tạo tài khoản và bắt đầu</a></div>
+</article></main>
+<footer><p><strong>DEEPFAKE SCANNER – TRUNG TÂM AN TOÀN SỐ</strong></p><p>Thông tin được biên soạn cho mục đích giáo dục và phòng ngừa rủi ro. Không tải lên hình ảnh riêng tư của người khác khi chưa có quyền phù hợp.</p><p><a href="/">Trang chủ</a> · <a href="/academy">Học an toàn số</a> · <a href="/emergency">Kênh trợ giúp</a></p></footer>
+</div></body></html>

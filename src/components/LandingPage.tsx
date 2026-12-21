@@ -320,6 +320,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
       )}
 
+      {/* Search-friendly safety guides: crawlable links to standalone public articles */}
+      <section id="guides" className="max-w-6xl mx-auto px-4">
+        <div className="max-w-3xl mb-7">
+          <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#55DDF2]">CẨM NANG MIỄN PHÍ</p>
+          <h2 className="mt-3 text-2xl md:text-3xl font-extrabold text-white">Kiến thức an toàn số bạn có thể áp dụng ngay</h2>
+          <p className="mt-3 text-sm md:text-base text-slate-400">Các hướng dẫn ngắn giúp nhận diện nội dung giả mạo, kiểm tra tin nhắn đáng ngờ và biết cách ứng phó khi bị mạo danh.</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <a href="/guides/nhan-biet-deepfake.html" className="group rounded-2xl border border-slate-700 bg-[#142036] p-5 hover:border-cyan-400/60 hover:bg-[#172941] transition">
+            <span className="text-xs font-semibold text-cyan-300">DEEPFAKE · 7 BƯỚC</span>
+            <h3 className="mt-2 font-bold text-white group-hover:text-cyan-200">Cách nhận biết video Deepfake</h3>
+            <p className="mt-2 text-sm text-slate-400">Kiểm tra nguồn, bối cảnh, giọng nói và các dấu hiệu bất thường mà không vội kết luận.</p>
+            <span className="inline-block mt-4 text-sm font-semibold text-cyan-300">Đọc hướng dẫn →</span>
+          </a>
+          <a href="/guides/kiem-tra-tin-nhan-lua-dao.html" className="group rounded-2xl border border-slate-700 bg-[#142036] p-5 hover:border-cyan-400/60 hover:bg-[#172941] transition">
+            <span className="text-xs font-semibold text-cyan-300">TIN NHẮN · ĐƯỜNG LINK</span>
+            <h3 className="mt-2 font-bold text-white group-hover:text-cyan-200">Kiểm tra tin nhắn lừa đảo</h3>
+            <p className="mt-2 text-sm text-slate-400">Nhận ra dấu hiệu thúc ép, link giả mạo và yêu cầu mã OTP hoặc thông tin nhạy cảm.</p>
+            <span className="inline-block mt-4 text-sm font-semibold text-cyan-300">Đọc hướng dẫn →</span>
+          </a>
+          <a href="/guides/xu-ly-khi-bi-mao-danh-bang-deepfake.html" className="group rounded-2xl border border-slate-700 bg-[#142036] p-5 hover:border-cyan-400/60 hover:bg-[#172941] transition">
+            <span className="text-xs font-semibold text-cyan-300">ỨNG PHÓ · BẢO VỆ</span>
+            <h3 className="mt-2 font-bold text-white group-hover:text-cyan-200">Khi bị mạo danh bằng Deepfake</h3>
+            <p className="mt-2 text-sm text-slate-400">Cách lưu bằng chứng, bảo vệ tài khoản, báo cáo nội dung và tìm sự trợ giúp.</p>
+            <span className="inline-block mt-4 text-sm font-semibold text-cyan-300">Đọc hướng dẫn →</span>
+          </a>
+        </div>
+      </section>
+
       {/* 5.2 Section: Chính sách quyền riêng tư */}
       {siteConfig.showPrivacy && (
       <section className="max-w-6xl mx-auto px-4">
