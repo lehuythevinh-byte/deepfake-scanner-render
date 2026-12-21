@@ -10,7 +10,7 @@ test('IoU and one-to-one matching reward accurate region localization', () => {
   const result = evaluateMediaRegionBenchmark([
     sample('exact', [box(100,100,200,200)], [box(100,100,200,200)]),
     sample('overlap', [box(0,0,100,100)], [box(25,0,100,100)]),
-  ]);
+  ], { iouThreshold: 0.7 });
   assert.equal(result.totals.tp, 1);
   assert.equal(result.totals.fp, 1);
   assert.equal(result.totals.fn, 1);
