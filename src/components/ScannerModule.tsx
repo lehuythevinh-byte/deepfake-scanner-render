@@ -35,6 +35,8 @@ import {
   Zap,
   Clock,
   Gauge,
+  ScanEye,
+  Activity,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
@@ -723,9 +725,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const currentResult = threatResult as ThreatScanResult;
 
   return (
-    <div className="df-scanner-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="df-scanner-page df-scanner-workspace max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       {/* Module Title & Dynamic AI Scenarios */}
-      <div className="df-module-heading border-b border-[#172941] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="df-module-heading df-scanner-heading border-b border-[#172941] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-[#55DDF2] font-bold tracking-wider uppercase mb-1">
             <ShieldAlert className="w-4 h-4" />
@@ -748,15 +750,42 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         </button>
       </div>
 
+      <section className="df-scan-visual-band" aria-label="Minh họa hệ thống phân tích đa tầng">
+        <div className="df-scan-visual-copy">
+          <span className="df-scan-visual-kicker"><span className="df-live-dot" /> DIGITAL FORENSICS WORKSPACE</span>
+          <h2>Kiểm chứng nội dung<br /><span>theo nhiều lớp bằng chứng</span></h2>
+          <p>Chọn ảnh, video hoặc nội dung tin nhắn. Hệ thống sẽ hiển thị tiến trình và kết quả thực tế sau khi bạn bắt đầu.</p>
+          <div className="df-scan-trust-points">
+            <span><ShieldCheck className="w-3.5 h-3.5" /> Phân tích có căn cứ</span>
+            <span><Lock className="w-3.5 h-3.5" /> Chủ động gửi dữ liệu</span>
+          </div>
+        </div>
+        <div className="df-scan-visual-art" aria-hidden="true">
+          <div className="df-scan-visual-orbit orbit-a" />
+          <div className="df-scan-visual-orbit orbit-b" />
+          <div className="df-scan-visual-orbit orbit-c" />
+          <div className="df-scan-visual-radar">
+            <div className="df-radar-crosshair crosshair-x" />
+            <div className="df-radar-crosshair crosshair-y" />
+            <div className="df-radar-sweep" />
+            <div className="df-radar-core"><ScanEye className="w-8 h-8" /></div>
+            <i className="radar-point point-a" /><i className="radar-point point-b" /><i className="radar-point point-c" />
+          </div>
+          <div className="df-scan-visual-chip chip-top"><Layers className="w-3.5 h-3.5" /> 05 LỚP KIỂM CHỨNG</div>
+          <div className="df-scan-visual-chip chip-bottom"><Activity className="w-3.5 h-3.5" /> REAL-TIME WORKFLOW</div>
+        </div>
+        <div className="df-scan-visual-index">DF / 01</div>
+      </section>
+
       {/* 2 Main Mode Switcher Tabs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="df-scan-mode-grid grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button
           onClick={() => {
             setScanMode('image');
             setMessagePrivacyConsent(false);
             cancelSelection();
           }}
-          className={`df-scan-mode-card p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
+          className={`df-scan-mode-card df-scan-mode-image p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
             scanMode === 'image'
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
@@ -784,7 +813,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             setMessagePrivacyConsent(false);
             cancelSelection();
           }}
-          className={`df-scan-mode-card p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
+          className={`df-scan-mode-card df-scan-mode-message p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
             scanMode === 'message_scam'
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
@@ -811,7 +840,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Input Form */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="df-scan-panel p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
+          <div className="df-scan-panel df-scan-input-panel p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
               <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : 'Tin nhắn chat'}</span>
@@ -829,7 +858,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   onDrop={handleDrop}
                   onDragOver={(e) => e.preventDefault()}
                   onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-[#55DDF2]/30 hover:border-[#55DDF2] rounded-2xl p-6 text-center cursor-pointer bg-[#101C32]/60 hover:bg-[#101C32] transition-all group"
+                  className="df-scan-dropzone border-2 border-dashed border-[#55DDF2]/30 hover:border-[#55DDF2] rounded-2xl p-6 text-center cursor-pointer bg-[#101C32]/60 hover:bg-[#101C32] transition-all group"
                 >
                   <input
                     ref={fileInputRef}
@@ -845,7 +874,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   <p className="text-[10px] text-slate-400 mt-0.5">Hỗ trợ ảnh PNG/JPG/WEBP tối đa 20MB; video MP4/WEBM dưới 60 giây, tối đa 25MB.</p>
                 </div>
               ) : (
-                <div className="relative rounded-xl overflow-hidden border border-[#55DDF2]/40 bg-[#101C32] p-2 space-y-2">
+                <div className="df-scan-selected-file relative rounded-xl overflow-hidden border border-[#55DDF2]/40 bg-[#101C32] p-2 space-y-2">
                   {isVideoSampling && (
                     <div className="bg-indigo-950/60 border border-indigo-500/30 rounded-lg p-2 text-[11px] text-indigo-200 flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
@@ -1061,7 +1090,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             <button
               onClick={handleStartScan}
               disabled={isScanning || (!selectedFile && !messageText && !contextualNotes)}
-              className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
+              className={`df-run-scan-btn w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all ${
                 isScanning || (!selectedFile && !messageText && !contextualNotes)
                   ? 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-[#55DDF2] to-[#38b2d6] text-[#101C32] hover:brightness-110 active:scale-98 shadow-lg shadow-[#55DDF2]/20'
@@ -1089,10 +1118,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         </div>
 
         {/* Right Column: AI Analysis Result */}
-        <div className="lg:col-span-7">
+        <div className="df-scanner-results-column lg:col-span-7">
           {isScanning ? (
             /* 5-Stage Visual Progress Stepper for Super-Fast AI Processing */
-            <div className="min-h-[480px] rounded-2xl bg-[#172941]/90 border border-[#55DDF2]/40 p-6 sm:p-8 flex flex-col justify-between space-y-6 shadow-xl shadow-cyan-950/20">
+            <div className="df-scan-progress-shell min-h-[480px] rounded-2xl bg-[#172941]/90 border border-[#55DDF2]/40 p-6 sm:p-8 flex flex-col justify-between space-y-6 shadow-xl shadow-cyan-950/20">
               {/* Header Bar: Status & Realtime Stopwatch */}
               <div className="border-b border-slate-700/60 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1120,7 +1149,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   </span>
                   <span className="text-[#55DDF2] font-bold">{Math.round(progressPercent)}%</span>
                 </div>
-                <div className="w-full bg-[#101C32] rounded-full h-2.5 overflow-hidden border border-slate-700/70">
+                <div className="df-scan-progress-track w-full bg-[#101C32] rounded-full h-2.5 overflow-hidden border border-slate-700/70">
                   <div 
                     className="bg-gradient-to-r from-[#55DDF2] via-[#38bdf8] to-[#41866C] h-2.5 rounded-full transition-all duration-300 shadow-[0_0_12px_rgba(85,221,242,0.6)]"
                     style={{ width: `${Math.min(100, Math.max(5, progressPercent))}%` }}
@@ -1194,7 +1223,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
               </div>
             </div>
           ) : threatResult ? (
-            <div className="mx-auto w-full max-w-5xl space-y-5 pb-6 animate-in fade-in duration-300">
+            <div className="df-scan-result-workspace mx-auto w-full max-w-5xl space-y-5 pb-6 animate-in fade-in duration-300">
               <section className="relative overflow-hidden rounded-[26px] border border-cyan-300/20 bg-gradient-to-br from-[#173650] via-[#11253B] to-[#101C32] p-5 shadow-[0_18px_50px_rgba(0,0,0,0.24)] sm:p-7">
                 <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-cyan-300/[0.08] blur-3xl" />
                 <div className="pointer-events-none absolute -bottom-24 left-1/3 h-44 w-44 rounded-full bg-blue-500/[0.08] blur-3xl" />
@@ -1583,7 +1612,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             </div>
           ) : (
             /* Standby Guide */
-            <div className="h-full rounded-2xl bg-[#172941]/40 border border-[#1f3554] p-8 flex flex-col justify-center space-y-6">
+            <div className="df-scanner-standby h-full rounded-2xl bg-[#172941]/40 border border-[#1f3554] p-8 flex flex-col justify-center space-y-6">
               <div>
                 <span className="text-xs uppercase font-bold text-[#55DDF2] tracking-wider">HỆ THỐNG AN TOÀN SỐ PHÂN TẦNG</span>
                 <h3 className="text-xl font-bold text-white mt-1">Social Threat Scanner hoạt động như thế nào?</h3>
@@ -1637,8 +1666,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       {/* Dynamic AI threat intelligence modal */}
       {showScenariosModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="relative w-full max-w-4xl bg-[#101C32] border border-[#55DDF2]/40 rounded-3xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="df-threat-modal-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="df-threat-modal relative w-full max-w-4xl bg-[#101C32] border border-[#55DDF2]/40 rounded-3xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-[#172941] pb-4">
               <div>
                 <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">TRÍ TUỆ ĐE DỌA ĐƯỢC CẬP NHẬT</span>

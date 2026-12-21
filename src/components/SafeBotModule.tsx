@@ -5,7 +5,8 @@ import {
   Send, 
   Trash2, 
   Sparkles, 
-  ShieldAlert, 
+  ShieldAlert,
+  ShieldCheck, 
   PhoneCall, 
   User, 
   HelpCircle, 
@@ -118,9 +119,9 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
   };
 
   return (
-    <div className="df-module-page df-safebot-page max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="df-module-page df-safebot-page df-safebot-workspace max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
-      <div className="border-b border-[#172941] pb-6 flex items-center justify-between">
+      <div className="df-safebot-heading border-b border-[#172941] pb-6 flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2 text-xs text-[#55DDF2] font-bold tracking-wider uppercase mb-1">
             <Bot className="w-4 h-4" />
@@ -130,11 +131,23 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
           <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
             Luôn lắng nghe, bảo mật và hướng dẫn các bước ứng phó thực tế khi học sinh gặp nguy cơ trên mạng.
           </p>
+          <div className="df-safebot-status-row">
+            <span className={"df-safebot-status " + (aiConfigured === true ? "is-ready" : aiConfigured === false ? "is-offline" : "is-checking")}><i />{aiConfigured === true ? "AI ĐÃ SẴN SÀNG" : aiConfigured === false ? "AI CHƯA CẤU HÌNH" : "ĐANG KIỂM TRA KẾT NỐI"}</span>
+            <span className="df-safebot-privacy"><ShieldCheck className="w-3.5 h-3.5" /> Hỗ trợ có trách nhiệm</span>
+          </div>
         </div>
 
+        <div className="df-safebot-avatar-stage" aria-hidden="true">
+          <div className="df-bot-orbit orbit-one" />
+          <div className="df-bot-orbit orbit-two" />
+          <div className="df-bot-orbit orbit-three" />
+          <div className="df-bot-avatar-core"><Bot className="w-9 h-9" /></div>
+          <span className="df-bot-spark spark-one" /><span className="df-bot-spark spark-two" />
+          <span className="df-bot-stage-caption">SAFE ASSISTANT</span>
+        </div>
         <button
           onClick={handleClearChat}
-          className="p-2 rounded-xl bg-[#172941] text-slate-400 hover:text-[#CF5B65] hover:bg-[#CF5B65]/10 border border-slate-700 transition-colors text-xs flex items-center gap-1.5"
+          className="df-safebot-clear-btn p-2 rounded-xl bg-[#172941] text-slate-400 hover:text-[#CF5B65] hover:bg-[#CF5B65]/10 border border-slate-700 transition-colors text-xs flex items-center gap-1.5"
           title="Xóa lịch sử trò chuyện"
         >
           <Trash2 className="w-4 h-4" />
@@ -149,17 +162,17 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       )}
 
       {/* Suggested Quick Prompts */}
-      <div className="space-y-2">
+      <div className="df-safebot-prompts space-y-2">
         <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
           <HelpCircle className="w-3.5 h-3.5 text-[#55DDF2]" />
           <span>Câu hỏi gợi ý nhanh:</span>
         </p>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="df-safebot-prompt-list flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {quickPrompts.map((q, idx) => (
             <button
               key={idx}
               onClick={() => handleSendMessage(q.text)}
-              className="px-3 py-1.5 rounded-lg bg-[#172941] border border-slate-700/70 hover:border-[#55DDF2]/60 text-xs text-slate-300 hover:text-white whitespace-nowrap transition-colors"
+              className="df-safebot-prompt px-3 py-1.5 rounded-lg bg-[#172941] border border-slate-700/70 hover:border-[#55DDF2]/60 text-xs text-slate-300 hover:text-white whitespace-nowrap transition-colors"
             >
               {q.text}
             </button>
@@ -168,7 +181,12 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       </div>
 
       {/* Chat Messages Container */}
-      <div className="rounded-3xl bg-[#0e1726] border border-[#1f3554] p-4 sm:p-6 min-h-[440px] max-h-[580px] overflow-y-auto space-y-4 shadow-xl">
+      <div className="df-safebot-chat rounded-3xl bg-[#0e1726] border border-[#1f3554] p-4 sm:p-6 min-h-[440px] max-h-[620px] overflow-y-auto space-y-4 shadow-xl">
+        <div className="df-chat-topbar">
+          <div className="df-chat-topbar-avatar"><Bot className="w-4 h-4" /></div>
+          <div className="min-w-0"><strong>SafeBot Assistant</strong><small>Trợ lý đồng hành an toàn số · câu trả lời từ AI</small></div>
+          <span className="df-chat-secure"><ShieldCheck className="w-3 h-3" /> PRIVATE SESSION</span>
+        </div>
         {messages.map((msg) => {
           const isBot = msg.role === 'assistant';
           return (
@@ -176,7 +194,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
               key={msg.id}
               className={`flex items-start gap-3 ${isBot ? '' : 'flex-row-reverse'}`}
             >
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              <div className={`df-chat-avatar w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isBot 
                   ? 'bg-gradient-to-br from-[#55DDF2]/20 to-[#172941] border border-[#55DDF2]/40 text-[#55DDF2]'
                   : 'bg-blue-600 text-white'
@@ -184,7 +202,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
                 {isBot ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}
               </div>
 
-              <div className={`max-w-[85%] sm:max-w-[75%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
+              <div className={`df-chat-bubble max-w-[88%] sm:max-w-[78%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
                 isBot
                   ? 'bg-[#172941] border border-slate-700/60 text-slate-100 rounded-tl-sm space-y-2 shadow-md'
                   : 'bg-[#55DDF2] text-[#101C32] font-medium rounded-tr-sm'
@@ -202,8 +220,8 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         })}
 
         {isLoading && (
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-[#172941] border border-[#55DDF2]/40 text-[#55DDF2] flex items-center justify-center">
+          <div className="df-chat-message is-assistant flex items-start gap-3">
+            <div className="df-chat-avatar w-9 h-9 rounded-xl bg-[#172941] border border-[#55DDF2]/40 text-[#55DDF2] flex items-center justify-center">
               <RefreshCw className="w-4 h-4 animate-spin" />
             </div>
             <div className="p-3.5 rounded-2xl rounded-tl-sm bg-[#172941] border border-slate-700 text-xs text-slate-300 flex items-center gap-2">
@@ -219,7 +237,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       </div>
 
       {/* Input Bar */}
-      <div className="p-2 rounded-2xl bg-[#172941] border border-slate-700 flex items-center gap-2 shadow-lg">
+      <div className="df-safebot-composer p-2 rounded-2xl bg-[#172941] border border-slate-700 flex items-center gap-2 shadow-lg">
         <input
           type="text"
           value={inputPrompt}
@@ -243,7 +261,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       </div>
 
       {/* Emergency reminder banner */}
-      <div className="p-3 rounded-xl bg-[#CF5B65]/10 border border-[#CF5B65]/30 flex items-center justify-between text-xs text-slate-300">
+      <div className="df-safebot-emergency p-3 rounded-xl bg-[#CF5B65]/10 border border-[#CF5B65]/30 flex items-center justify-between text-xs text-slate-300">
         <div className="flex items-center gap-2 text-[#CF5B65] font-semibold">
           <PhoneCall className="w-4 h-4" />
           <span>Nếu em đang bị đe dọa vũ lực hoặc tống tiền nguy hiểm:</span>
