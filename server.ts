@@ -1272,7 +1272,7 @@ async function recordScanAudit(
   }
 }
 
-const mediaJobPayloads = new Map<string, { body: any; cookie: string }>();
+const mediaJobPayloads = new Map<string, { body: any; cookie: string; workerToken: string }>();
 const mediaJobQueue: string[] = [];
 let mediaJobWorkerRunning = false;
 
@@ -1310,7 +1310,7 @@ async function pumpMediaAnalysisJobs(): Promise<void> {
     );
     const upstream = await fetch('http://127.0.0.1:' + PORT + '/api/scan', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', cookie: payload.cookie },
+      headers: { 'Content-Type': 'application/json', cookie: payload.cookie, 'x-video-worker-token': payload.workerToken },
       body: JSON.stringify({ ...payload.body, asyncVideoWorker: true, asyncMediaJobId: jobId }),
       signal: AbortSignal.timeout(15 * 60 * 1000),
     });
@@ -2981,7 +2981,10 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
   if (asyncVideoWorker === true) {
     const jobId = String(asyncMediaJobId || '');
     const user = (req as any).authUser;
-    if (!/^[a-f0-9]{32}$/i.test(jobId) || !user?.id || !dbPool) {
+    const workerPayload = mediaJobPayloads.get(jobId);
+    const workerToken = String(req.headers['x-video-worker-token'] || '');
+    if (!/^[a-f0-9]{32}$/i.test(jobId) || !user?.id || !dbPool
+      || !workerPayload || !workerToken || workerToken !== workerPayload.workerToken) {
       return res.status(403).json({ error: 'VIDEO_WORKER_FORBIDDEN', message: 'Không được phép gọi trực tiếp worker video.' });
     }
     try {
@@ -4136,7 +4139,11 @@ app.post('/api/video-jobs', authRequired, scanRateLimiter, async (req, res) => {
       videoFrames: body.videoFrames, fileName: String(body.fileName || 'uploaded-video').slice(0, 150),
       contextualNotes: typeof body.contextualNotes === 'string' ? body.contextualNotes.slice(0, 8000) : '',
     };
-    mediaJobPayloads.set(id, { body: safeBody, cookie: String(req.headers.cookie || '') });
+    mediaJobPayloads.set(id, {
+      body: safeBody,
+      cookie: String(req.headers.cookie || ''),
+      workerToken: randomBytes(32).toString('hex'),
+    });
     mediaJobQueue.push(id);
     setImmediate(() => { void pumpMediaAnalysisJobs(); });
     return res.status(202).json({
