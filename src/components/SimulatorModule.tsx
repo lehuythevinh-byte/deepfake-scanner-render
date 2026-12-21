@@ -42,6 +42,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
     void recordLearningActivity({
       activityType: choice.isSafe ? 'scenario_completed' : 'scenario_answered',
       activityKey: scenario.id,
+      answerKey: choice.id,
       score: choice.isSafe ? 100 : 0,
       maxScore: 100,
       assessmentResult: choice.isSafe ? 'passed' : 'needs_retry',
