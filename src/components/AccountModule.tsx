@@ -6,6 +6,7 @@ import { ResultFeedbackAdminPanel } from './ResultFeedbackAdminPanel';
 import { SystemStatusPanel } from './SystemStatusPanel';
 import { SiteCustomizerAdminPanel } from './SiteCustomizerAdminPanel';
 import { AnalyticsAdminPanel } from './AnalyticsAdminPanel';
+import { LearningAdminPanel } from './LearningAdminPanel';
 import {
   AlertCircle, BarChart3, Check, Clock3, Database, LogIn, LogOut, RefreshCw,
   ShieldCheck, UserPlus, Users, UserRound, Activity, LockKeyhole, ShieldAlert, Eye, EyeOff, Star,
@@ -94,6 +95,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagReport, setDiagReport] = useState<any>(null);
+  const [adminSection, setAdminSection] = useState<'overview' | 'analytics' | 'learning' | 'accounts' | 'system' | 'feedback'>('overview');
 
   const runDiagnostic = async () => {
     setDiagLoading(true);
@@ -336,12 +338,35 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
       )}
 
       {user?.role === 'admin' && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-xl bg-emerald-400/10 flex items-center justify-center text-emerald-300"><ShieldCheck className="w-6 h-6" /></div><div><h2 className="font-bold text-white">Bảng điều khiển quản trị</h2><p className="text-xs text-slate-400">Đăng nhập với quyền admin · {user.email}</p></div></div><button onClick={() => void loadAdmin()} disabled={adminLoading} className="inline-flex items-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-200 hover:bg-[#172941] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${adminLoading ? 'animate-spin' : ''}`} /> Làm mới</button></div>
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-400/10 flex items-center justify-center text-emerald-300"><ShieldCheck className="w-6 h-6" /></div>
+              <div><h2 className="font-bold text-white">Bảng điều khiển quản trị</h2><p className="text-xs text-slate-400">Đăng nhập với quyền admin · {user.email}</p></div>
+            </div>
+            <button onClick={() => void loadAdmin()} disabled={adminLoading} className="inline-flex items-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-200 hover:bg-[#172941] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${adminLoading ? 'animate-spin' : ''}`} /> Làm mới dữ liệu chung</button>
+          </div>
 
-          <AnalyticsAdminPanel />
+          <nav aria-label="Các mục quản trị" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+            {([
+              ['overview', 'Tổng quan'],
+              ['analytics', 'Truy cập'],
+              ['learning', 'Học tập'],
+              ['accounts', 'Tài khoản'],
+              ['system', 'Hệ thống'],
+              ['feedback', 'Phản hồi'],
+            ] as const).map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setAdminSection(key)}
+                aria-current={adminSection === key ? 'page' : undefined}
+                className={`rounded-xl border px-3 py-3 text-sm font-semibold transition-colors ${adminSection === key ? 'border-[#55DDF2]/60 bg-[#172941] text-[#55DDF2]' : 'border-[#243956] bg-[#13233b] text-slate-300 hover:bg-[#172941] hover:text-white'}`}>
+                {label}
+              </button>
+            ))}
+          </nav>
 
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {adminSection === 'overview' && (
+            <div className="space-y-5">
+                        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {[
               { label: 'Tổng tài khoản', value: stats.users, icon: Users },
               { label: 'Tài khoản hoạt động', value: stats.activeUsers, icon: UserRound },
@@ -351,23 +376,41 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
               { label: 'Lượt quét dùng heuristic', value: stats.heuristicScans, icon: Clock3 },
             ].map((item) => { const Icon = item.icon; return <div key={item.label} className="rounded-xl border border-[#243956] bg-[#13233b] p-4"><div className="flex items-center justify-between text-slate-400 text-sm"><span>{item.label}</span><Icon className="w-4 h-4 text-[#55DDF2]" /></div><div className="text-2xl font-extrabold text-white mt-2">{item.value.toLocaleString('vi-VN')}</div></div>; })}
           </div>
+                        <section className="rounded-2xl border border-[#243956] bg-[#13233b] overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-[#243956]"><h2 className="font-bold text-white text-lg flex items-center gap-2"><Activity className="w-5 h-5 text-[#55DDF2]" /> Lượt quét gần đây</h2><p className="text-xs text-slate-400 mt-1">Chỉ ghi metadata khi người dùng đã đăng nhập; không lưu nội dung ảnh hoặc tin nhắn.</p></div>
+            {recentScans.length === 0 ? <div className="p-5 text-sm text-slate-400">Chưa có lượt quét của người dùng đã đăng nhập.</div> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-slate-400 bg-[#0e1a2d]"><tr><th className="text-left font-medium p-3">Thời gian</th><th className="text-left font-medium p-3">Tài khoản</th><th className="text-left font-medium p-3">Chế độ</th><th className="text-left font-medium p-3">AI</th><th className="text-right font-medium p-3">Thời gian</th></tr></thead><tbody className="divide-y divide-[#243956]">{recentScans.map((scan) => <tr key={scan.id}><td className="p-3 text-slate-300 whitespace-nowrap">{formatDate(scan.createdAt)}</td><td className="p-3 text-slate-300">{scan.email}</td><td className="p-3 text-slate-300">{scan.scanMode}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${getScanEngineTone(scan.engine)}`}>{getScanEngineLabel(scan.engine, scan.model)}</span></td><td className="p-3 text-right text-slate-300 whitespace-nowrap">{(scan.durationMs / 1000).toFixed(1)} giây</td></tr>)}</tbody></table></div>}
+          </section>
+            </div>
+          )}
 
-          <section className="rounded-2xl border border-[#243956] bg-[#13233b] overflow-hidden">
+          {adminSection === 'analytics' && <AnalyticsAdminPanel />}
+          {adminSection === 'learning' && <LearningAdminPanel />}
+
+          {adminSection === 'accounts' && (
+            <div className="space-y-4">
+                        <section className="rounded-2xl border border-[#243956] bg-[#13233b] overflow-hidden">
             <div className="p-4 sm:p-5 border-b border-[#243956] flex items-center justify-between"><div><h2 className="font-bold text-white text-lg flex items-center gap-2"><Users className="w-5 h-5 text-[#55DDF2]" /> Quản lý tài khoản</h2><p className="text-xs text-slate-400 mt-1">Hiển thị tối đa 200 tài khoản gần nhất · đang hoạt động: {stats.activeUsers}</p></div><span className="text-xs text-slate-400">{users.length} tài khoản</span></div>
             {adminLoading && users.length === 0 ? <div className="p-8 text-center text-slate-400"><RefreshCw className="w-5 h-5 animate-spin inline mr-2" />Đang tải dữ liệu…</div> : users.length === 0 ? <div className="p-8 text-center text-slate-400">Chưa có tài khoản hoặc chưa kết nối được cơ sở dữ liệu.</div> : <div className="divide-y divide-[#243956]">{users.map((item) => { const draft = drafts[item.id] || { role: item.role, status: item.status }; const changed = draft.role !== item.role || draft.status !== item.status; return <div key={item.id} className="p-4 grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] gap-3 md:items-center"><div className="min-w-0"><div className="font-semibold text-slate-100 break-all">{item.email}</div><div className="text-xs text-slate-400 mt-1">{item.displayName || 'Chưa đặt tên'} · tạo {formatDate(item.createdAt)} · đăng nhập {formatDate(item.lastLoginAt)}</div></div><div className="grid grid-cols-2 gap-2"><label className="text-xs text-slate-400">Vai trò<select aria-label={`Vai trò ${item.email}`} value={draft.role} onChange={(e) => updateDraft(item.id, 'role', e.target.value)} className="mt-1 block w-full rounded-md border border-[#35506d] bg-[#0e1a2d] p-2 text-sm text-white"><option value="user">Người dùng</option><option value="admin">Admin</option></select></label><label className="text-xs text-slate-400">Trạng thái<select aria-label={`Trạng thái ${item.email}`} value={draft.status} onChange={(e) => updateDraft(item.id, 'status', e.target.value)} className="mt-1 block w-full rounded-md border border-[#35506d] bg-[#0e1a2d] p-2 text-sm text-white"><option value="active">Hoạt động</option><option value="disabled">Đã khóa</option></select></label></div><div className="flex md:justify-end"><button disabled={!changed || savingUserId === item.id || item.id === user.id} onClick={() => void saveUser(item)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-100 hover:border-[#55DDF2]/60 hover:bg-[#172941] disabled:cursor-not-allowed disabled:opacity-40">{savingUserId === item.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Lưu</button></div></div>; })}</div>}
             <p className="px-4 py-3 border-t border-[#243956] text-xs text-slate-500">Không thể tự khóa hoặc tự hạ quyền tài khoản admin đang đăng nhập; hệ thống cũng ngăn hạ quyền quản trị viên hoạt động cuối cùng.</p>
           </section>
+            </div>
+          )}
 
-          <section className="rounded-2xl border border-[#243956] bg-[#13233b] overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-[#243956]"><h2 className="font-bold text-white text-lg flex items-center gap-2"><Activity className="w-5 h-5 text-[#55DDF2]" /> Lượt quét gần đây</h2><p className="text-xs text-slate-400 mt-1">Chỉ ghi metadata khi người dùng đã đăng nhập; không lưu nội dung ảnh hoặc tin nhắn.</p></div>
-            {recentScans.length === 0 ? <div className="p-5 text-sm text-slate-400">Chưa có lượt quét của người dùng đã đăng nhập.</div> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-slate-400 bg-[#0e1a2d]"><tr><th className="text-left font-medium p-3">Thời gian</th><th className="text-left font-medium p-3">Tài khoản</th><th className="text-left font-medium p-3">Chế độ</th><th className="text-left font-medium p-3">AI</th><th className="text-right font-medium p-3">Thời gian</th></tr></thead><tbody className="divide-y divide-[#243956]">{recentScans.map((scan) => <tr key={scan.id}><td className="p-3 text-slate-300 whitespace-nowrap">{formatDate(scan.createdAt)}</td><td className="p-3 text-slate-300">{scan.email}</td><td className="p-3 text-slate-300">{scan.scanMode}</td><td className="p-3"><span className={`rounded-full px-2 py-1 text-xs ${getScanEngineTone(scan.engine)}`}>{getScanEngineLabel(scan.engine, scan.model)}</span></td><td className="p-3 text-right text-slate-300 whitespace-nowrap">{(scan.durationMs / 1000).toFixed(1)} giây</td></tr>)}</tbody></table></div>}
-          </section>
-          <SiteCustomizerAdminPanel />
-          <SystemStatusPanel />
-          <ResultFeedbackAdminPanel />
-          <FeedbackAdminPanel />
+          {adminSection === 'system' && (
+            <div className="space-y-5">
+              <SiteCustomizerAdminPanel />
+              <SystemStatusPanel />
+            </div>
+          )}
+
+          {adminSection === 'feedback' && (
+            <div className="space-y-5">
+              <ResultFeedbackAdminPanel />
+              <FeedbackAdminPanel />
+            </div>
+          )}
         </div>
-      )}
+      )}}
     </div>
   );
 };
