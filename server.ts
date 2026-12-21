@@ -956,6 +956,22 @@ async function ensureDatabase(): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   if (!databaseInitPromise) {
     databaseInitPromise = (async () => {
+      // Bootstrap app_users before numbered migrations so migration 008 can add verified-email
+      // fields on a brand-new database as well as an existing production database.
+      await dbPool.query(`
+        CREATE TABLE IF NOT EXISTS app_users (
+          id BIGSERIAL PRIMARY KEY,
+          email TEXT NOT NULL UNIQUE,
+          display_name TEXT NOT NULL DEFAULT '',
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'moderator')),
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          last_login_at TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+
       // Run every numbered migration before the application uses survey/admin tables.
       // The runner is transactional and idempotent; failures are logged without hiding the
       // database issue or taking down the public scanner.
