@@ -19,6 +19,7 @@ import { normalizeThreatScanResult } from './server/services/scanResultNormalize
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
+import { createLearningTracking } from './server/services/learningTracking';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -1072,6 +1073,7 @@ async function ensureDatabase(): Promise<void> {
 }
 
 const trafficAnalytics = createTrafficAnalytics({ dbPool, ensureDatabase });
+const learningTracking = createLearningTracking({ dbPool, ensureDatabase });
 
 async function createUserSession(userId: string, res: express.Response): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
@@ -1194,6 +1196,7 @@ function createRateLimiter(maxRequests: number, windowMs: number, name: string) 
 const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'scan');
 const chatRateLimiter = createRateLimiter(60, 60 * 1000, 'chat');
 const analyticsTrackLimiter = createRateLimiter(180, 60 * 1000, 'analytics-track');
+const learningRecordLimiter = createRateLimiter(90, 60 * 1000, 'learning-record');
 
 async function recordScanAudit(
   req: express.Request,
@@ -1588,6 +1591,35 @@ app.get('/api/admin/analytics', async (req, res) => {
   } catch (error: any) {
     console.error('[Admin] Analytics query failed:', String(error?.message || error).slice(0, 160));
     return res.status(503).json({ error: 'ANALYTICS_UNAVAILABLE', message: 'Không tải được Analytics. Hãy kiểm tra PostgreSQL và migration 006.' });
+  }
+});
+
+app.post('/api/learning/record', sameOriginOnly, learningRecordLimiter, async (req, res) => {
+  try {
+    const result = await learningTracking.record(req, res, req.body || {});
+    return res.status(201).json({ success: true, ...result });
+  } catch (error: any) {
+    const code = String(error?.message || '');
+    if (code.startsWith('INVALID_LEARNING_')) {
+      return res.status(400).json({ error: code, message: 'Dữ liệu hoạt động học tập không hợp lệ.' });
+    }
+    console.warn('[Learning] Could not record activity:', code.slice(0, 140));
+    return res.status(503).json({ error: 'LEARNING_RECORD_UNAVAILABLE', message: 'Chưa lưu được hoạt động học tập. Bạn vẫn có thể tiếp tục sử dụng.' });
+  }
+});
+
+app.get('/api/admin/learning', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    res.setHeader('Cache-Control', 'no-store');
+    const requestedDays = Number.parseInt(String(req.query.days || '30'), 10);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+    const dashboard = await learningTracking.getDashboard(days);
+    return res.json({ success: true, ...dashboard });
+  } catch (error: any) {
+    console.error('[Admin] Learning dashboard query failed:', String(error?.message || error).slice(0, 160));
+    return res.status(503).json({ error: 'LEARNING_DASHBOARD_UNAVAILABLE', message: 'Không tải được tiến trình học tập từ PostgreSQL. Kiểm tra migration 007.' });
   }
 });
 
