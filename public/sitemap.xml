@@ -7,18 +7,6 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://deepfake-scanner-safety-center.onrender.com/academy</loc>
-    <lastmod>2026-12-21</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://deepfake-scanner-safety-center.onrender.com/emergency</loc>
-    <lastmod>2026-12-21</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://deepfake-scanner-safety-center.onrender.com/guides/nhan-biet-deepfake.html</loc>
     <lastmod>2026-12-21</lastmod>
     <changefreq>monthly</changefreq>
