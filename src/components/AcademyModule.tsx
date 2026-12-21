@@ -43,9 +43,7 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
     void recordLearningActivity({
       activityType: 'lesson_completed',
       activityKey: activeArticle.id,
-      score: 100,
-      maxScore: 100,
-      assessmentResult: 'passed',
+      assessmentResult: 'not_scored',
       completionStatus: 'completed',
       title: activeArticle.title,
       category: activeArticle.category,
