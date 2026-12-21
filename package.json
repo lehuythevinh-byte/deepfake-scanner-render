@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "node --test",
     "benchmark:media": "node scripts/evaluate-media-benchmark.mjs",
+    "benchmark:regions": "node scripts/evaluate-media-regions.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "migrate": "node scripts/migrate.mjs"
   },

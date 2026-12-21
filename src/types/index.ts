@@ -290,8 +290,33 @@ export interface ThreatScanResult {
     sightengine?: any;
     claude?: { status?: string; model?: string | null; assessment?: string; summary?: string };
   };
+  evidenceAgreement?: {
+    version: string;
+    detectorProvider: string;
+    contentAnalysisProvider: string | null;
+    thresholds: { sightengineReview: number; sightengineStrong: number; timestampMatchToleranceSeconds: number };
+    categories: Array<{
+      key: string; label: string; relation: string; interpretation: string;
+      detector: { status: string; maxScore: number | null; band: string; frameCount: number };
+      claude: { status: string; observationCount: number; observations: Array<{
+        label: string; status: string; evidence: string; confidenceLevel: string; evidenceSource: string;
+      }> };
+    }>;
+    timeline: Array<{
+      timestampSeconds: number; relation: string;
+      claude: { summary: string; visualChanges: string[] };
+      detector: null | { frameIndex: number; timestampSeconds: number; aiGeneratedScore: number | null; deepfakeScore: number | null; aiGeneratedBand: string; deepfakeBand: string };
+    }>;
+    limitations: string[];
+  };
   videoEvidence?: {
     durationSeconds: number;
+    sampling?: {
+      mode: 'adaptive_sampled_stills' | 'sightengine_video_interval';
+      sampleCount: number; sampledTimestamps: number[]; timelineSpanPercent: number;
+      averageGapSeconds: number | null; maximumGapSeconds: number | null;
+      exhaustive: false; note: string;
+    };
     claudeAnalyzedFrames: Array<{ timestampSeconds: number }>;
     claudeSubmittedFrames?: Array<{ timestampSeconds: number }>;
     claudeFrameAnalyses?: VideoFrameContextAnalysis[];

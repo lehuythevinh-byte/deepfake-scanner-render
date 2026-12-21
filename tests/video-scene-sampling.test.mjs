@@ -28,5 +28,18 @@ test('obeys maximum sample limit and rejects invalid duration', () => {
   const candidates = Array.from({ length: 40 }, (_, index) => ({ timestampSeconds: index + 0.1, changeScore: 1 }));
   const times = selectAdaptiveVideoTimestamps(candidates, 50, { maxSamples: 5 });
   assert.ok(times.length <= 5); assert.equal(new Set(times).size, times.length);
-  assert.throws(() => selectAdaptiveVideoTimestamps([], 60), /VIDEO_DURATION_UNSUPPORTED/);
+  assert.throws(() => selectAdaptiveVideoTimestamps([], 601), /VIDEO_DURATION_UNSUPPORTED/);
+});
+
+
+test('supports 10-minute clips with up to 12 chronologically ordered, spread-out sample anchors', () => {
+  const candidates = Array.from({ length: 60 }, (_, index) => ({
+    timestampSeconds: index * 10 + 1, changeScore: 0.2 + (index % 5) / 10,
+  }));
+  const times = selectAdaptiveVideoTimestamps(candidates, 600, { maxSamples: 12, minDistanceSeconds: 20 });
+  assert.ok(times.length <= 12);
+  assert.ok(times[0] <= 30);
+  assert.ok(times.at(-1) >= 570);
+  assert.deepEqual(times, [...times].sort((a, b) => a - b));
+  assert.throws(() => selectAdaptiveVideoTimestamps([], 601), /VIDEO_DURATION_UNSUPPORTED/);
 });
