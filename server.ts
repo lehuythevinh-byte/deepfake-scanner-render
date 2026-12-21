@@ -1469,17 +1469,14 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
 
   const email = emailCheck.email;
   const displayName = String(req.body?.displayName || '').trim().replace(/\s+/g, ' ').slice(0, 80);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (displayName && (displayName.length < 2 || /[\u0000-\u001f\u007f]/.test(displayName))) {
     return res.status(400).json({ error: 'INVALID_DISPLAY_NAME', message: 'Tên hiển thị phải có ít nhất 2 ký tự và không chứa ký tự điều khiển.' });
   }
-  const passwordError = validateAccountPassword(password, email);
-  if (passwordError) return res.status(400).json({ error: 'WEAK_PASSWORD', message: passwordError });
 
   try {
     await ensureDatabase();
     const existing = await dbPool.query(
-      'SELECT id, password_hash, email_verified_at, status FROM app_users WHERE email = $1 LIMIT 1',
+      'SELECT id, email_verified_at, status FROM app_users WHERE email = $1 LIMIT 1',
       [email],
     );
 
@@ -1490,24 +1487,17 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
         return res.status(202).json({
           success: true,
           verificationRequired: true,
-          message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
-        });
-      }
-      if (!(await verifyPassword(password, row.password_hash))) {
-        return res.status(202).json({
-          success: true,
-          verificationRequired: true,
-          message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
+          message: 'Nếu địa chỉ này chưa có tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn. Nếu bạn đã có tài khoản, hãy đăng nhập.',
         });
       }
       userId = String(row.id);
     } else {
-      const passwordHash = await hashPassword(password);
+      // Do not store a password chosen by a person who has not proved mailbox ownership.
+      // The mailbox owner will create the real password on the confirmation page.
+      const placeholderHash = await hashPassword(randomBytes(48).toString('hex'));
       const created = await dbPool.query(
-        `INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at)
-         VALUES($1, $2, $3, 'user', 'active', NULL)
-         RETURNING id`,
-        [email, displayName || email.split('@')[0], passwordHash],
+        'INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at) VALUES($1, $2, $3, \'user\', \'active\', NULL) RETURNING id',
+        [email, displayName || email.split('@')[0], placeholderHash],
       );
       userId = String(created.rows[0].id);
     }
@@ -1519,14 +1509,14 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
     return res.status(202).json({
       success: true,
       verificationRequired: true,
-      message: 'Đã gửi liên kết xác minh tới hộp thư của bạn. Hãy mở email và nhấn “Xác minh email” trong vòng 30 phút. Tài khoản chỉ được kích hoạt sau bước này.',
+      message: 'Đã gửi liên kết tới hộp thư. Mở email trong vòng 30 phút; tại trang xác minh, chính bạn sẽ tự đặt mật khẩu. Tài khoản chưa thể đăng nhập trước khi hoàn tất.',
     });
   } catch (error: any) {
     if (error?.code === '23505') {
       return res.status(202).json({
         success: true,
         verificationRequired: true,
-        message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
+        message: 'Nếu địa chỉ này chưa có tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn. Nếu bạn đã có tài khoản, hãy đăng nhập.',
       });
     }
     const code = String(error?.message || '');
@@ -1539,8 +1529,7 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
   }
 });
 
-// Opening the link only displays a confirmation form. Mail-security scanners that pre-open
-// links cannot consume the single-use token; the user must explicitly submit this form.
+// GET displays a form but never consumes the token; mail-security scanners may pre-open links.
 app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
   if (!dbPool) return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Dịch vụ tài khoản hiện không khả dụng.');
   const token = typeof req.query.token === 'string' ? req.query.token : '';
@@ -1554,10 +1543,20 @@ app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
       [hashToken(token)],
     );
     if (!result.rowCount) {
-      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy đăng ký lại bằng cùng email và mật khẩu để yêu cầu liên kết mới.');
+      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy yêu cầu gửi lại email xác minh.');
     }
-    const form = '<form method="POST" action="/api/auth/verify-email"><input type="hidden" name="token" value="' + escapeAuthHtml(token) + '"><button type="submit" style="border:0;border-radius:8px;padding:13px 20px;background:#55DDF2;color:#101C32;font-weight:700;cursor:pointer">Xác nhận email của tôi</button></form>';
-    return sendAuthHtmlPage(res, 200, 'Xác minh địa chỉ email', 'Hãy nhấn nút bên dưới để hoàn tất xác minh và kích hoạt tài khoản Deepfake Scanner.', form);
+    const form = [
+      '<form method="POST" action="/api/auth/verify-email" style="display:grid;gap:14px">',
+      '<input type="hidden" name="token" value="' + escapeAuthHtml(token) + '">',
+      '<label style="display:grid;gap:6px">Tạo mật khẩu của riêng bạn',
+      '<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Ít nhất 12 ký tự"></label>',
+      '<label style="display:grid;gap:6px">Nhập lại mật khẩu',
+      '<input name="confirmPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Nhập lại mật khẩu"></label>',
+      '<p style="color:#9fb2ca;font-size:13px;margin:0">Mật khẩu được tạo tại bước này, không dùng mật khẩu do người gửi yêu cầu đăng ký nhập trước đó.</p>',
+      '<button type="submit" style="border:0;border-radius:8px;padding:13px 20px;background:#55DDF2;color:#101C32;font-weight:700;cursor:pointer">Xác minh email và tạo mật khẩu</button>',
+      '</form>',
+    ].join('');
+    return sendAuthHtmlPage(res, 200, 'Xác minh địa chỉ email', 'Bạn đã mở được hộp thư nhận liên kết. Hãy tự đặt mật khẩu bên dưới để hoàn tất đăng ký.', form);
   } catch (error: any) {
     console.error('[Auth] Verification page failed:', String(error?.message || error).slice(0, 120));
     return sendAuthHtmlPage(res, 503, 'Dịch vụ tạm thời gián đoạn', 'Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.');
@@ -1567,8 +1566,13 @@ app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
 app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, async (req, res) => {
   if (!dbPool) return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Dịch vụ tài khoản hiện không khả dụng.');
   const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword : '';
   if (!/^[a-f0-9]{64}$/i.test(token)) {
     return sendAuthHtmlPage(res, 400, 'Liên kết không hợp lệ', 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.');
+  }
+  if (password !== confirmPassword) {
+    return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa khớp', 'Hai mật khẩu bạn nhập chưa giống nhau. Hãy quay lại và thử lại.');
   }
 
   let client: any;
@@ -1577,17 +1581,40 @@ app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, asyn
     client = await dbPool.connect();
     await client.query('BEGIN');
     const tokenResult = await client.query(
-      "SELECT user_id FROM auth_email_tokens WHERE purpose = 'verify_email' AND token_hash = $1 AND consumed_at IS NULL AND expires_at > NOW() FOR UPDATE",
+      "SELECT t.user_id, t.attempt_count, u.email, u.status FROM auth_email_tokens t JOIN app_users u ON u.id = t.user_id WHERE t.purpose = 'verify_email' AND t.token_hash = $1 AND t.consumed_at IS NULL AND t.expires_at > NOW() FOR UPDATE OF t",
       [hashToken(token)],
     );
     if (!tokenResult.rowCount) {
       await client.query('ROLLBACK');
-      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy đăng ký lại bằng cùng email và mật khẩu để yêu cầu liên kết mới.');
+      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy yêu cầu gửi lại email xác minh.');
     }
-    const userId = String(tokenResult.rows[0].user_id);
+    const tokenRow = tokenResult.rows[0];
+    const userId = String(tokenRow.user_id);
+    if (Number(tokenRow.attempt_count || 0) >= 5) {
+      await client.query(
+        "UPDATE auth_email_tokens SET consumed_at = NOW(), updated_at = NOW() WHERE user_id = $1 AND purpose = 'verify_email'",
+        [userId],
+      );
+      await client.query('COMMIT');
+      return sendAuthHtmlPage(res, 429, 'Đã vượt số lần thử', 'Liên kết này đã bị vô hiệu hóa sau nhiều lần thử. Hãy yêu cầu email xác minh mới.');
+    }
+    if (tokenRow.status !== 'active') {
+      await client.query('ROLLBACK');
+      return sendAuthHtmlPage(res, 400, 'Không thể kích hoạt', 'Tài khoản không tồn tại hoặc đã bị khóa. Vui lòng liên hệ quản trị viên.');
+    }
+    const passwordError = validateAccountPassword(password, String(tokenRow.email || ''));
+    if (passwordError) {
+      await client.query(
+        "UPDATE auth_email_tokens SET attempt_count = attempt_count + 1, updated_at = NOW() WHERE user_id = $1 AND purpose = 'verify_email'",
+        [userId],
+      );
+      await client.query('COMMIT');
+      return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa đủ an toàn', passwordError + ' Hãy quay lại và thử mật khẩu khác.');
+    }
+    const passwordHash = await hashPassword(password);
     const userResult = await client.query(
-      "UPDATE app_users SET email_verified_at = COALESCE(email_verified_at, NOW()), failed_login_attempts = 0, locked_until = NULL WHERE id = $1 AND status = 'active' RETURNING id",
-      [userId],
+      "UPDATE app_users SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, NOW()), failed_login_attempts = 0, locked_until = NULL WHERE id = $1 AND status = 'active' RETURNING id",
+      [userId, passwordHash],
     );
     if (!userResult.rowCount) {
       await client.query('ROLLBACK');
@@ -1597,6 +1624,7 @@ app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, asyn
       "UPDATE auth_email_tokens SET consumed_at = NOW(), updated_at = NOW() WHERE user_id = $1 AND purpose = 'verify_email'",
       [userId],
     );
+    await client.query('DELETE FROM app_sessions WHERE user_id = $1', [userId]);
     await client.query('COMMIT');
     return res.redirect(303, '/login?verified=1');
   } catch (error: any) {
@@ -1651,7 +1679,7 @@ app.post('/api/auth/login', sameOriginOnly, authLoginLimiter, authRateLimit, asy
     if (!row.email_verified_at) {
       return res.status(403).json({
         error: 'EMAIL_NOT_VERIFIED',
-        message: 'Email này chưa được xác minh. Hãy vào mục Đăng ký, nhập lại cùng email và mật khẩu đã tạo để gửi lại liên kết xác minh.',
+        message: 'Email này chưa được xác minh. Hãy vào mục Đăng ký, nhập lại địa chỉ email để gửi liên kết xác minh mới.',
       });
     }
 
