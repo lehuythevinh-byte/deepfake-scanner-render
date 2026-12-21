@@ -246,7 +246,7 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
     if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
     await ensureDatabase();
     const visitorHash = getStableVisitorHash(req, res);
-    const [progressResult, achievementResult, recentResult] = await Promise.all([
+    const [progressResult, achievementResult, recentResult, completedLessonsResult] = await Promise.all([
       dbPool.query(
         `SELECT total_activities, completed_activities, lessons_completed, scenarios_completed,
                 average_score, last_activity_at, updated_at
@@ -266,6 +266,11 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
          ORDER BY created_at DESC LIMIT 12`,
         [visitorHash],
       ),
+      dbPool.query(
+        `SELECT DISTINCT activity_key FROM learning_records
+         WHERE visitor_hash = $1 AND activity_type = 'lesson_completed' AND completion_status = 'completed'`,
+        [visitorHash],
+      ),
     ]);
     const row = progressResult.rows[0] || {};
     return {
@@ -278,6 +283,7 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
         lastActivityAt: row.last_activity_at ? new Date(row.last_activity_at).toISOString() : null,
         updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
       },
+      completedLessonKeys: completedLessonsResult.rows.map((item: any) => String(item.activity_key)),
       achievements: achievementResult.rows.map((item: any) => ({
         code: String(item.achievement_code),
         unlockedAt: new Date(item.unlocked_at).toISOString(),
