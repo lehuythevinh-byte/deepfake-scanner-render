@@ -19,6 +19,8 @@ export function normalizeVisualRegions(raw, options={}) {
     const number=Number(value);
     return Number.isFinite(number)&&number>=0?number:null;
   };
+  const validTimestamps=(Array.isArray(options.validTimestamps)?options.validTimestamps:[])
+    .map(nullableTimestamp).filter(value=>value!==null);
   const seenIds=new Set();
   const regions=[];
   for(let i=0;i<Math.min(raw.length,200)&&regions.length<maxRegions;i++){
@@ -31,6 +33,8 @@ export function normalizeVisualRegions(raw, options={}) {
     const width=Math.max(0,Math.min(1000-x,rawWidth)),height=Math.max(0,Math.min(1000-y,rawHeight));
     const observation=text(v.observation,1200);
     if(width<=0||height<=0||!observation)continue;
+    const timestampSeconds=nullableTimestamp(v.timestampSeconds);
+    if(timestampSeconds!==null&&validTimestamps.length>0&&!validTimestamps.some(value=>Math.abs(value-timestampSeconds)<=0.75))continue;
     const baseId=text(v.id,40)||'region-'+(i+1);
     let id=baseId,suffix=2;
     while(seenIds.has(id)){id=baseId+'-'+suffix;suffix++;}
@@ -40,7 +44,7 @@ export function normalizeVisualRegions(raw, options={}) {
       regionType:REGION_TYPES.has(String(v.regionType))?String(v.regionType):'other',
       x:Number(x.toFixed(1)),y:Number(y.toFixed(1)),width:Number(width.toFixed(1)),height:Number(height.toFixed(1)),
       observation,confidenceLevel:confidence(v.confidenceLevel),
-      timestampSeconds:nullableTimestamp(v.timestampSeconds),
+      timestampSeconds,
       evidenceSource:'claude_visual_review',coordinateSpace:'normalized_0_to_1000'
     });
   }
@@ -94,14 +98,34 @@ export function buildMediaForensicsReport(options={}) {
       limitation:text(raw?.limitation,1000)||'Cần đối chiếu nguồn phát hành hoặc dữ liệu gốc.',
       nextStep:text(raw?.nextStep,1000),evidenceSource:'claude_visual_review'};
   }).filter(x=>x.evidence||x.nextStep);
-  const frameAnalyses=(Array.isArray(options.rawVideoFrameAnalyses)?options.rawVideoFrameAnalyses:[]).map(raw=>({
-    timestampSeconds:Number.isFinite(Number(raw?.timestampSeconds))?Math.max(0,Number(raw.timestampSeconds)):0,
-    summary:text(raw?.summary,1400),
-    visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.map(x=>text(x,800)).filter(Boolean):[],
-    regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.map(x=>text(x,80)).filter(Boolean):[],
-    confidenceLevel:confidence(raw?.confidenceLevel),evidenceSource:'claude_visual_review'
-  })).filter(x=>x.summary||x.visualChanges.length);
-  const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{maxRegions:isVideo?12:18});
+  const clipDuration=options.videoDurationSeconds!==null&&options.videoDurationSeconds!==undefined&&options.videoDurationSeconds!==''&&Number.isFinite(Number(options.videoDurationSeconds))&&Number(options.videoDurationSeconds)>0?Number(options.videoDurationSeconds):null;
+  const submittedTimestamps=(Array.isArray(options.submittedVideoTimestamps)?options.submittedVideoTimestamps:[])
+    .map(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null)
+    .filter(value=>value!==null);
+  const frameAnalyses=(Array.isArray(options.rawVideoFrameAnalyses)?options.rawVideoFrameAnalyses:[]).slice(0,30).map(raw=>{
+    const rawTimestamp=raw?.timestampSeconds;
+    const reportedTimestamp=rawTimestamp!==null&&rawTimestamp!==undefined&&rawTimestamp!==''&&Number.isFinite(Number(rawTimestamp))&&Number(rawTimestamp)>=0?Number(rawTimestamp):null;
+    if(reportedTimestamp===null)return null;
+    if(clipDuration!==null&&reportedTimestamp>clipDuration+0.25)return null;
+    let timestampSeconds=reportedTimestamp;
+    if(submittedTimestamps.length){
+      let nearest=null,delta=Infinity;
+      for(const candidate of submittedTimestamps){const next=Math.abs(candidate-reportedTimestamp);if(next<delta){delta=next;nearest=candidate;}}
+      if(nearest===null||delta>0.75)return null;
+      timestampSeconds=nearest;
+    }
+    return {
+      timestampSeconds,reportedTimestampSeconds:reportedTimestamp,
+      summary:text(raw?.summary,1400),
+      visualChanges:Array.isArray(raw?.visualChanges)?raw.visualChanges.map(x=>text(x,800)).filter(Boolean):[],
+      regionIds:Array.isArray(raw?.regionIds)?raw.regionIds.map(x=>text(x,80)).filter(Boolean):[],
+      confidenceLevel:confidence(raw?.confidenceLevel),evidenceSource:'claude_visual_review'
+    };
+  }).filter(x=>x&&(x.summary||x.visualChanges.length));
+  const visualRegions=normalizeVisualRegions(options.rawVisualRegions,{
+    maxRegions:isVideo?12:18,
+    validTimestamps:isVideo?submittedTimestamps:undefined
+  });
   const detectorFrames=Array.isArray(detector.frames)?detector.frames:[];
   const detectorHasAnyData=detector.status==='completed'&&(ai!==null||deepfake!==null);
   const detectorHasCompleteData=detector.status==='completed'&&(isVideo
