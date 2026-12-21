@@ -84,7 +84,11 @@ export async function validateAccountEmail(input: unknown): Promise<EmailValidat
 
   try {
     const mxRecords = await resolveMx(domain);
-    if (mxRecords.some((record) => record.exchange && record.exchange !== '.')) {
+    if (mxRecords.some((record) => record.exchange === '.')) {
+      // RFC 7505 Null MX explicitly declares that the domain does not accept email.
+      return { valid: false, reason: 'invalid_domain' };
+    }
+    if (mxRecords.some((record) => record.exchange)) {
       return { valid: true, email, domain };
     }
     // Domains without MX records may still receive mail via an A/AAAA fallback.
