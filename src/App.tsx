@@ -224,7 +224,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1">
+      <main className="df-app-main flex-1">
         <React.Suspense
           fallback={<div className="min-h-[45vh] flex items-center justify-center text-sm text-slate-400" role="status">Đang tải chức năng…</div>}
         >

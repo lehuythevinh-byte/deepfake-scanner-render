@@ -27,9 +27,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   }, [user?.id]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <div className="df-dashboard-page max-w-6xl mx-auto px-4 py-8 space-y-8">
       {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-blue-900/50 via-indigo-900/40 to-slate-900 border border-blue-500/30 rounded-2xl p-6 md:p-8 backdrop-blur-sm relative overflow-hidden shadow-2xl">
+      <div className="df-dashboard-hero bg-gradient-to-r from-blue-900/50 via-indigo-900/40 to-slate-900 border border-blue-500/30 rounded-3xl p-6 md:p-9 backdrop-blur-sm relative overflow-hidden shadow-2xl">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 mb-3">
@@ -68,7 +68,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
 
       {/* System Status Indicators */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 rounded-xl bg-[#142036] border border-slate-800 flex items-center gap-3">
+        <div className="df-status-card p-4 rounded-2xl bg-[#142036] border border-slate-800 flex items-center gap-3">
           <div className={`w-3 h-3 rounded-full ${aiConfigured ? 'bg-emerald-400' : 'bg-amber-400'}`} />
           <div>
             <div className="text-xs text-slate-400 font-medium">Trí tuệ nhân tạo (AI Engine)</div>
@@ -78,7 +78,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#142036] border border-slate-800 flex items-center gap-3">
+        <div className="df-status-card p-4 rounded-2xl bg-[#142036] border border-slate-800 flex items-center gap-3">
           <div className={`w-3 h-3 rounded-full ${databaseConfigured ? 'bg-emerald-400' : 'bg-amber-400'}`} />
           <div>
             <div className="text-xs text-slate-400 font-medium">Cơ sở dữ liệu người dùng</div>
@@ -88,7 +88,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#142036] border border-slate-800 flex items-center gap-3">
+        <div className="df-status-card p-4 rounded-2xl bg-[#142036] border border-slate-800 flex items-center gap-3">
           <div className="w-3 h-3 rounded-full bg-blue-400" />
           <div>
             <div className="text-xs text-slate-400 font-medium">Vai trò người dùng</div>
@@ -106,7 +106,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           {/* Tile 1: Scanner */}
           <div
             onClick={() => onTabChange('scanner')}
-            className="p-6 rounded-2xl bg-[#162238] border border-slate-700/60 hover:border-blue-500/60 hover:bg-[#1a2942] transition-all cursor-pointer group shadow-lg"
+            className="df-launch-card p-6 rounded-3xl bg-[#162238] border border-slate-700/60 hover:border-blue-500/60 hover:bg-[#1a2942] transition-all cursor-pointer group shadow-lg"
           >
             <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-4 group-hover:scale-105 transition-transform">
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">

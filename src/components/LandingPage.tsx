@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
+import { Activity, ArrowRight, ArrowUpRight, CheckCircle2, Image, Link2, LockKeyhole, MessageSquare, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react';
 
 interface LandingPageProps {
   onTabChange: (tab: ActiveTab) => void;
@@ -58,57 +59,125 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       )}
       {/* Cinematic hero: pure CSS/SVG layers (no heavy image or video, so it loads instantly) */}
       {siteConfig.showHero && (
-      <section className="df-hero relative isolate overflow-hidden min-h-[calc(100dvh-4rem)] md:min-h-[calc(92dvh-4rem)] flex items-center -mt-16 pt-16 border-b border-white/5" aria-labelledby="hero-title">
-        <div className="df-hero-bg absolute inset-0 -z-10" aria-hidden="true">
+      <section className="df-hero relative isolate overflow-hidden -mt-16 border-b border-white/5" aria-labelledby="hero-title">
+        <div className="df-hero-backdrop absolute inset-0 -z-10" aria-hidden="true">
           <div className="df-hero-glow absolute inset-0" />
-          <div className="df-hero-grid absolute inset-x-0 bottom-0 h-[55%]" />
-          <svg className="df-hero-net absolute inset-0 w-full h-full" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" fill="none">
-            <defs>
-              <linearGradient id="dfLine" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#55DDF2" stopOpacity="0.0" />
-                <stop offset="0.5" stopColor="#55DDF2" stopOpacity="0.55" />
-                <stop offset="1" stopColor="#3B82F6" stopOpacity="0.0" />
-              </linearGradient>
-              <radialGradient id="dfNode"><stop offset="0" stopColor="#bff6ff" /><stop offset="1" stopColor="#55DDF2" stopOpacity="0" /></radialGradient>
-            </defs>
-            <g stroke="url(#dfLine)" strokeWidth="1">
-              <path d="M-20 520 C 220 420, 360 560, 560 430 S 900 300, 1220 380" />
-              <path d="M-20 420 C 180 330, 400 420, 600 300 S 940 180, 1220 250" />
-              <path d="M120 700 C 260 560, 480 600, 700 470 S 1000 420, 1220 520" />
-              <path d="M300 -10 C 380 140, 520 120, 640 220 S 880 160, 960 -10" />
-            </g>
-            <g fill="url(#dfNode)">
-              <circle cx="560" cy="430" r="14" /><circle cx="600" cy="300" r="12" /><circle cx="700" cy="470" r="10" />
-              <circle cx="360" cy="560" r="9" /><circle cx="900" cy="300" r="11" /><circle cx="640" cy="220" r="9" />
-            </g>
-          </svg>
-          <div className="absolute inset-0 bg-gradient-to-b from-[#050a14]/70 via-transparent to-[#050a14]" />
+          <div className="df-hero-grid absolute inset-x-0 bottom-0 h-[60%]" />
+          <div className="df-hero-halo df-hero-halo-one" />
+          <div className="df-hero-halo df-hero-halo-two" />
         </div>
+        <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 pt-28 md:pt-32 pb-14 md:pb-16">
+          <div className="grid lg:grid-cols-[1.03fr_0.97fr] gap-12 xl:gap-16 items-center">
+            <div className="df-hero-copy max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2.5 mb-7">
+                <span className="df-hero-kicker"><Sparkles className="w-3.5 h-3.5" />{siteConfig.heroEyebrow}</span>
+                <span className={"df-ai-state " + (aiConfigured === true ? 'is-ready' : aiConfigured === false ? 'is-manual' : 'is-checking')}>
+                  <span className="df-ai-state-dot" />
+                  {aiConfigured === true ? 'AI ĐÃ KẾT NỐI' : aiConfigured === false ? 'CHẾ ĐỘ KIỂM CHỨNG' : 'ĐANG KIỂM TRA AI'}
+                </span>
+              </div>
+              <h1 id="hero-title" className="text-4xl sm:text-5xl xl:text-[4.25rem] font-extrabold text-white tracking-[-0.045em] leading-[1.08] text-balance">
+                {siteConfig.heroTitle}
+                <span className="df-hero-accent block" style={{ color: siteConfig.accentColor }}>{siteConfig.heroAccentTitle}</span>
+              </h1>
+              <p className="mt-7 text-base sm:text-lg text-slate-300/90 max-w-xl leading-relaxed">{siteConfig.heroDescription}</p>
+              <div className="mt-9 flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={() => handleStartScan('scanner')}
+                  style={{ backgroundColor: siteConfig.accentColor }}
+                  className="df-primary-cta w-full sm:w-auto inline-flex items-center justify-center gap-3 px-7 py-4 rounded-2xl text-[#06101d] font-extrabold text-sm sm:text-base shadow-xl hover:brightness-110 active:scale-[0.98] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  {currentUser ? 'Mở AI Scanner' : siteConfig.primaryCtaLabel}
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => scrollToSection('features')}
+                  className="df-secondary-cta w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl text-slate-100 font-semibold text-sm sm:text-base border border-white/15 hover:border-white/35 hover:bg-white/[0.06] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                >
+                  {siteConfig.secondaryCtaLabel}
+                  <ArrowUpRight className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Ảnh và video</span>
+                <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Tin nhắn đáng ngờ</span>
+                <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Kiến thức an toàn số</span>
+              </div>
+              <p className="mt-6 text-[11px] leading-relaxed text-slate-500 max-w-xl">AI hỗ trợ phát hiện tín hiệu bất thường, không thể bảo đảm chính xác tuyệt đối. Hãy đối chiếu nguồn độc lập trước khi đưa ra quyết định.</p>
+            </div>
 
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-16 text-center">
-          <p className="text-[11px] sm:text-xs font-semibold tracking-[0.35em] " style={{ color: siteConfig.accentColor }}>{siteConfig.heroEyebrow}</p>
-          <h1 id="hero-title" className="mt-5 text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.08] text-balance">
-            {siteConfig.heroTitle}<br />
-            <span style={{ color: siteConfig.accentColor }}>{siteConfig.heroAccentTitle}</span>
-          </h1>
-          <p className="mt-6 text-base sm:text-lg text-slate-300/90 max-w-2xl mx-auto leading-relaxed">
-            {siteConfig.heroDescription}
-          </p>
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-            <button
-              onClick={() => handleStartScan('app')}
-              style={{ backgroundColor: siteConfig.accentColor }} className="w-full sm:w-auto min-w-[200px] px-8 py-4 rounded-xl text-[#06101d] font-bold text-base shadow-lg hover:brightness-110 active:scale-[0.98] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#050a14] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {siteConfig.primaryCtaLabel}
-            </button>
-            <button
-              onClick={() => scrollToSection('about')}
-              className="w-full sm:w-auto px-6 py-4 rounded-xl text-slate-200 font-semibold text-base border border-white/15 hover:border-white/40 hover:bg-white/5 active:scale-[0.98] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2]"
-            >
-              {siteConfig.secondaryCtaLabel}
-            </button>
+            <div className="df-hero-visual relative max-w-[620px] w-full mx-auto">
+              <div className="df-visual-orbit df-visual-orbit-a" aria-hidden="true" />
+              <div className="df-visual-orbit df-visual-orbit-b" aria-hidden="true" />
+              <div className="df-hero-console relative">
+                <div className="df-console-topbar">
+                  <div className="flex items-center gap-2">
+                    <span className="df-console-window-dot" /><span className="df-console-window-dot" /><span className="df-console-window-dot" />
+                    <span className="ml-2 text-[10px] font-semibold tracking-[0.18em] text-slate-300">DF / ANALYSIS CONSOLE</span>
+                  </div>
+                  <span className="df-console-demo-label">GIAO DIỆN MINH HỌA</span>
+                </div>
+                <div className="p-5 sm:p-7">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-bold tracking-[0.22em] text-cyan-200/70 uppercase">Digital safety workspace</p>
+                      <h2 className="mt-1.5 text-xl sm:text-2xl font-bold text-white">Bắt đầu kiểm chứng</h2>
+                      <p className="mt-1 text-xs text-slate-400">Chọn loại nội dung bạn muốn rà soát.</p>
+                    </div>
+                    <div className="df-console-shield"><ShieldCheck className="w-6 h-6" /></div>
+                  </div>
+
+                  <div className="df-console-workspace mt-6">
+                    <div className="df-scan-orb" aria-hidden="true">
+                      <div className="df-scan-orb-ring ring-one" />
+                      <div className="df-scan-orb-ring ring-two" />
+                      <div className="df-scan-orb-ring ring-three" />
+                      <div className="df-scan-orb-sweep" />
+                      <div className="df-scan-orb-core"><ScanSearch className="w-10 h-10 sm:w-12 sm:h-12" /></div>
+                      <span className="df-scan-orb-point point-one" />
+                      <span className="df-scan-orb-point point-two" />
+                      <span className="df-scan-orb-point point-three" />
+                    </div>
+                    <div className="df-console-inputs">
+                      <div className="df-console-input-row">
+                        <span className="df-input-icon"><Image className="w-4 h-4" /></span>
+                        <span className="min-w-0"><strong>Ảnh & video</strong><small>Phân tích tín hiệu hình ảnh</small></span>
+                        <span className="df-input-arrow"><ArrowUpRight className="w-4 h-4" /></span>
+                      </div>
+                      <div className="df-console-input-row">
+                        <span className="df-input-icon is-purple"><MessageSquare className="w-4 h-4" /></span>
+                        <span className="min-w-0"><strong>Tin nhắn & liên kết</strong><small>Rà soát nội dung đáng ngờ</small></span>
+                        <span className="df-input-arrow"><ArrowUpRight className="w-4 h-4" /></span>
+                      </div>
+                      <div className="df-console-input-row">
+                        <span className="df-input-icon is-green"><Sparkles className="w-4 h-4" /></span>
+                        <span className="min-w-0"><strong>Trợ lý SafeBot</strong><small>Hướng dẫn xử lý an toàn</small></span>
+                        <span className="df-input-arrow"><ArrowUpRight className="w-4 h-4" /></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="df-console-bottom">
+                    <div>
+                      <span className="df-console-bottom-label">TRẠNG THÁI PHIÊN</span>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">Sẵn sàng nhận nội dung</p>
+                    </div>
+                    <span className="df-console-idle"><span /> Chưa bắt đầu quét</span>
+                  </div>
+                </div>
+              </div>
+              <div className="df-floating-note df-floating-note-top"><Activity className="w-4 h-4" /><span>Phân tích đa chiều</span></div>
+              <div className="df-floating-note df-floating-note-bottom"><LockKeyhole className="w-4 h-4" /><span>Kiểm chứng có trách nhiệm</span></div>
+            </div>
           </div>
-          <p className="mt-6 text-xs text-slate-500">AI chỉ hỗ trợ phân tích và có thể sai sót — kết quả cần được đối chiếu thêm.</p>
+          <div className="df-hero-bottom mt-14">
+            <span className="df-hero-bottom-label">MỘT ĐIỂM BẮT ĐẦU CHO AN TOÀN SỐ</span>
+            <div className="grid sm:grid-cols-3 gap-3 mt-4">
+              <button type="button" onClick={() => handleStartScan('scanner')} className="df-hero-quicklink"><span className="df-quick-number">01</span><span><strong>Kiểm tra nội dung</strong><small>Ảnh, video, tin nhắn đáng ngờ</small></span><ArrowUpRight className="w-4 h-4" /></button>
+              <button type="button" onClick={() => handleStartScan('safebot')} className="df-hero-quicklink"><span className="df-quick-number">02</span><span><strong>Hỏi SafeBot</strong><small>Nhận hướng dẫn xử lý tình huống</small></span><ArrowUpRight className="w-4 h-4" /></button>
+              <button type="button" onClick={() => handleStartScan('academy')} className="df-hero-quicklink"><span className="df-quick-number">03</span><span><strong>Học an toàn số</strong><small>Kiến thức và cách tự bảo vệ</small></span><ArrowUpRight className="w-4 h-4" /></button>
+            </div>
+          </div>
         </div>
       </section>
       )}
@@ -151,9 +220,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {/* Card 1: Deepfake & Video Scanner */}
-          <div className="bg-[#142036] border border-slate-800 hover:border-blue-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
+          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-blue-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-4 group-hover:scale-105 transition-transform">
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -173,8 +242,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </div>
 
+          {/* Card 2: Message and link safety */}
+          <div className="df-feature-card group flex flex-col justify-between rounded-3xl border border-slate-800 bg-[#142036] p-6 transition-all hover:border-cyan-400/50">
+            <div>
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 text-cyan-300 transition-transform group-hover:scale-105">
+                <Link2 className="h-6 w-6" />
+              </div>
+              <h3 className="mb-2 text-lg font-bold text-white">{siteConfig.feature2Title}</h3>
+              <p className="text-xs leading-relaxed text-slate-400 md:text-sm">{siteConfig.feature2Description}</p>
+            </div>
+            <button onClick={() => handleStartScan('scanner')} className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-cyan-300 transition-colors hover:text-cyan-100">
+              {siteConfig.feature2ActionLabel}<ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+
           {/* Card 3: SafeBot AI */}
-          <div className="bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-2xl p-6 transition-all group flex flex-col justify-between">
+          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
             <div>
               <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-4 group-hover:scale-105 transition-transform">
                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
