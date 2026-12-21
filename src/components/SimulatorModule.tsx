@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { recordLearningActivity } from '../lib/learningTracking';
 import { ActiveTab, SimulatorScenario, SimulatorChoice } from '../types';
 import { SIMULATOR_SCENARIOS } from '../data/simulatorData';
 import { 
@@ -38,6 +39,16 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
     if (choice.isSafe) {
       setCompletedScenarios((prev) => ({ ...prev, [scenario.id]: true }));
     }
+    void recordLearningActivity({
+      activityType: choice.isSafe ? 'scenario_completed' : 'scenario_answered',
+      activityKey: scenario.id,
+      score: choice.isSafe ? 100 : 0,
+      maxScore: 100,
+      assessmentResult: choice.isSafe ? 'passed' : 'needs_retry',
+      completionStatus: choice.isSafe ? 'completed' : 'failed',
+      title: scenario.title,
+      category: 'safety_simulator',
+    });
   };
 
   const handleNextScenario = () => {
