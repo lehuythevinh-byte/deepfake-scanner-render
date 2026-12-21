@@ -28,6 +28,14 @@ services:
         value: '128000'
       - key: DATABASE_URL
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: DISPOSABLE_EMAIL_DOMAINS
+        sync: false
       - key: DATABASE_SSL
         value: require
       - key: DATABASE_POOLER_MODE
