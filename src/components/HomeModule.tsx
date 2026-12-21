@@ -383,8 +383,8 @@ export const HomeModule: React.FC<HomeModuleProps> = ({ onTabChange, aiConfigure
             </p>
           </div>
 
-          <div 
-            onClick={() => onTabChange('research')}
+          <div
+            onClick={() => onTabChange('account')}
             className="p-6 rounded-2xl bg-[#172941]/70 border border-[#1f3554] hover:border-[#55DDF2]/50 transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between mb-4">
@@ -393,9 +393,9 @@ export const HomeModule: React.FC<HomeModuleProps> = ({ onTabChange, aiConfigure
               </div>
               <ArrowRight className="w-5 h-5 text-slate-400 group-hover:text-emerald-400 group-hover:translate-x-1 transition-all" />
             </div>
-            <h3 className="text-lg font-bold text-white mb-2">Đánh giá hiệu quả bằng nghiên cứu thực tế</h3>
+            <h3 className="text-lg font-bold text-white mb-2">Tài khoản & tiến trình cá nhân</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Thu thập dữ liệu khảo sát thật và so sánh trước/sau can thiệp. Dashboard hiện có dữ liệu minh họa, cần thay bằng kết quả đã thu thập trước khi kết luận.
+              Tạo tài khoản đã xác minh email, xem lịch sử quét và theo dõi tiến trình học tập an toàn số.
             </p>
           </div>
         </div>
