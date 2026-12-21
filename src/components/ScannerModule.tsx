@@ -723,9 +723,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const currentResult = threatResult as ThreatScanResult;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="df-scanner-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       {/* Module Title & Dynamic AI Scenarios */}
-      <div className="border-b border-[#172941] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="df-module-heading border-b border-[#172941] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-[#55DDF2] font-bold tracking-wider uppercase mb-1">
             <ShieldAlert className="w-4 h-4" />
@@ -756,7 +756,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             setMessagePrivacyConsent(false);
             cancelSelection();
           }}
-          className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
+          className={`df-scan-mode-card p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
             scanMode === 'image'
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
@@ -784,7 +784,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             setMessagePrivacyConsent(false);
             cancelSelection();
           }}
-          className={`p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
+          className={`df-scan-mode-card p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
             scanMode === 'message_scam'
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
@@ -811,7 +811,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Input Form */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
+          <div className="df-scan-panel p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">
             <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
               <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <span>1. Dữ liệu đầu vào: {scanMode === 'image' ? 'Ảnh cần kiểm tra' : 'Tin nhắn chat'}</span>
