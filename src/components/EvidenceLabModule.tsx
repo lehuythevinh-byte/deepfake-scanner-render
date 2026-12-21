@@ -260,7 +260,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
   const diagnostic = getDiagnosticGuidance();
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="df-module-page df-evidence-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       {/* Header */}
       <div className="border-b border-[#172941] pb-6">
         <div className="flex items-center gap-2 text-xs text-[#55DDF2] font-bold tracking-wider uppercase mb-1">
