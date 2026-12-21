@@ -4328,7 +4328,7 @@ Ví dụ giọng điệu: Người dùng hỏi "Có nên bấm vào link này kh
     const chatMessages: AiMessage[] = [
       ...reportContextMessages,
       ...recentMessages.map((message: { role: string; content: string }) => ({
-        role: message.role === 'assistant' ? 'assistant' : 'user',
+        role: (message.role === 'assistant' ? 'assistant' : 'user') as AiMessage['role'],
         content: message.content,
       })),
     ];

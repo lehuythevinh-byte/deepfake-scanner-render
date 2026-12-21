@@ -67,7 +67,7 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
     scanMode: allowedModes.has(metadata?.scanMode) ? metadata.scanMode : 'unknown',
     overallStatus: allowedStatuses.has(report?.overallStatus) ? report.overallStatus : 'inconclusive',
     imageAuthenticity: {
-      status: allowedStatuses.has(report?.imageAuthenticity?.status) ? report.imageAuthenticity.status : 'inconclusive',
+      status: allowedStatuses.has(report?.imageAuthenticity?.status) ? report.imageAuthenticity.status : 'unknown',
       confidenceLevel: ['low', 'medium', 'high'].includes(report?.imageAuthenticity?.confidenceLevel) ? report.imageAuthenticity.confidenceLevel : 'unknown',
     },
     evidenceCoverage: ['two_engine_review', 'partial_review', 'insufficient'].includes(evidence.evidenceCoverage) ? evidence.evidenceCoverage : 'insufficient',
@@ -106,20 +106,20 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
       })),
     },
     scamRisk: {
-      detected: Boolean(report?.scamRisks?.detected),
+      detected: typeof report?.scamRisks?.detected === 'boolean' ? report.scamRisks.detected : null,
       riskLevel: allowedRiskLevels.has(report?.scamRisks?.riskLevel) ? report.scamRisks.riskLevel : 'unknown',
     },
     impersonationRisk: {
-      detected: Boolean(report?.impersonationRisks?.detected),
+      detected: typeof report?.impersonationRisks?.detected === 'boolean' ? report.impersonationRisks.detected : null,
       riskLevel: allowedRiskLevels.has(report?.impersonationRisks?.riskLevel) ? report.impersonationRisks.riskLevel : 'unknown',
     },
     youthRisk: {
-      detected: Boolean(report?.youthRisks?.detected),
+      detected: typeof report?.youthRisks?.detected === 'boolean' ? report.youthRisks.detected : null,
       riskLevel: allowedRiskLevels.has(report?.youthRisks?.riskLevel) ? report.youthRisks.riskLevel : 'unknown',
       riskTypes: stringsOnly(report?.youthRisks?.riskTypes).filter((value) => safeRiskTypes.has(value)).slice(0, 8),
     },
     privacyExposure: {
-      detected: Boolean(privacy?.detected),
+      detected: typeof privacy?.detected === 'boolean' ? privacy.detected : null,
       categories: stringsOnly(privacy?.categories).filter((value) => safePrivacyCategories.has(value)).slice(0, 8),
     },
   };
@@ -143,7 +143,7 @@ export function buildSafeBotReportContext(snapshot = {}) {
   return {
     version: 'SafeBotReportContext-v1',
     scanMode: ['image', 'video_frame', 'message_scam', 'link_scan', 'unknown'].includes(snapshot.scanMode) ? snapshot.scanMode : 'unknown',
-    overallStatus: statuses.has(snapshot.overallStatus) ? snapshot.overallStatus : 'inconclusive',
+    overallStatus: statuses.has(snapshot.overallStatus) ? snapshot.overallStatus : 'unknown',
     imageAuthenticity: { status: statuses.has(snapshot.imageAuthenticity?.status) ? snapshot.imageAuthenticity.status : 'unknown',
       confidenceLevel: ['low', 'medium', 'high'].includes(snapshot.imageAuthenticity?.confidenceLevel) ? snapshot.imageAuthenticity.confidenceLevel : 'unknown' },
     evidenceCoverage: ['two_engine_review', 'partial_review', 'insufficient'].includes(snapshot.evidenceCoverage) ? snapshot.evidenceCoverage : 'insufficient',
@@ -173,15 +173,15 @@ export function buildSafeBotReportContext(snapshot = {}) {
         ? Math.max(0, Math.min(12, snapshot.videoEvidence.sampledFrameCount)) : frames.length,
       frames,
     },
-    scamRisk: { detected: Boolean(snapshot.scamRisk?.detected), riskLevel: safeRisk(snapshot.scamRisk?.riskLevel) },
-    impersonationRisk: { detected: Boolean(snapshot.impersonationRisk?.detected), riskLevel: safeRisk(snapshot.impersonationRisk?.riskLevel) },
+    scamRisk: { detected: typeof snapshot.scamRisk?.detected === 'boolean' ? snapshot.scamRisk.detected : null, riskLevel: safeRisk(snapshot.scamRisk?.riskLevel) },
+    impersonationRisk: { detected: typeof snapshot.impersonationRisk?.detected === 'boolean' ? snapshot.impersonationRisk.detected : null, riskLevel: safeRisk(snapshot.impersonationRisk?.riskLevel) },
     youthRisk: {
-      detected: Boolean(snapshot.youthRisk?.detected),
+      detected: typeof snapshot.youthRisk?.detected === 'boolean' ? snapshot.youthRisk.detected : null,
       riskLevel: safeRisk(snapshot.youthRisk?.riskLevel),
       riskTypes: stringsOnly(snapshot.youthRisk?.riskTypes).filter((value) => ['bullying', 'blackmail', 'privacy_breach', 'financial_loss', 'psychological_pressure', 'misinformation'].includes(value)).slice(0, 8),
     },
     privacyExposure: {
-      detected: Boolean(snapshot.privacyExposure?.detected),
+      detected: typeof snapshot.privacyExposure?.detected === 'boolean' ? snapshot.privacyExposure.detected : null,
       categories: stringsOnly(snapshot.privacyExposure?.categories).filter((value) => ['Email', 'Số định danh 12 chữ số', 'Số điện thoại', 'Địa chỉ', 'Mã QR có thể chứa dữ liệu riêng tư'].includes(value)).slice(0, 8),
     },
   };
