@@ -30,6 +30,7 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
     averageScore: number | null;
   } | null>(null);
   const [progressLoading, setProgressLoading] = useState(true);
+  const [earnedAchievements, setEarnedAchievements] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -42,10 +43,9 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
       .then((data) => {
         if (!active || !data.progress) return;
         setLearningProgress(data.progress);
-        const completed = Array.isArray(data.recent)
-          ? data.recent.filter((item: any) => item.activityType === 'lesson_completed' && item.completionStatus === 'completed')
-          : [];
-        setCompletedArticles(Object.fromEntries(completed.map((item: any) => [item.activityKey, true])));
+        const completedKeys = Array.isArray(data.completedLessonKeys) ? data.completedLessonKeys : [];
+        setCompletedArticles(Object.fromEntries(completedKeys.map((key: string) => [key, true])));
+        setEarnedAchievements(Array.isArray(data.achievements) ? data.achievements.map((item: any) => String(item.code)) : []);
       })
       .catch(() => { if (active) setLearningProgress(null); })
       .finally(() => { if (active) setProgressLoading(false); });
@@ -129,6 +129,25 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
               <div className="text-[10px] leading-snug text-slate-400 mt-1">{item.label}</div>
             </div>
           ))}
+        </div>
+        <div className="mt-4 pt-3 border-t border-white/10">
+          <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400 mb-2">Huy hiệu đã mở khóa ({earnedAchievements.length})</p>
+          {earnedAchievements.length ? (
+            <div className="flex flex-wrap gap-2">
+              {earnedAchievements.map((code) => (
+                <span key={code} className="inline-flex items-center rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-[10px] font-semibold text-amber-100">
+                  ✦ {({
+                    first_activity: 'Bắt đầu hành trình',
+                    first_lesson: 'Bài học đầu tiên',
+                    first_scenario: 'Vượt qua tình huống',
+                    five_activities: 'Chăm chỉ luyện tập',
+                    three_lessons: 'Học viên kiên trì',
+                    score_80: 'Kỹ năng vững vàng',
+                  } as Record<string, string>)[code] || 'Huy hiệu học tập'}
+                </span>
+              ))}
+            </div>
+          ) : <p className="text-[10px] text-slate-500">Hoàn thành bài học hoặc tình huống đầu tiên để mở khóa huy hiệu.</p>}
         </div>
         <p className="text-[10px] text-slate-500 mt-3">
           Tiến trình được lưu bằng mã trình duyệt ẩn danh; không gửi nội dung bài học, tin nhắn hoặc dữ liệu cá nhân.
