@@ -39,6 +39,25 @@ function hashVisitorId(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/**
+ * Stable, first-party anonymous identity shared by Analytics and Learning.
+ * The raw random cookie remains HttpOnly; only its SHA-256 hash is stored in PostgreSQL.
+ */
+export function getStableVisitorHash(req: Request, res: Response): string {
+  let visitorId = readCookie(req, COOKIE_NAME);
+  if (!visitorId || !/^[a-f0-9]{64}$/i.test(visitorId)) {
+    visitorId = randomBytes(32).toString('hex');
+    if (!res.headersSent) {
+      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+      res.append(
+        'Set-Cookie',
+        COOKIE_NAME + '=' + visitorId + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + COOKIE_MAX_AGE + secure,
+      );
+    }
+  }
+  return hashVisitorId(visitorId);
+}
+
 function cleanSlug(value: unknown, maximum = 80): string | null {
   if (typeof value !== 'string') return null;
   const cleaned = value.trim().toLowerCase()
@@ -89,16 +108,7 @@ export function createTrafficAnalytics({ dbPool, ensureDatabase }: Dependencies)
   ): Promise<void> {
     if (!dbPool) return;
     try {
-      let visitorId = readCookie(req, COOKIE_NAME);
-      if (!visitorId || !/^[a-f0-9]{64}$/i.test(visitorId)) {
-        visitorId = randomBytes(32).toString('hex');
-        const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-        res.append(
-          'Set-Cookie',
-          COOKIE_NAME + '=' + visitorId + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + COOKIE_MAX_AGE + secure,
-        );
-      }
-
+      const visitorHash = getStableVisitorHash(req, res);
       await ensureDatabase();
 
       const referrerHost = eventType === 'page_view' ? cleanHost(meta.referrerHost) : null;
@@ -115,7 +125,7 @@ export function createTrafficAnalytics({ dbPool, ensureDatabase }: Dependencies)
         `INSERT INTO analytics_events
           (visitor_hash, event_type, source, medium, campaign, referrer_host, page_path, scan_mode, duration_ms)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [hashVisitorId(visitorId), eventType, source, medium, campaign, referrerHost, pagePath, scanMode, durationMs],
+        [visitorHash, eventType, source, medium, campaign, referrerHost, pagePath, scanMode, durationMs],
       );
     } catch (error: any) {
       // Analytics must never break a scan or the public application.
