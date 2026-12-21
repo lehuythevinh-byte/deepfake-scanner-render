@@ -1133,3 +1133,6 @@ body:has(.df-modal-backdrop) { overflow: hidden; }
 .df-video-forensics-panel details[open] { border-color:rgba(85,221,242,.3); }
 .df-video-forensics-panel [role="img"] { contain:layout paint; }
 .df-video-forensics-panel article { min-width:0; }
+
+.df-evidence-image-frame > button span { line-height:1.2; }
+.df-evidence-image-frame > button:focus-visible span { opacity:1; }
