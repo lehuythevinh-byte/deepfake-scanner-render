@@ -242,6 +242,59 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
     }
   }
 
+  async function getMyProgress(req: Request, res: Response) {
+    if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
+    await ensureDatabase();
+    const visitorHash = getStableVisitorHash(req, res);
+    const [progressResult, achievementResult, recentResult] = await Promise.all([
+      dbPool.query(
+        `SELECT total_activities, completed_activities, lessons_completed, scenarios_completed,
+                average_score, last_activity_at, updated_at
+         FROM user_progress WHERE visitor_hash = $1 LIMIT 1`,
+        [visitorHash],
+      ),
+      dbPool.query(
+        `SELECT achievement_code, unlocked_at
+         FROM user_achievements WHERE visitor_hash = $1
+         ORDER BY unlocked_at DESC LIMIT 30`,
+        [visitorHash],
+      ),
+      dbPool.query(
+        `SELECT activity_type, activity_key, completion_status, assessment_result,
+                assessment_score, assessment_max_score, created_at, metadata
+         FROM learning_records WHERE visitor_hash = $1
+         ORDER BY created_at DESC LIMIT 12`,
+        [visitorHash],
+      ),
+    ]);
+    const row = progressResult.rows[0] || {};
+    return {
+      progress: {
+        totalActivities: Number(row.total_activities || 0),
+        completedActivities: Number(row.completed_activities || 0),
+        lessonsCompleted: Number(row.lessons_completed || 0),
+        scenariosCompleted: Number(row.scenarios_completed || 0),
+        averageScore: row.average_score === null || row.average_score === undefined ? null : Number(row.average_score),
+        lastActivityAt: row.last_activity_at ? new Date(row.last_activity_at).toISOString() : null,
+        updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+      },
+      achievements: achievementResult.rows.map((item: any) => ({
+        code: String(item.achievement_code),
+        unlockedAt: new Date(item.unlocked_at).toISOString(),
+      })),
+      recent: recentResult.rows.map((item: any) => ({
+        activityType: item.activity_type,
+        activityKey: item.activity_key,
+        completionStatus: item.completion_status,
+        assessmentResult: item.assessment_result,
+        score: item.assessment_score === null ? null : Number(item.assessment_score),
+        maxScore: item.assessment_max_score === null ? null : Number(item.assessment_max_score),
+        createdAt: new Date(item.created_at).toISOString(),
+        title: typeof item.metadata?.title === 'string' ? item.metadata.title : null,
+      })),
+    };
+  }
+
   async function getDashboard(days: number) {
     if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
     await ensureDatabase();
@@ -365,5 +418,5 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
     };
   }
 
-  return { record, getDashboard };
+  return { record, getDashboard, getMyProgress };
 }
