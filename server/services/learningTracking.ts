@@ -209,7 +209,7 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
            COUNT(*) FILTER (WHERE completion_status = 'completed')::int AS completed,
            COUNT(*) FILTER (WHERE completion_status = 'failed')::int AS failed,
            AVG(CASE WHEN assessment_score IS NOT NULL AND assessment_max_score > 0
-             THEN assessment_score * 100.0 / assessment_max_score END) AS average_score,
+             THEN assessment_score * 100.0 / assessment_max_score END) AS average_score
          FROM learning_records
          WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
         [days],
