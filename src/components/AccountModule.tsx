@@ -81,9 +81,10 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() => new URLSearchParams(window.location.search).get('verified') === '1' ? 'Email đã được xác minh thành công. Bây giờ bạn có thể đăng nhập.' : null);
   const [stats, setStats] = useState<AdminStats>(EMPTY_STATS);
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [recentScans, setRecentScans] = useState<ScanAuditRow[]>([]);
@@ -168,11 +169,16 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const registering = showRegister;
+    if (registering && password !== confirmPassword) {
+      setError('Hai mật khẩu nhập lại không khớp.');
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch(showRegister ? '/api/auth/register' : '/api/auth/login', {
+      const response = await fetch(registering ? '/api/auth/register' : '/api/auth/login', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -180,7 +186,13 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
       });
       const data = await readApiResponse(response);
       setPassword('');
-      setNotice(showRegister ? 'Tạo tài khoản thành công.' : 'Đăng nhập thành công.');
+      setConfirmPassword('');
+      if (registering) {
+        setShowRegister(false);
+        setNotice(data.message || 'Đã gửi liên kết xác minh. Hãy kiểm tra hộp thư của bạn.');
+        return;
+      }
+      setNotice('Đăng nhập thành công.');
       await onAuthChanged();
       if (data.user?.role === 'admin') await loadAdmin();
       // Destination comes from a validated internal ?next= value (see lib/routes.ts); default is the dashboard.
@@ -261,21 +273,25 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
           <section className="rounded-2xl border border-[#243956] bg-[#13233b] p-5 sm:p-7">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-12 h-12 rounded-xl bg-[#55DDF2]/10 flex items-center justify-center text-[#55DDF2]"><LockKeyhole className="w-6 h-6" /></div>
-              <div><h2 className="font-bold text-xl text-white">{showRegister ? 'Tạo tài khoản người dùng' : 'Đăng nhập'}</h2><p className="text-sm text-slate-400">Tài khoản công khai mặc định không có quyền admin.</p></div>
+              <div><h2 className="font-bold text-xl text-white">{showRegister ? 'Tạo tài khoản người dùng' : 'Đăng nhập'}</h2><p className="text-sm text-slate-400">Tài khoản mới phải xác minh email. Mỗi email chỉ gắn với một tài khoản; quyền admin không thể tự cấp.</p></div>
             </div>
             {databaseConfigured === false && <div className="mb-5 rounded-lg border border-amber-300/30 bg-amber-300/10 p-3 text-sm text-amber-100"><div className="font-semibold mb-1 flex items-center gap-2"><Database className="w-4 h-4" /> PostgreSQL chưa được cấu hình</div>Trên Render, thêm biến <code>DATABASE_URL</code> trỏ tới PostgreSQL. Để tạo quản trị viên đầu tiên, thêm <code>ADMIN_EMAIL</code> và <code>ADMIN_PASSWORD</code> (tối thiểu 12 ký tự). Máy quét AI vẫn hoạt động độc lập với tính năng tài khoản.</div>}
             <form onSubmit={handleAuth} className="space-y-4">
               {showRegister && <label className="block text-sm text-slate-300">Tên hiển thị <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={80} className="mt-1.5 w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 text-white outline-none focus:border-[#55DDF2]" placeholder="Tên của bạn" /></label>}
-              <label className="block text-sm text-slate-300">Email <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} className="mt-1.5 w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 text-white outline-none focus:border-[#55DDF2]" placeholder="ten@example.com" /></label>
+              <label className="block text-sm text-slate-300">Email <input required type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} className="mt-1.5 w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 text-white outline-none focus:border-[#55DDF2]" placeholder="ten@example.com" />{showRegister && <span className="mt-1 block text-xs text-slate-500">Dùng hộp thư bạn đang truy cập được. Hệ thống sẽ gửi liên kết xác minh trước khi kích hoạt.</span>}</label>
               <label className="block text-sm text-slate-300">Mật khẩu
                 <span className="mt-1.5 relative block">
-                  <input required type={showPassword ? 'text' : 'password'} autoComplete={showRegister ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} minLength={showRegister ? 10 : 1} maxLength={128} className="w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 pr-11 text-white outline-none focus:border-[#55DDF2]" placeholder={showRegister ? 'Tối thiểu 10 ký tự' : 'Nhập mật khẩu'} />
+                  <input required type={showPassword ? 'text' : 'password'} autoComplete={showRegister ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} minLength={showRegister ? 12 : 1} maxLength={128} className="w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 pr-11 text-white outline-none focus:border-[#55DDF2]" placeholder={showRegister ? 'Tối thiểu 12 ký tự' : 'Nhập mật khẩu'} />
                   <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showPassword} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-md text-slate-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2]">{showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                 </span>
               </label>
+              {showRegister && <label className="block text-sm text-slate-300">Xác nhận mật khẩu
+                <input required type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={12} maxLength={128} className="mt-1.5 w-full rounded-lg border border-[#35506d] bg-[#0e1a2d] px-3 py-2.5 text-white outline-none focus:border-[#55DDF2]" placeholder="Nhập lại mật khẩu" />
+                <span className="mt-1 block text-xs text-slate-500">Khuyến nghị dùng cụm mật khẩu dài, riêng biệt; không dùng mật khẩu phổ biến hoặc tên email.</span>
+              </label>}
               <button disabled={busy || databaseConfigured === false} type="submit" className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#55DDF2] px-4 py-3 font-bold text-[#101C32] hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">{busy ? <RefreshCw className="w-4 h-4 animate-spin" /> : showRegister ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}{busy ? 'Đang xử lý…' : showRegister ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
             </form>
-            <p className="text-sm text-slate-400 mt-5">{showRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button disabled={databaseConfigured === false} className="font-semibold text-[#55DDF2] hover:underline disabled:opacity-50" onClick={() => { setShowRegister((value) => !value); setError(null); setNotice(null); }}>{showRegister ? 'Đăng nhập' : 'Đăng ký'}</button></p>
+            <p className="text-sm text-slate-400 mt-5">{showRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <button disabled={databaseConfigured === false} className="font-semibold text-[#55DDF2] hover:underline disabled:opacity-50" onClick={() => { setShowRegister((value) => !value); setConfirmPassword(''); setError(null); setNotice(null); }}>{showRegister ? 'Đăng nhập' : 'Đăng ký'}</button></p>
 
             {/* Diagnostic helper for admin/database connection */}
             <div className="mt-5 pt-4 border-t border-[#243956]">
@@ -319,7 +335,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
             <h2 className="text-lg font-bold text-white flex items-center gap-2"><ShieldAlert className="w-5 h-5 text-[#55DDF2]" /> Quyền truy cập được bảo vệ</h2>
             <div className="rounded-xl bg-[#0e1a2d] border border-[#243956] p-4"><div className="font-semibold text-slate-100 mb-1">Người dùng</div><p className="text-sm text-slate-400">Đăng nhập và sử dụng các công cụ an toàn số. Không được tự cấp quyền quản trị.</p></div>
             <div className="rounded-xl bg-[#0e1a2d] border border-[#243956] p-4"><div className="font-semibold text-slate-100 mb-1 flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-300" /> Quản trị viên</div><p className="text-sm text-slate-400">Xem thống kê, quản lý vai trò tài khoản, khóa hoặc mở khóa người dùng và xem metadata thời gian quét.</p></div>
-            <p className="text-xs text-slate-500">Mật khẩu được băm bằng scrypt; cookie phiên là HttpOnly và SameSite=Lax. Hệ thống không lưu nội dung ảnh/tin nhắn vào bảng lịch sử quản trị.</p>
+            <p className="text-xs text-slate-500">Mật khẩu được băm bằng scrypt; cookie phiên là HttpOnly và SameSite=Lax. Tài khoản mới cần xác minh email trước khi đăng nhập; hệ thống giới hạn thử mật khẩu sai.</p>
           </section>
         </div>
       )}
