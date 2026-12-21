@@ -293,6 +293,7 @@ export interface ThreatScanResult {
   videoEvidence?: {
     durationSeconds: number;
     claudeAnalyzedFrames: Array<{ timestampSeconds: number }>;
+    claudeSubmittedFrames?: Array<{ timestampSeconds: number }>;
     claudeFrameAnalyses?: VideoFrameContextAnalysis[];
     sightengineFrames: Array<{
       frameIndex: number; timestampSeconds: number | null;
