@@ -20,6 +20,7 @@ import { normalizeScenarioProvenance } from './server/services/threatEvidenceCor
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
+import { normalizeAccountEmail, validateAccountEmail, validateAccountPassword, isAccountEmailDeliveryConfigured, sendAccountVerificationEmail } from './server/services/authEmail';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -891,6 +892,7 @@ function toPublicUser(row: any): PublicUser {
     displayName: String(row.display_name || ''),
     role: row.role === 'admin' ? 'admin' : 'user',
     status: row.status === 'disabled' ? 'disabled' : 'active',
+    emailVerified: Boolean(row.email_verified_at),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
     lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
   };
@@ -980,6 +982,27 @@ async function ensureDatabase(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
+      await dbPool.query(\`
+        ALTER TABLE app_users
+          ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+          ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ
+      \`);
+      await dbPool.query(\`
+        CREATE TABLE IF NOT EXISTS auth_email_tokens (
+          user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+          purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset')),
+          token_hash CHAR(64) NOT NULL UNIQUE,
+          expires_at TIMESTAMPTZ NOT NULL,
+          sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          consumed_at TIMESTAMPTZ,
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, purpose)
+        )
+      \`);
+      await dbPool.query('CREATE INDEX IF NOT EXISTS idx_auth_email_tokens_expires ON auth_email_tokens(expires_at)');
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_sessions (
           id BIGSERIAL PRIMARY KEY,
@@ -1093,7 +1116,7 @@ async function getRequestUser(req: express.Request): Promise<PublicUser | null> 
   const result = await dbPool.query(
     `SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.last_login_at
      FROM app_sessions s JOIN app_users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.status = 'active' LIMIT 1`,
+     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.status = 'active' AND u.email_verified_at IS NOT NULL LIMIT 1`,
     [hashToken(token)],
   );
   return result.rows[0] ? toPublicUser(result.rows[0]) : null;
@@ -1337,60 +1360,276 @@ app.get('/api/auth/diagnostic', async (req, res) => {
   }
 });
 
-app.post('/api/auth/register', authRateLimit, async (req, res) => {
-  if (!dbPool) return res.status(503).json({ error: 'DATABASE_NOT_CONFIGURED', message: 'Quản trị viên cần cấu hình PostgreSQL (DATABASE_URL) trên Render trước khi bật tài khoản.' });
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
-  const password = String(req.body?.password || '');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Vui lòng nhập địa chỉ email hợp lệ.' });
+const authRegistrationLimiter = createRateLimiter(5, 60 * 60 * 1000, 'auth-register');
+const authLoginLimiter = createRateLimiter(12, 15 * 60 * 1000, 'auth-login');
+const authVerificationLimiter = createRateLimiter(20, 60 * 1000, 'auth-email-verification');
+
+function escapeAuthHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[character] || character));
+}
+
+function sendAuthHtmlPage(res: express.Response, status: number, title: string, message: string, formHtml = ''): void {
+  res.status(status);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send([
+    '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<title>' + escapeAuthHtml(title) + ' · Deepfake Scanner</title>',
+    '<body style="margin:0;background:#0b1628;color:#e5eefb;font:16px/1.6 Arial,sans-serif;display:grid;min-height:100vh;place-items:center;padding:24px;box-sizing:border-box">',
+    '<main style="max-width:520px;width:100%;padding:28px;border:1px solid #29415f;border-radius:18px;background:#13233b">',
+    '<h1 style="margin-top:0;color:#55DDF2;font-size:24px">' + escapeAuthHtml(title) + '</h1>',
+    '<p>' + escapeAuthHtml(message) + '</p>',
+    formHtml,
+    '<p style="margin-top:24px"><a style="color:#55DDF2" href="/login">Quay lại đăng nhập</a></p>',
+    '</main></body></html>',
+  ].join(''));
+}
+
+async function issueVerificationToken(userId: string): Promise<string | null> {
+  if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
+  const token = randomBytes(32).toString('hex');
+  const result = await dbPool.query(
+    \`INSERT INTO auth_email_tokens(user_id, purpose, token_hash, expires_at, sent_at, consumed_at, attempt_count, created_at, updated_at)
+     VALUES($1, 'verify_email', $2, NOW() + INTERVAL '30 minutes', NOW(), NULL, 0, NOW(), NOW())
+     ON CONFLICT(user_id, purpose) DO UPDATE SET
+       token_hash = EXCLUDED.token_hash,
+       expires_at = EXCLUDED.expires_at,
+       sent_at = NOW(),
+       consumed_at = NULL,
+       attempt_count = 0,
+       updated_at = NOW()
+     WHERE auth_email_tokens.consumed_at IS NOT NULL
+        OR auth_email_tokens.sent_at <= NOW() - INTERVAL '60 seconds'
+     RETURNING user_id\`,
+    [userId, hashToken(token)],
+  );
+  return result.rowCount ? token : null;
+}
+
+async function sendVerificationForUser(userId: string, email: string): Promise<'sent' | 'cooldown'> {
+  if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
+  const token = await issueVerificationToken(userId);
+  if (!token) return 'cooldown';
+  try {
+    await sendAccountVerificationEmail(email, token);
+    return 'sent';
+  } catch (error: any) {
+    await dbPool.query(
+      "DELETE FROM auth_email_tokens WHERE user_id = $1 AND purpose = 'verify_email' AND token_hash = $2",
+      [userId, hashToken(token)],
+    ).catch(() => undefined);
+    throw error;
   }
-  if (password.length < 10 || password.length > 128) {
-    return res.status(400).json({ error: 'INVALID_PASSWORD', message: 'Mật khẩu phải có từ 10 đến 128 ký tự.' });
+}
+
+app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRateLimit, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'DATABASE_NOT_CONFIGURED', message: 'Chức năng tài khoản cần cấu hình PostgreSQL trên Render.' });
+  if (!isAccountEmailDeliveryConfigured()) {
+    return res.status(503).json({
+      error: 'EMAIL_DELIVERY_NOT_CONFIGURED',
+      message: 'Đăng ký an toàn đang chờ cấu hình dịch vụ gửi email. Quản trị viên cần thiết lập RESEND_API_KEY, EMAIL_FROM và APP_BASE_URL trên Render.',
+    });
   }
+
+  const emailCheck = await validateAccountEmail(req.body?.email);
+  if (!emailCheck.valid) {
+    const messages: Record<string, string> = {
+      invalid_format: 'Định dạng email không hợp lệ. Hãy kiểm tra lại địa chỉ.',
+      invalid_domain: 'Tên miền email không tồn tại hoặc không có máy chủ nhận thư.',
+      disposable_domain: 'Không hỗ trợ email tạm thời/ dùng một lần. Hãy dùng hộp thư cá nhân hoặc cơ quan mà bạn có quyền truy cập.',
+      dns_unavailable: 'Chưa thể kiểm tra tên miền email do lỗi mạng. Vui lòng thử lại sau.',
+    };
+    const status = emailCheck.reason === 'dns_unavailable' ? 503 : 400;
+    return res.status(status).json({ error: 'INVALID_OR_UNDELIVERABLE_EMAIL', message: messages[emailCheck.reason] });
+  }
+
+  const email = emailCheck.email;
+  const displayName = String(req.body?.displayName || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (displayName && (displayName.length < 2 || /[\u0000-\u001f\u007f]/.test(displayName))) {
+    return res.status(400).json({ error: 'INVALID_DISPLAY_NAME', message: 'Tên hiển thị phải có ít nhất 2 ký tự và không chứa ký tự điều khiển.' });
+  }
+  const passwordError = validateAccountPassword(password, email);
+  if (passwordError) return res.status(400).json({ error: 'WEAK_PASSWORD', message: passwordError });
+
   try {
     await ensureDatabase();
-    const passwordHash = await hashPassword(password);
-    const result = await dbPool.query(
-      `INSERT INTO app_users(email, display_name, password_hash, role, status)
-       VALUES($1, $2, $3, 'user', 'active')
-       RETURNING id, email, display_name, role, status, created_at, last_login_at`,
-      [email, displayName || email.split('@')[0], passwordHash],
+    const existing = await dbPool.query(
+      'SELECT id, password_hash, email_verified_at, status FROM app_users WHERE email = $1 LIMIT 1',
+      [email],
     );
-    const row = result.rows[0];
-    await dbPool.query('UPDATE app_users SET last_login_at = NOW() WHERE id = $1', [row.id]);
-    await createUserSession(String(row.id), res);
-    return res.status(201).json({ success: true, user: toPublicUser({ ...row, last_login_at: new Date() }) });
+
+    let userId: string;
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      if (row.email_verified_at || row.status !== 'active') {
+        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này không thể đăng ký thêm. Hãy đăng nhập hoặc dùng chức năng khôi phục tài khoản.' });
+      }
+      if (!(await verifyPassword(password, row.password_hash))) {
+        return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này đã có yêu cầu đăng ký. Hãy dùng đúng mật khẩu đã tạo hoặc liên hệ quản trị viên.' });
+      }
+      userId = String(row.id);
+    } else {
+      const passwordHash = await hashPassword(password);
+      const created = await dbPool.query(
+        \`INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at)
+         VALUES($1, $2, $3, 'user', 'active', NULL)
+         RETURNING id\`,
+        [email, displayName || email.split('@')[0], passwordHash],
+      );
+      userId = String(created.rows[0].id);
+    }
+
+    const delivery = await sendVerificationForUser(userId, email);
+    if (delivery === 'cooldown') {
+      return res.status(429).json({ error: 'VERIFICATION_COOLDOWN', message: 'Email xác minh vừa được gửi. Hãy chờ ít nhất 60 giây trước khi gửi lại.' });
+    }
+    return res.status(202).json({
+      success: true,
+      verificationRequired: true,
+      message: 'Đã gửi liên kết xác minh tới hộp thư của bạn. Hãy mở email và nhấn “Xác minh email” trong vòng 30 phút. Tài khoản chỉ được kích hoạt sau bước này.',
+    });
   } catch (error: any) {
-    if (error?.code === '23505') return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này đã có tài khoản. Hãy đăng nhập.' });
+    if (error?.code === '23505') {
+      return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục tài khoản.' });
+    }
+    const code = String(error?.message || '');
+    if (code === 'EMAIL_DELIVERY_NOT_CONFIGURED' || code === 'APP_BASE_URL_INVALID' || code === 'EMAIL_PROVIDER_REJECTED' || code === 'AbortError' || code === 'TimeoutError') {
+      console.warn('[Auth] Verification email could not be delivered:', code);
+      return res.status(503).json({ error: 'EMAIL_DELIVERY_FAILED', message: 'Không gửi được email xác minh. Tài khoản chưa được kích hoạt; vui lòng thử lại sau hoặc liên hệ quản trị viên.' });
+    }
     console.error('[Auth] Registration failed:', String(error?.message || error).slice(0, 160));
-    return res.status(503).json({ error: 'AUTH_UNAVAILABLE', message: 'Không thể tạo tài khoản lúc này. Kiểm tra kết nối PostgreSQL trên Render.' });
+    return res.status(503).json({ error: 'AUTH_UNAVAILABLE', message: 'Không thể tạo tài khoản lúc này. Vui lòng thử lại sau.' });
   }
 });
 
-app.post('/api/auth/login', authRateLimit, async (req, res) => {
-  if (!dbPool) return res.status(503).json({ error: 'DATABASE_NOT_CONFIGURED', message: 'Quản trị viên cần cấu hình PostgreSQL (DATABASE_URL) trên Render trước khi đăng nhập.' });
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
-  if (!email || password.length < 1 || password.length > 128) {
-    return res.status(400).json({ error: 'INVALID_CREDENTIALS', message: 'Vui lòng nhập email và mật khẩu.' });
+// Opening the link only displays a confirmation form. Mail-security scanners that pre-open
+// links cannot consume the single-use token; the user must explicitly submit this form.
+app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
+  if (!dbPool) return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Dịch vụ tài khoản hiện không khả dụng.');
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!/^[a-f0-9]{64}$/i.test(token)) {
+    return sendAuthHtmlPage(res, 400, 'Liên kết không hợp lệ', 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.');
   }
   try {
     await ensureDatabase();
     const result = await dbPool.query(
-      'SELECT id, email, display_name, password_hash, role, status, created_at, last_login_at FROM app_users WHERE email = $1 LIMIT 1',
+      "SELECT 1 FROM auth_email_tokens WHERE purpose = 'verify_email' AND token_hash = $1 AND consumed_at IS NULL AND expires_at > NOW() LIMIT 1",
+      [hashToken(token)],
+    );
+    if (!result.rowCount) {
+      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy đăng ký lại bằng cùng email và mật khẩu để yêu cầu liên kết mới.');
+    }
+    const form = '<form method="POST" action="/api/auth/verify-email"><input type="hidden" name="token" value="' + escapeAuthHtml(token) + '"><button type="submit" style="border:0;border-radius:8px;padding:13px 20px;background:#55DDF2;color:#101C32;font-weight:700;cursor:pointer">Xác nhận email của tôi</button></form>';
+    return sendAuthHtmlPage(res, 200, 'Xác minh địa chỉ email', 'Hãy nhấn nút bên dưới để hoàn tất xác minh và kích hoạt tài khoản Deepfake Scanner.', form);
+  } catch (error: any) {
+    console.error('[Auth] Verification page failed:', String(error?.message || error).slice(0, 120));
+    return sendAuthHtmlPage(res, 503, 'Dịch vụ tạm thời gián đoạn', 'Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.');
+  }
+});
+
+app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, async (req, res) => {
+  if (!dbPool) return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Dịch vụ tài khoản hiện không khả dụng.');
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  if (!/^[a-f0-9]{64}$/i.test(token)) {
+    return sendAuthHtmlPage(res, 400, 'Liên kết không hợp lệ', 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.');
+  }
+
+  let client: any;
+  try {
+    await ensureDatabase();
+    client = await dbPool.connect();
+    await client.query('BEGIN');
+    const tokenResult = await client.query(
+      "SELECT user_id FROM auth_email_tokens WHERE purpose = 'verify_email' AND token_hash = $1 AND consumed_at IS NULL AND expires_at > NOW() FOR UPDATE",
+      [hashToken(token)],
+    );
+    if (!tokenResult.rowCount) {
+      await client.query('ROLLBACK');
+      return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy đăng ký lại bằng cùng email và mật khẩu để yêu cầu liên kết mới.');
+    }
+    const userId = String(tokenResult.rows[0].user_id);
+    const userResult = await client.query(
+      "UPDATE app_users SET email_verified_at = COALESCE(email_verified_at, NOW()), failed_login_attempts = 0, locked_until = NULL WHERE id = $1 AND status = 'active' RETURNING id",
+      [userId],
+    );
+    if (!userResult.rowCount) {
+      await client.query('ROLLBACK');
+      return sendAuthHtmlPage(res, 400, 'Không thể kích hoạt', 'Tài khoản không tồn tại hoặc đã bị khóa. Vui lòng liên hệ quản trị viên.');
+    }
+    await client.query(
+      "UPDATE auth_email_tokens SET consumed_at = NOW(), updated_at = NOW() WHERE user_id = $1 AND purpose = 'verify_email'",
+      [userId],
+    );
+    await client.query('COMMIT');
+    return res.redirect(303, '/login?verified=1');
+  } catch (error: any) {
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
+    console.error('[Auth] Email verification failed:', String(error?.message || error).slice(0, 120));
+    return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Hệ thống đang bận. Vui lòng thử lại sau.');
+  } finally {
+    client?.release();
+  }
+});
+
+app.post('/api/auth/login', sameOriginOnly, authLoginLimiter, authRateLimit, async (req, res) => {
+  if (!dbPool) return res.status(503).json({ error: 'DATABASE_NOT_CONFIGURED', message: 'Chức năng tài khoản cần cấu hình PostgreSQL trên Render.' });
+  const email = normalizeAccountEmail(req.body?.email);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!email || email.length > 254 || !email.includes('@') || !password || password.length > 128) {
+    return res.status(400).json({ error: 'INVALID_CREDENTIALS', message: 'Vui lòng nhập email và mật khẩu hợp lệ.' });
+  }
+
+  try {
+    await ensureDatabase();
+    const result = await dbPool.query(
+      'SELECT id, email, display_name, password_hash, role, status, created_at, last_login_at, email_verified_at, failed_login_attempts, locked_until FROM app_users WHERE email = $1 LIMIT 1',
       [email],
     );
     const row = result.rows[0];
-    if (!row || row.status !== 'active' || !(await verifyPassword(password, row.password_hash))) {
+    if (!row || row.status !== 'active') {
       return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Email hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.' });
     }
-    await dbPool.query('UPDATE app_users SET last_login_at = NOW() WHERE id = $1', [row.id]);
+
+    if (row.locked_until && new Date(row.locked_until).getTime() > Date.now()) {
+      return res.status(429).json({ error: 'LOGIN_TEMPORARILY_LOCKED', message: 'Tài khoản tạm khóa do nhiều lần đăng nhập sai. Vui lòng thử lại sau 15 phút.' });
+    }
+
+    const passwordValid = await verifyPassword(password, row.password_hash);
+    if (!passwordValid) {
+      const failures = Number(row.failed_login_attempts || 0) + 1;
+      const locked = failures >= 5;
+      await dbPool.query(
+        \`UPDATE app_users
+         SET failed_login_attempts = $2,
+             locked_until = CASE WHEN $3 THEN NOW() + INTERVAL '15 minutes' ELSE NULL END
+         WHERE id = $1\`,
+        [row.id, locked ? 0 : failures, locked],
+      );
+      if (locked) {
+        return res.status(429).json({ error: 'LOGIN_TEMPORARILY_LOCKED', message: 'Bạn đã nhập sai mật khẩu quá nhiều lần. Tài khoản tạm khóa 15 phút.' });
+      }
+      return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Email hoặc mật khẩu không đúng.' });
+    }
+
+    if (!row.email_verified_at) {
+      return res.status(403).json({
+        error: 'EMAIL_NOT_VERIFIED',
+        message: 'Email này chưa được xác minh. Hãy vào mục Đăng ký, nhập lại cùng email và mật khẩu đã tạo để gửi lại liên kết xác minh.',
+      });
+    }
+
+    await dbPool.query(
+      'UPDATE app_users SET last_login_at = NOW(), failed_login_attempts = 0, locked_until = NULL WHERE id = $1',
+      [row.id],
+    );
     await createUserSession(String(row.id), res);
-    return res.json({ success: true, user: toPublicUser({ ...row, last_login_at: new Date() }) });
+    return res.json({ success: true, user: toPublicUser({ ...row, last_login_at: new Date(), failed_login_attempts: 0, locked_until: null }) });
   } catch (error: any) {
     console.error('[Auth] Login failed:', String(error?.message || error).slice(0, 160));
-    return res.status(503).json({ error: 'AUTH_UNAVAILABLE', message: 'Không thể đăng nhập lúc này. Kiểm tra kết nối PostgreSQL trên Render.' });
+    return res.status(503).json({ error: 'AUTH_UNAVAILABLE', message: 'Không thể đăng nhập lúc này. Vui lòng thử lại sau.' });
   }
 });
 
