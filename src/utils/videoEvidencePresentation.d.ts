@@ -35,7 +35,7 @@ export function buildVideoEvidencePresentation(options?: {
   timelineFrames: Array<{ frameIndex: number; timestampSeconds: number; aiGeneratedScore: number | null; deepfakeScore: number | null; generatorScores: Array<{generator: string;score:number|null}> }>;
   metrics: {
     claudeSampleCount: number; claudeNarrativeCount: number; detectorFrameCount: number;
-    timestampedDetectorFrameCount: number; aiScoredFrameCount: number; deepfakeScoredFrameCount: number;
+    timestampedDetectorFrameCount: number; outOfRangeTimestampFrameCount: number; aiScoredFrameCount: number; deepfakeScoredFrameCount: number;
     fullyScoredFrameCount: number; reviewFrameCount: number; strongFrameCount: number;
   };
 };
