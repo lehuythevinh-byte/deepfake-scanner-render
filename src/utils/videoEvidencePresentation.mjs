@@ -1,5 +1,6 @@
 const finiteTimestamp = (value) => {
   if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 };
@@ -39,7 +40,8 @@ export function buildVideoEvidencePresentation(options = {}) {
   const detectorFrames = (Array.isArray(options.detectorFrames) ? options.detectorFrames : [])
     .slice(0, 600)
     .map((frame, index) => ({
-      frameIndex: Number.isInteger(Number(frame?.frameIndex)) && Number(frame.frameIndex) >= 0
+      frameIndex: frame?.frameIndex !== null && frame?.frameIndex !== undefined
+        && Number.isInteger(Number(frame.frameIndex)) && Number(frame.frameIndex) >= 0
         ? Number(frame.frameIndex) : index,
       timestampSeconds: finiteTimestamp(frame?.timestampSeconds),
       aiGeneratedScore: validScore(frame?.aiGeneratedScore),
@@ -88,7 +90,10 @@ export function buildVideoEvidencePresentation(options = {}) {
       };
     });
 
-  const timestampedDetectorFrames = detectorFrames.filter((frame) => frame.timestampSeconds !== null);
+  const timestampedDetectorFrames = detectorFrames.filter((frame) =>
+    frame.timestampSeconds !== null && (durationSeconds === null || frame.timestampSeconds <= durationSeconds + 0.25));
+  const outOfRangeTimestampFrameCount = detectorFrames.filter((frame) =>
+    frame.timestampSeconds !== null && durationSeconds !== null && frame.timestampSeconds > durationSeconds + 0.25).length;
   const scoredAiFrames = detectorFrames.filter((frame) => frame.aiGeneratedScore !== null);
   const scoredDeepfakeFrames = detectorFrames.filter((frame) => frame.deepfakeScore !== null);
   const fullyScoredFrames = detectorFrames.filter((frame) =>
@@ -111,6 +116,7 @@ export function buildVideoEvidencePresentation(options = {}) {
       claudeNarrativeCount: samples.filter((sample) => sample.claudeAnalysis !== null).length,
       detectorFrameCount: detectorFrames.length,
       timestampedDetectorFrameCount: timestampedDetectorFrames.length,
+      outOfRangeTimestampFrameCount,
       aiScoredFrameCount: scoredAiFrames.length,
       deepfakeScoredFrameCount: scoredDeepfakeFrames.length,
       fullyScoredFrameCount: fullyScoredFrames.length,
