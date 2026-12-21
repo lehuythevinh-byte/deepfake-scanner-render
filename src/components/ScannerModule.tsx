@@ -5,7 +5,7 @@ import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { calculateFrameDifference, selectAdaptiveVideoTimestamps } from '../utils/videoSceneSamplingCore.mjs';
 import { inspectOriginalMedia } from '../utils/mediaProvenance';
-import { buildVideoEvidencePresentation } from '../utils/videoEvidencePresentation.mjs';
+import { buildVideoEvidencePresentation, type VideoEvidencePresentation } from '../utils/videoEvidencePresentation.mjs';
 import { 
   Upload, 
   FileText, 
@@ -568,7 +568,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   };
 
   const detectorData = threatResult?.providerComparison?.sightengine;
-  const videoEvidencePresentation = buildVideoEvidencePresentation({
+  const videoEvidencePresentation: VideoEvidencePresentation = buildVideoEvidencePresentation({
     durationSeconds: threatResult?.videoEvidence?.durationSeconds ?? videoDurationSeconds,
     sampledFrames: videoFrameSamples.map((sample) => ({
       timestampSeconds: sample.timestampSeconds,
