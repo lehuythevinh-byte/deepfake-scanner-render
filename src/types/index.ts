@@ -395,4 +395,5 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   isFallback?: boolean;
+  reportReference?: string;
 }

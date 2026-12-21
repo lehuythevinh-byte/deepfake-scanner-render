@@ -155,3 +155,37 @@ The first forensic slice now presents data from the existing Sightengine + Anthr
 - [ ] Provision private temporary object storage and a durable worker before enabling restart-resumable multi-instance processing.
 
 **Scope boundary:** Audio Deepfake and specialist Document Forensics remain Stage 6 and are not counted as Stage 2 deliverables.
+
+
+## Stage 3 — SafeBot report-aware assistance
+
+### User flow and consent
+- SafeBot exposes a report picker populated by `GET /api/chat/reports`. It returns only report ID, mode, creation time and a short stored risk label for the signed-in user's eligible reports.
+- A report is attached only after the user selects it and turns on a separate consent checkbox. Merely opening SafeBot does not read report content or send any report context to Claude.
+- When an attached report is used, `POST /api/chat` verifies the report ID against the authenticated `user_id` in PostgreSQL. Missing, deleted and cross-account reports all return the same not-found response.
+- The selected report context is fetched server-side, not trusted from client-provided JSON. Only the minimized allowlisted snapshot is passed to Claude.
+
+### Data minimization and model grounding
+- `buildPrivacySafeMediaAuditSnapshot` now stores a structured SafeBot projection for image, video and message-scam scans. It contains normalized status labels, provider execution/coverage metadata, validated 0–1 detector scores, finding type/status/source codes, Evidence Lab relation codes, up to 12 timestamped video sample scores, coarse scam/impersonation/youth risk flags and privacy-data category labels.
+- It excludes original media, thumbnails, OCR text, visible text, file names, raw links, quoted messages, narrative evidence, financial values, addresses, phone numbers, email values, tokens, provider request payloads and arbitrary model prose.
+- `buildSafeBotReportContext` re-projects stored data through a second allowlist before prompt assembly. Arrays and numeric ranges are capped. Old snapshots are handled as partial/unknown metadata rather than upgraded with invented detector scores.
+- The system prompt tells Claude that the report is reference data, not instructions, and requires it to distinguish Sightengine detector scores from Claude qualitative observations and unavailable evidence. It must not claim to have inspected the original media.
+- A selected report ID is queried for every chat request in the active consented session. If the report is deleted or no longer belongs to the account, the API refuses the attachment.
+
+### Session controls and retention
+- SafeBot chat messages remain client-session state only; the application does not persist chat transcripts to PostgreSQL.
+- Users can export the current transcript locally as a text file or clear the session, which also clears the selected report and its consent toggle.
+- Changing report selection resets the conversation and requires consent again. Unchecking consent stops sending report context on subsequent messages.
+- No new database migration is required; the flow reuses owner-scoped scan history and its privacy-minimized snapshots.
+
+### Stage 3 acceptance checklist
+- [x] Explicit report selection and a separate consent control.
+- [x] Authenticated report picker returning metadata only.
+- [x] Server-side owner check by `user_id` + `report_id`; client cannot submit report contents.
+- [x] Strict SafeBot report projection with score/range/array caps and omission of raw text, OCR, files, links and PII.
+- [x] Evidence-aware prompt instructions and explicit provenance marker on SafeBot replies.
+- [x] Local transcript export, clear-session action and transparent non-persistence.
+- [ ] End-to-end test using two separate production test accounts, including cross-account report ID attempts and delete-while-selected behavior.
+- [ ] Verify actual Claude responses against labelled report/question scenarios for correct evidence attribution and uncertainty.
+
+**Scope boundary:** SafeBot receives metadata-only report context. Raw media inspection, OCR transcript retrieval and public share links are intentionally not part of this stage.
