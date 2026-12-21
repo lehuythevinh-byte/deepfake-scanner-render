@@ -77,6 +77,9 @@ export function buildVideoEvidencePresentation(options = {}) {
     .filter((analysis) => analysis.timestampSeconds !== null && (analysis.summary || analysis.visualChanges.length))
     .sort((a, b) => a.timestampSeconds - b.timestampSeconds);
 
+  const matchableDetectorFrames = detectorFrames.filter((frame) =>
+    frame.timestampSeconds !== null && (durationSeconds === null || frame.timestampSeconds <= durationSeconds + 0.25));
+
   const samples = (Array.isArray(options.sampledFrames) ? options.sampledFrames : [])
     .slice(0, 12)
     .map((sample, index) => {
@@ -86,7 +89,7 @@ export function buildVideoEvidencePresentation(options = {}) {
         sampleIndex: index,
         timestampSeconds,
         claudeAnalysis: closestWithin(claudeAnalyses, timestampSeconds, matchToleranceSeconds),
-        nearestDetectorFrame: closestWithin(detectorFrames, timestampSeconds, matchToleranceSeconds),
+        nearestDetectorFrame: closestWithin(matchableDetectorFrames, timestampSeconds, matchToleranceSeconds),
       };
     });
 
