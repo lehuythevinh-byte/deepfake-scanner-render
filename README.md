@@ -63,3 +63,34 @@ Trên Render dùng Build Command `npm install --include=dev --no-audit --no-fund
 
 ## Ghi chú quyền riêng tư
 Phần kiểm tra 300 cụm từ, trích xuất số tiền và phép tính của Message & Transaction Scanner chạy trong trình duyệt, không gửi dữ liệu hoặc dùng token. Nội dung chỉ được gửi tới Claude khi người dùng đánh dấu đồng ý và chủ động nhấn phân tích. Ảnh và nội dung ở các chế độ AI khác được gửi tới nhà cung cấp AI đã cấu hình khi người dùng chủ động yêu cầu phân tích. Không gửi mật khẩu, OTP hoặc thông tin nhạy cảm. Kiểm tra và thiết lập chính sách dữ liệu trước khi dùng với dữ liệu cá nhân thật.
+
+## Analytics, traffic and anonymous learning records
+
+The deployed backend for this repository is **Node.js + Express + TypeScript** (`server.ts`), not Flask. Analytics and learning tracking are integrated into this existing production backend so the scanner, authentication, Supabase connection and Render service do not need a risky framework replacement.
+
+### Admin sections
+
+- **Overview:** account totals and recent authenticated scan metadata.
+- **Traffic:** DAU, unique visitors, sources, returning rate, scan starts/completions/failures. Reads PostgreSQL and refreshes every 15 seconds.
+- **Learning:** anonymous learners, learning activity, completion status, assessment scores, daily progress, achievements and recent records. Reads PostgreSQL and refreshes every 10 seconds.
+- **Accounts:** user roles and account status.
+- **System:** site customization and service status.
+- **Feedback:** survey and scan-result feedback.
+
+Both dashboard APIs are admin-protected on the server:
+- `GET /api/admin/analytics?days=7|30|90`
+- `GET /api/admin/learning?days=7|30|90`
+
+### Stable anonymous identity
+
+Analytics and learning use the same first-party `df_analytics_visitor` HttpOnly cookie. The cookie contains a random browser/device identifier; PostgreSQL stores only its SHA-256 hash. The identifier is stable for that browser profile until the cookie expires or is cleared. Clearing cookies or using another browser/device creates a separate anonymous identity.
+
+The learning schema is applied by migration `007_anonymous_learning_tracking.sql`:
+- `anonymous_learners`: root registry for the shared anonymous hash and first/last seen timestamps.
+- `learning_records`: timestamped lesson/simulator activity, assessment score/result and completion state.
+- `user_progress`: transactionally recalculated activity totals, completed lessons/scenarios and average assessment score.
+- `user_achievements`: unique unlocked achievements and unlock timestamps.
+
+Learning events are recorded from Academy lesson opens/completions and Safety Simulator answers/completions. Lesson completion is not falsely recorded as a scored assessment; the simulator records passed/needs-retry outcomes. Uploaded files, message contents, email addresses and IP addresses are not stored in learning records.
+
+The dashboards currently use short-interval polling against PostgreSQL (15 seconds for traffic, 10 seconds for learning), rather than a persistent WebSocket/Supabase Realtime subscription.
