@@ -1529,6 +1529,20 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
   }
 });
 
+function buildVerificationPasswordForm(token: string): string {
+  return [
+    '<form method="POST" action="/api/auth/verify-email" style="display:grid;gap:14px">',
+    '<input type="hidden" name="token" value="' + escapeAuthHtml(token) + '">',
+    '<label style="display:grid;gap:6px">Tạo mật khẩu của riêng bạn',
+    '<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Ít nhất 12 ký tự"></label>',
+    '<label style="display:grid;gap:6px">Nhập lại mật khẩu',
+    '<input name="confirmPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Nhập lại mật khẩu"></label>',
+    '<p style="color:#9fb2ca;font-size:13px;margin:0">Mật khẩu được tạo tại bước này, không dùng mật khẩu do người gửi yêu cầu đăng ký nhập trước đó.</p>',
+    '<button type="submit" style="border:0;border-radius:8px;padding:13px 20px;background:#55DDF2;color:#101C32;font-weight:700;cursor:pointer">Xác minh email và tạo mật khẩu</button>',
+    '</form>',
+  ].join('');
+}
+
 // GET displays a form but never consumes the token; mail-security scanners may pre-open links.
 app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
   if (!dbPool) return sendAuthHtmlPage(res, 503, 'Không thể xác minh', 'Dịch vụ tài khoản hiện không khả dụng.');
@@ -1545,18 +1559,7 @@ app.get('/api/auth/verify-email', authVerificationLimiter, async (req, res) => {
     if (!result.rowCount) {
       return sendAuthHtmlPage(res, 400, 'Liên kết đã hết hạn', 'Liên kết xác minh không còn hiệu lực. Hãy yêu cầu gửi lại email xác minh.');
     }
-    const form = [
-      '<form method="POST" action="/api/auth/verify-email" style="display:grid;gap:14px">',
-      '<input type="hidden" name="token" value="' + escapeAuthHtml(token) + '">',
-      '<label style="display:grid;gap:6px">Tạo mật khẩu của riêng bạn',
-      '<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Ít nhất 12 ký tự"></label>',
-      '<label style="display:grid;gap:6px">Nhập lại mật khẩu',
-      '<input name="confirmPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password" style="padding:12px;border:1px solid #35506d;border-radius:8px;background:#0b1628;color:white" placeholder="Nhập lại mật khẩu"></label>',
-      '<p style="color:#9fb2ca;font-size:13px;margin:0">Mật khẩu được tạo tại bước này, không dùng mật khẩu do người gửi yêu cầu đăng ký nhập trước đó.</p>',
-      '<button type="submit" style="border:0;border-radius:8px;padding:13px 20px;background:#55DDF2;color:#101C32;font-weight:700;cursor:pointer">Xác minh email và tạo mật khẩu</button>',
-      '</form>',
-    ].join('');
-    return sendAuthHtmlPage(res, 200, 'Xác minh địa chỉ email', 'Bạn đã mở được hộp thư nhận liên kết. Hãy tự đặt mật khẩu bên dưới để hoàn tất đăng ký.', form);
+    return sendAuthHtmlPage(res, 200, 'Xác minh địa chỉ email', 'Bạn đã mở được hộp thư nhận liên kết. Hãy tự đặt mật khẩu bên dưới để hoàn tất đăng ký.', buildVerificationPasswordForm(token));
   } catch (error: any) {
     console.error('[Auth] Verification page failed:', String(error?.message || error).slice(0, 120));
     return sendAuthHtmlPage(res, 503, 'Dịch vụ tạm thời gián đoạn', 'Không thể kiểm tra liên kết lúc này. Vui lòng thử lại sau.');
@@ -1572,7 +1575,7 @@ app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, asyn
     return sendAuthHtmlPage(res, 400, 'Liên kết không hợp lệ', 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.');
   }
   if (password !== confirmPassword) {
-    return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa khớp', 'Hai mật khẩu bạn nhập chưa giống nhau. Hãy quay lại và thử lại.');
+    return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa khớp', 'Hai mật khẩu bạn nhập chưa giống nhau. Hãy nhập lại.', buildVerificationPasswordForm(token));
   }
 
   let client: any;
@@ -1609,7 +1612,7 @@ app.post('/api/auth/verify-email', sameOriginOnly, authVerificationLimiter, asyn
         [userId],
       );
       await client.query('COMMIT');
-      return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa đủ an toàn', passwordError + ' Hãy quay lại và thử mật khẩu khác.');
+      return sendAuthHtmlPage(res, 400, 'Mật khẩu chưa đủ an toàn', passwordError + ' Hãy thử mật khẩu khác.', buildVerificationPasswordForm(token));
     }
     const passwordHash = await hashPassword(password);
     const userResult = await client.query(
