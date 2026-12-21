@@ -1658,6 +1658,24 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                               ))}
                             </div>
 
+                            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {[
+                                { label: 'AI-generated · điểm cao nhất', stats: detectorSummary.aiGenerated },
+                                { label: 'Deepfake · điểm cao nhất', stats: detectorSummary.deepfake },
+                              ].map((item) => (
+                                <div key={item.label} className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.035] p-3">
+                                  <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-100">{item.label}</p>
+                                  <div className="mt-1 flex items-end justify-between gap-2">
+                                    <strong className="text-xl tabular-nums text-white">{formatDetectorPercent(item.stats?.max)}</strong>
+                                    <span className="text-[9px] text-slate-500">Trung bình {formatDetectorPercent(item.stats?.average)}</span>
+                                  </div>
+                                  <p className="mt-1 text-[8px] text-slate-500">
+                                    {item.stats?.sampledFrames ?? 0} frame có điểm hợp lệ · {item.stats?.reviewFramesCount ?? 0} frame ≥50%
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+
                             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <div className="rounded-xl border border-violet-300/15 bg-violet-300/[.045] p-3">
                                 <div className="flex items-center justify-between gap-2">
