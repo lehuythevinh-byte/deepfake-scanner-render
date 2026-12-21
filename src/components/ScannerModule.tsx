@@ -5,6 +5,7 @@ import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
 import { calculateFrameDifference, selectAdaptiveVideoTimestamps } from '../utils/videoSceneSamplingCore.mjs';
 import { inspectOriginalMedia } from '../utils/mediaProvenance';
+import { buildVideoEvidencePresentation } from '../utils/videoEvidencePresentation.mjs';
 import { 
   Upload, 
   FileText, 
@@ -135,6 +136,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [compressionStats, setCompressionStats] = useState<CompressionResult | null>(null);
   const [autoCompress, setAutoCompress] = useState<boolean>(true);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [selectedVisualRegionId, setSelectedVisualRegionId] = useState<string | null>(null);
 
   const toggleSection = (key: string) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -564,6 +566,30 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   };
 
   const detectorData = threatResult?.providerComparison?.sightengine;
+  const videoEvidencePresentation = buildVideoEvidencePresentation({
+    durationSeconds: threatResult?.videoEvidence?.durationSeconds ?? videoDurationSeconds,
+    sampledFrames: videoFrameSamples.map((sample) => ({
+      timestampSeconds: sample.timestampSeconds,
+      previewUrl: sample.previewUrl,
+    })),
+    claudeAnalyses: threatResult?.videoFrameAnalyses || threatResult?.videoEvidence?.claudeFrameAnalyses || [],
+    detectorFrames: threatResult?.videoEvidence?.sightengineFrames || detectorData?.frames || [],
+  });
+  const formatDetectorPercent = (value: number | null | undefined): string =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+      ? `${(value * 100).toFixed(1)}%`
+      : 'Không có điểm';
+  const regionTone = (regionType: string): { border: string; fill: string; text: string } => {
+    switch (regionType) {
+      case 'face': return { border: 'border-cyan-300', fill: 'bg-cyan-300/15', text: 'text-cyan-100' };
+      case 'text': return { border: 'border-amber-300', fill: 'bg-amber-300/15', text: 'text-amber-100' };
+      case 'object': return { border: 'border-emerald-300', fill: 'bg-emerald-300/15', text: 'text-emerald-100' };
+      case 'background': return { border: 'border-sky-300', fill: 'bg-sky-300/15', text: 'text-sky-100' };
+      case 'edit_boundary': return { border: 'border-rose-300', fill: 'bg-rose-300/15', text: 'text-rose-100' };
+      case 'document_area': return { border: 'border-violet-300', fill: 'bg-violet-300/15', text: 'text-violet-100' };
+      default: return { border: 'border-fuchsia-300', fill: 'bg-fuchsia-300/15', text: 'text-fuchsia-100' };
+    }
+  };
   const toDetectorScore = (value: unknown): number | null => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) return null;
     return value;
@@ -1583,86 +1609,308 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                     </div>
                   )}
                   {currentResult.scanMode === 'video_frame' && (
-                    <section className="rounded-2xl border border-cyan-300/20 bg-[#0b1b2e] p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300">Video forensics · timeline</p>
-                          <h4 className="mt-1 text-sm font-extrabold text-white">Các khung hình đã được phân tích</h4>
-                        </div>
-                        <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[9px] text-cyan-100">
-                          {(currentResult.videoFrameAnalyses || []).length} / {videoFrameSamples.length} khung có mô tả AI
-                        </span>
-                      </div>
-                      {videoFrameSamples.length > 0 ? (
-                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {videoFrameSamples.map((sample, index) => {
-                            const frameAnalysis = (currentResult.videoFrameAnalyses || []).find(
-                              (item) => Math.abs(Number(item.timestampSeconds) - sample.timestampSeconds) < 0.15
-                            );
-                            return (
-                              <article key={sample.timestampSeconds} className="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-950/60">
-                                <div className="flex gap-3 p-2.5">
-                                  <img src={sample.previewUrl} alt={`Khung hình video tại ${sample.timestampSeconds.toFixed(1)} giây`} className="h-20 w-28 shrink-0 rounded-lg border border-white/10 object-cover" />
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-[10px] font-bold text-cyan-200">Khung {index + 1} · {sample.timestampSeconds.toFixed(1)}s</p>
-                                    <p className="mt-1 text-[10px] leading-relaxed text-slate-300">
-                                      {frameAnalysis?.summary || 'Không có mô tả AI có cấu trúc cho khung này.'}
-                                    </p>
-                                    {frameAnalysis?.confidenceLevel && <p className="mt-1 text-[9px] text-slate-500">Mức chắc chắn của mô tả: {frameAnalysis.confidenceLevel === 'high' ? 'cao' : frameAnalysis.confidenceLevel === 'medium' ? 'trung bình' : 'thấp'}</p>}
+                    <section className="df-video-forensics-panel rounded-2xl border border-cyan-300/20 bg-[#0b1b2e] p-4 sm:p-5">
+                      {(() => {
+                        const detectorStatus = String(detectorData?.status || 'unknown');
+                        const detectorSummary = detectorData?.summary || {};
+                        const evidenceCoverage = currentResult.evidenceReport?.evidenceCoverage || currentResult.videoEvidence?.evidenceCoverage || 'insufficient';
+                        const duration = videoEvidencePresentation.durationSeconds;
+                        const ranges = currentResult.videoEvidence?.reviewRanges || [];
+                        const strongRanges = currentResult.videoEvidence?.strongRanges || [];
+                        const detectorLabel = detectorStatus === 'completed'
+                          ? 'Sightengine đã phản hồi'
+                          : detectorStatus === 'not_configured'
+                            ? 'Sightengine chưa cấu hình'
+                            : detectorStatus === 'failed'
+                              ? 'Sightengine gặp lỗi'
+                              : 'Chưa có kết quả detector';
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300">Video forensics · evidence timeline</p>
+                                <h4 className="mt-1 text-base font-extrabold text-white">Bản đồ kiểm tra theo thời gian</h4>
+                                <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                                  Khung Claude đọc và frame Sightengine chấm điểm được theo dõi riêng, chỉ ghép khi timestamp đủ gần.
+                                </p>
+                              </div>
+                              <span className={
+                                'rounded-full border px-2.5 py-1 text-[9px] font-bold ' +
+                                (detectorStatus === 'completed'
+                                  ? 'border-emerald-300/25 bg-emerald-300/10 text-emerald-100'
+                                  : 'border-amber-300/25 bg-amber-300/10 text-amber-100')
+                              }>{detectorLabel}</span>
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                              {[
+                                { label: 'Thời lượng clip', value: duration !== null ? `${duration.toFixed(1)}s` : 'Không rõ' },
+                                { label: 'Mẫu Claude nhận', value: String(videoEvidencePresentation.metrics.claudeSampleCount) },
+                                { label: 'Frame detector', value: String(videoEvidencePresentation.metrics.detectorFrameCount) },
+                                { label: 'Frame có tín hiệu rà soát', value: String(videoEvidencePresentation.metrics.reviewFrameCount) },
+                              ].map((item) => (
+                                <div key={item.label} className="rounded-xl border border-white/10 bg-slate-950/55 p-3">
+                                  <div className="text-lg font-black tabular-nums text-white">{item.value}</div>
+                                  <div className="mt-1 text-[9px] leading-snug text-slate-400">{item.label}</div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              <div className="rounded-xl border border-violet-300/15 bg-violet-300/[.045] p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-[9px] font-bold uppercase tracking-wider text-violet-200">Claude · đọc nội dung</p>
+                                  <span className="text-[9px] text-slate-400">{videoEvidencePresentation.metrics.claudeNarrativeCount}/{videoEvidencePresentation.metrics.claudeSampleCount} mẫu có mô tả</span>
+                                </div>
+                                <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                                  Claude chỉ diễn giải các ảnh mẫu được gửi lên, không tự chấm điểm Deepfake.
+                                </p>
+                              </div>
+                              <div className="rounded-xl border border-cyan-300/15 bg-cyan-300/[.045] p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-200">Sightengine · detector</p>
+                                  <span className="text-[9px] text-slate-400">{videoEvidencePresentation.metrics.fullyScoredFrameCount}/{videoEvidencePresentation.metrics.detectorFrameCount} frame đủ hai điểm</span>
+                                </div>
+                                <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                                  {videoEvidencePresentation.metrics.timestampedDetectorFrameCount} frame có timestamp · {videoEvidencePresentation.metrics.strongFrameCount} frame đạt ngưỡng tín hiệu mạnh (≥80%).
+                                </p>
+                              </div>
+                            </div>
+
+                            {videoEvidencePresentation.timelineFrames.length > 0 && duration !== null ? (
+                              <div className="mt-4 rounded-xl border border-slate-700/70 bg-slate-950/65 p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-[9px] font-bold uppercase tracking-wider text-slate-300">Detector timeline</p>
+                                  <div className="flex flex-wrap gap-3 text-[8px] text-slate-400">
+                                    <span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-emerald-400" /> Dưới ngưỡng rà soát</span>
+                                    <span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-amber-300" /> Cần kiểm tra (≥50%)</span>
+                                    <span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-rose-400" /> Tín hiệu mạnh (≥80%)</span>
                                   </div>
                                 </div>
-                                {frameAnalysis?.visualChanges?.length ? (
-                                  <div className="border-t border-slate-800 px-3 py-2">
-                                    <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Thay đổi được ghi nhận</p>
-                                    <ul className="mt-1 space-y-1">{frameAnalysis.visualChanges.slice(0, 3).map((change, changeIndex) => <li key={changeIndex} className="text-[10px] leading-relaxed text-slate-400">• {change}</li>)}</ul>
+                                <div
+                                  className="relative mt-4 h-9 rounded-lg border border-slate-700/70 bg-[#071321]"
+                                  role="img"
+                                  aria-label={`Dòng thời gian detector gồm ${videoEvidencePresentation.timelineFrames.length} frame có timestamp trong video dài ${duration.toFixed(1)} giây`}
+                                >
+                                  <div className="absolute inset-x-0 top-1/2 h-px bg-slate-600" />
+                                  {videoEvidencePresentation.timelineFrames.map((frame) => {
+                                    const score = Math.max(frame.aiGeneratedScore ?? 0, frame.deepfakeScore ?? 0);
+                                    const tone = frame.aiGeneratedScore === null && frame.deepfakeScore === null
+                                      ? 'bg-slate-500'
+                                      : score >= 0.8 ? 'bg-rose-400' : score >= 0.5 ? 'bg-amber-300' : 'bg-emerald-400';
+                                    const left = Math.max(0, Math.min(100, frame.timestampSeconds / duration * 100));
+                                    return (
+                                      <span
+                                        key={`${frame.frameIndex}-${frame.timestampSeconds}`}
+                                        title={`Frame ${frame.frameIndex + 1} · ${frame.timestampSeconds.toFixed(2)}s · AI ${formatDetectorPercent(frame.aiGeneratedScore)} · Deepfake ${formatDetectorPercent(frame.deepfakeScore)}`}
+                                        className={`absolute top-1/2 h-5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${tone}`}
+                                        style={{ left: `${left}%` }}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                                <div className="mt-1 flex justify-between text-[8px] tabular-nums text-slate-500">
+                                  <span>00:00</span><span>{duration.toFixed(1)} giây</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="mt-4 rounded-xl border border-amber-300/15 bg-amber-300/[.04] p-3 text-[10px] leading-relaxed text-slate-400">
+                                {detectorStatus === 'completed'
+                                  ? 'Detector không trả frame có timestamp hợp lệ để dựng timeline.'
+                                  : 'Không có dữ liệu frame detector hợp lệ. Đây là trạng thái thiếu dữ liệu, không phải kết quả âm tính.'}
+                              </div>
+                            )}
+
+                            {(ranges.length > 0 || strongRanges.length > 0) && (
+                              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                {ranges.length > 0 && (
+                                  <div className="rounded-xl border border-amber-300/15 bg-amber-300/[.04] p-3">
+                                    <p className="text-[9px] font-bold uppercase tracking-wider text-amber-200">Khoảng cần kiểm tra · ≥50%</p>
+                                    <div className="mt-2 space-y-1.5">
+                                      {ranges.slice(0, 8).map((range, index) => (
+                                        <p key={index} className="text-[10px] text-slate-300">
+                                          {range.startSeconds === null ? 'Không rõ mốc' : `${range.startSeconds.toFixed(2)}s`}
+                                          {range.endSeconds !== null && range.endSeconds !== range.startSeconds ? ` – ${range.endSeconds.toFixed(2)}s` : ''}
+                                          <span className="text-slate-500"> · {range.frameCount} frame</span>
+                                        </p>
+                                      ))}
+                                    </div>
                                   </div>
-                                ) : null}
-                              </article>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="mt-3 text-xs text-slate-400">Không có khung hình mẫu để hiển thị. Kết quả video cần được đọc cùng giới hạn lấy mẫu bên dưới.</p>
-                      )}
-                      <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
-                        Đây là dòng thời gian của các khung hình được lấy mẫu, không phải phát lại hoặc giám định mọi khung hình. Điểm detector video và mô tả nội dung AI được trình bày riêng.
-                      </p>
+                                )}
+                                {strongRanges.length > 0 && (
+                                  <div className="rounded-xl border border-rose-300/15 bg-rose-300/[.04] p-3">
+                                    <p className="text-[9px] font-bold uppercase tracking-wider text-rose-200">Khoảng tín hiệu mạnh · ≥80%</p>
+                                    <div className="mt-2 space-y-1.5">
+                                      {strongRanges.slice(0, 8).map((range, index) => (
+                                        <p key={index} className="text-[10px] text-slate-300">
+                                          {range.startSeconds === null ? 'Không rõ mốc' : `${range.startSeconds.toFixed(2)}s`}
+                                          {range.endSeconds !== null && range.endSeconds !== range.startSeconds ? ` – ${range.endSeconds.toFixed(2)}s` : ''}
+                                          <span className="text-slate-500"> · {range.frameCount} frame · đỉnh {formatDetectorPercent(range.peakScore)}</span>
+                                        </p>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="mt-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-200">Khung hình Claude đã đọc</p>
+                                <span className="text-[9px] text-slate-500">Tối đa 5 mẫu theo thay đổi cảnh</span>
+                              </div>
+                              {videoEvidencePresentation.samples.length > 0 ? (
+                                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                  {videoEvidencePresentation.samples.map((sample) => (
+                                    <article key={sample.sampleIndex} className="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-950/60">
+                                      <div className="flex gap-3 p-2.5">
+                                        {sample.previewUrl ? (
+                                          <img src={sample.previewUrl} alt={sample.timestampSeconds === null ? 'Khung hình video không có timestamp' : `Khung hình tại ${sample.timestampSeconds.toFixed(2)} giây`} className="h-20 w-28 shrink-0 rounded-lg border border-white/10 object-cover" />
+                                        ) : <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-[9px] text-slate-500">Không có ảnh mẫu</div>}
+                                        <div className="min-w-0 flex-1">
+                                          <p className="text-[10px] font-bold text-cyan-200">Mẫu {sample.sampleIndex + 1} · {sample.timestampSeconds === null ? 'Không rõ mốc' : `${sample.timestampSeconds.toFixed(2)}s`}</p>
+                                          <p className="mt-1 text-[10px] leading-relaxed text-slate-300">
+                                            {sample.claudeAnalysis?.summary || 'Claude không trả mô tả có timestamp khớp mẫu này.'}
+                                          </p>
+                                          {sample.claudeAnalysis && <p className="mt-1 text-[9px] text-violet-300">Claude · nhận định nội dung · mức mô tả {sample.claudeAnalysis.confidenceLevel}</p>}
+                                          {sample.nearestDetectorFrame && (
+                                            <p className="mt-1 text-[9px] leading-relaxed text-slate-400">
+                                              Frame detector gần nhất: AI {formatDetectorPercent(sample.nearestDetectorFrame.aiGeneratedScore)} · Deepfake {formatDetectorPercent(sample.nearestDetectorFrame.deepfakeScore)}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {sample.claudeAnalysis?.visualChanges?.length ? (
+                                        <div className="border-t border-slate-800 px-3 py-2">
+                                          <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Thay đổi Claude mô tả</p>
+                                          <ul className="mt-1 space-y-1">{sample.claudeAnalysis.visualChanges.slice(0, 4).map((change, changeIndex) => <li key={changeIndex} className="text-[10px] leading-relaxed text-slate-400">• {change}</li>)}</ul>
+                                        </div>
+                                      ) : null}
+                                    </article>
+                                  ))}
+                                </div>
+                              ) : <p className="mt-2 text-[10px] text-slate-500">Không có ảnh mẫu cục bộ để hiển thị; vẫn có thể xem frame detector và giới hạn của kết quả.</p>}
+                            </div>
+
+                            <details className="mt-4 rounded-xl border border-slate-700/70 bg-slate-950/45 p-3">
+                              <summary className="cursor-pointer text-[10px] font-bold text-slate-200">Xem dữ liệu detector theo từng frame ({videoEvidencePresentation.detectorFrames.length})</summary>
+                              {videoEvidencePresentation.detectorFrames.length ? (
+                                <div className="mt-3 max-h-80 space-y-1.5 overflow-y-auto">
+                                  {videoEvidencePresentation.detectorFrames.slice(0, 120).map((frame) => (
+                                    <div key={`${frame.frameIndex}-${frame.timestampSeconds}`} className="grid grid-cols-[52px_1fr_1fr] items-center gap-2 rounded-lg border border-white/5 bg-white/[.02] px-2.5 py-2">
+                                      <span className="text-[9px] tabular-nums text-slate-400">{frame.timestampSeconds === null ? '—' : `${frame.timestampSeconds.toFixed(2)}s`}</span>
+                                      <span className="text-[9px] text-slate-300">AI: <b className="text-white">{formatDetectorPercent(frame.aiGeneratedScore)}</b></span>
+                                      <span className="text-[9px] text-slate-300">Deepfake: <b className="text-white">{formatDetectorPercent(frame.deepfakeScore)}</b></span>
+                                    </div>
+                                  ))}
+                                  {videoEvidencePresentation.detectorFrames.length > 120 && <p className="text-[9px] text-slate-500">Đang hiển thị 120 frame đầu trong tổng số {videoEvidencePresentation.detectorFrames.length} frame; số liệu tổng hợp vẫn tính trên toàn bộ dữ liệu đã nhận.</p>}
+                                </div>
+                              ) : <p className="mt-2 text-[10px] text-slate-500">Không có frame detector nào được trả về.</p>}
+                            </details>
+
+                            <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+                              Bao phủ bằng chứng: {evidenceCoverage === 'two_engine_review' ? 'hai engine có dữ liệu phù hợp' : evidenceCoverage === 'partial_review' ? 'đánh giá một phần' : 'chưa đủ dữ liệu'}.
+                              Đây là các frame do Sightengine trả về và các ảnh mẫu gửi cho Claude; không phải toàn bộ khung hình của video. Điểm detector là tín hiệu sàng lọc, không phải xác suất pháp lý.
+                            </p>
+                          </>
+                        );
+                      })()}
                     </section>
                   )}
                   {(currentResult.imageContentAnalysis?.visualRegions?.length || 0) > 0 && currentResult.scanMode !== 'video_frame' && previewUrl && (
-                    <section className="rounded-2xl border border-violet-300/20 bg-[#0b1b2e] p-4">
-                      <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-violet-300">Visual evidence map</p>
-                      <h4 className="mt-1 text-sm font-extrabold text-white">Bản đồ vùng cần kiểm tra</h4>
-                      <p className="mt-1 text-[10px] leading-relaxed text-slate-400">Các khung đánh dấu là vùng do mô hình trả về để con người xem xét, không phải bằng chứng chắc chắn về chỉnh sửa.</p>
-                      <div className="relative mt-3 inline-block max-w-full overflow-hidden rounded-xl border border-white/10 bg-black">
-                        <img src={previewUrl} alt="Ảnh đang được đối chiếu bằng bản đồ bằng chứng" className="block max-h-[520px] max-w-full object-contain" />
-                        {currentResult.imageContentAnalysis?.visualRegions?.slice(0, 30).map((region) => (
-                          <div
-                            key={region.id}
-                            title={`${region.label}: ${region.observation}`}
-                            className="absolute rounded border-2 border-violet-300 bg-violet-300/10"
-                            style={{
-                              left: `${Math.max(0, Math.min(100, region.x / 10))}%`,
-                              top: `${Math.max(0, Math.min(100, region.y / 10))}%`,
-                              width: `${Math.max(0.5, Math.min(100 - region.x / 10, region.width / 10))}%`,
-                              height: `${Math.max(0.5, Math.min(100 - region.y / 10, region.height / 10))}%`,
-                            }}
-                          >
-                            <span className="absolute -top-5 left-0 max-w-40 truncate rounded bg-violet-950/90 px-1.5 py-0.5 text-[8px] font-bold text-violet-100">{region.label}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="mt-3 space-y-2">
-                        {currentResult.imageContentAnalysis?.visualRegions?.slice(0, 8).map((region) => (
-                          <div key={region.id} className="rounded-lg border border-slate-700/70 bg-slate-950/50 p-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold text-violet-100">{region.label}</span>
-                              <span className="text-[9px] text-slate-500">Độ chắc chắn mô tả: {region.confidenceLevel === 'high' ? 'cao' : region.confidenceLevel === 'medium' ? 'trung bình' : 'thấp'}</span>
+                    <section className="df-visual-evidence-map rounded-2xl border border-violet-300/20 bg-[#0b1b2e] p-4 sm:p-5">
+                      {(() => {
+                        const regions = currentResult.imageContentAnalysis?.visualRegions || [];
+                        const selectedRegion = regions.find((region) => region.id === selectedVisualRegionId) || null;
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-violet-300">Visual evidence map</p>
+                                <h4 className="mt-1 text-sm font-extrabold text-white">Bản đồ vùng cần con người kiểm tra</h4>
+                                <p className="mt-1 max-w-2xl text-[10px] leading-relaxed text-slate-400">
+                                  Claude đề xuất các vùng để rà soát bằng mắt. Khung đánh dấu không phải bounding box của Sightengine và không tự chứng minh ảnh đã bị chỉnh sửa.
+                                </p>
+                              </div>
+                              <span className="rounded-full border border-violet-300/20 bg-violet-300/[.06] px-2.5 py-1 text-[9px] text-violet-100">{regions.length} vùng được trả về</span>
                             </div>
-                            <p className="mt-1 text-[10px] leading-relaxed text-slate-300">{region.observation}</p>
-                          </div>
-                        ))}
-                      </div>
+                            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                              {[
+                                ['face', 'Khuôn mặt'], ['text', 'Chữ'], ['object', 'Vật thể'],
+                                ['background', 'Nền'], ['edit_boundary', 'Ranh giới chỉnh sửa'], ['document_area', 'Vùng tài liệu'],
+                              ].map(([type, label]) => (
+                                <div key={type} className="flex items-center gap-1.5 text-[9px] text-slate-400">
+                                  <span className={`h-2.5 w-2.5 rounded-sm border-2 ${regionTone(type).border}`} />
+                                  {label}
+                                </div>
+                              ))}
+                            </div>
+                            <div className="df-evidence-image-frame relative mt-3 inline-block max-w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+                              <img src={previewUrl} alt="Ảnh gốc đang được đối chiếu với các vùng cần kiểm tra" className="block max-h-[560px] max-w-full object-contain" />
+                              {regions.map((region) => {
+                                const tone = regionTone(region.regionType);
+                                const selected = selectedVisualRegionId === region.id;
+                                const left = Math.max(0, Math.min(100, region.x / 10));
+                                const top = Math.max(0, Math.min(100, region.y / 10));
+                                const width = Math.max(0, Math.min(100 - left, region.width / 10));
+                                const height = Math.max(0, Math.min(100 - top, region.height / 10));
+                                return (
+                                  <button
+                                    key={region.id}
+                                    type="button"
+                                    title={`${region.label}: ${region.observation}`}
+                                    aria-label={`Chọn vùng ${region.label}`}
+                                    aria-pressed={selected}
+                                    onClick={() => setSelectedVisualRegionId(selected ? null : region.id)}
+                                    className={`absolute rounded-sm border-2 ${tone.border} ${tone.fill} ${selected ? 'z-20 ring-2 ring-white shadow-lg' : 'z-10'}`}
+                                    style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+                                  >
+                                    <span className={`absolute -top-5 left-0 max-w-36 truncate rounded px-1.5 py-0.5 text-[8px] font-bold ${tone.text} bg-slate-950/90`}>{region.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {regions.map((region, index) => {
+                                const tone = regionTone(region.regionType);
+                                const selected = selectedVisualRegionId === region.id;
+                                return (
+                                  <button
+                                    key={region.id}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={() => setSelectedVisualRegionId(selected ? null : region.id)}
+                                    className={`df-evidence-region-card rounded-xl border p-3 text-left transition ${selected ? 'border-violet-300/60 bg-violet-300/[.09]' : 'border-slate-700/70 bg-slate-950/50 hover:border-violet-300/35'}`}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className={`text-[10px] font-bold ${tone.text}`}>{index + 1}. {region.label}</span>
+                                      <span className="text-[8px] uppercase tracking-wider text-slate-500">{region.regionType.replace(/_/g, ' ')}</span>
+                                    </div>
+                                    <p className="mt-1.5 text-[10px] leading-relaxed text-slate-300">{region.observation}</p>
+                                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-slate-500">
+                                      <span>Mức mô tả: {region.confidenceLevel === 'high' ? 'cao' : region.confidenceLevel === 'medium' ? 'trung bình' : 'thấp'}</span>
+                                      <span>Nguồn: Claude · phân tích thị giác</span>
+                                      <span>Tọa độ chuẩn hóa: {region.x.toFixed(0)}, {region.y.toFixed(0)} · {region.width.toFixed(0)}×{region.height.toFixed(0)}</span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {selectedRegion && (
+                              <div className="mt-3 rounded-xl border border-violet-300/25 bg-violet-300/[.06] p-3" aria-live="polite">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-[10px] font-bold text-violet-100">Chi tiết vùng: {selectedRegion.label}</p>
+                                  <button type="button" onClick={() => setSelectedVisualRegionId(null)} className="rounded-lg border border-violet-200/20 px-2 py-1 text-[9px] text-violet-100">Bỏ chọn</button>
+                                </div>
+                                <p className="mt-2 text-xs leading-relaxed text-slate-200">{selectedRegion.observation}</p>
+                                <p className="mt-2 text-[9px] leading-relaxed text-slate-500">
+                                  Vị trí là tọa độ chuẩn hóa trên ảnh đã tải lên. Đây là nhận định định tính của Claude, không phải điểm detector hay kết luận giám định pháp y.
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </section>
                   )}
                   {currentResult.evidenceReport && (
