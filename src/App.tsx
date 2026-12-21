@@ -60,7 +60,7 @@ export default function App() {
 
   // First-party aggregate analytics. Admin/account/auth pages are excluded.
   useEffect(() => {
-    if (!authLoaded || activeTab === 'admin' || activeTab === 'account' || activeTab === 'login' || activeTab === 'register') return;
+    if (!authLoaded || currentUser?.role === 'admin' || activeTab === 'admin' || activeTab === 'account' || activeTab === 'login' || activeTab === 'register') return;
     const pagePath = window.location.pathname.split('?')[0] || '/';
     if (lastAnalyticsPageRef.current === pagePath) return;
     lastAnalyticsPageRef.current = pagePath;
@@ -87,7 +87,7 @@ export default function App() {
         referrerHost,
       }),
     }).catch(() => undefined);
-  }, [activeTab, authLoaded]);
+  }, [activeTab, authLoaded, currentUser?.role]);
 
   // Load the latest public website configuration saved by an administrator.
   useEffect(() => {
