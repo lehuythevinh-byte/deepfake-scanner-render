@@ -1394,6 +1394,8 @@ function sendAuthHtmlPage(res: express.Response, status: number, title: string, 
   res.status(status);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.send([
     '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
     '<title>' + escapeAuthHtml(title) + ' · Deepfake Scanner</title>',
@@ -1521,7 +1523,11 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
     });
   } catch (error: any) {
     if (error?.code === '23505') {
-      return res.status(409).json({ error: 'EMAIL_EXISTS', message: 'Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục tài khoản.' });
+      return res.status(202).json({
+        success: true,
+        verificationRequired: true,
+        message: 'Nếu địa chỉ này chưa gắn với tài khoản đang hoạt động và có thể nhận thư, hệ thống sẽ gửi hướng dẫn xác minh. Nếu bạn đã có tài khoản, hãy đăng nhập.',
+      });
     }
     const code = String(error?.message || '');
     if (code === 'EMAIL_DELIVERY_NOT_CONFIGURED' || code === 'APP_BASE_URL_INVALID' || code === 'EMAIL_PROVIDER_REJECTED' || code === 'AbortError' || code === 'TimeoutError') {
