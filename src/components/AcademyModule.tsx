@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { recordLearningActivity } from '../lib/learningTracking';
 import { ActiveTab, AcademyArticle } from '../types';
 import { ACADEMY_ARTICLES } from '../data/academyData';
 import { 
@@ -23,6 +24,33 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeArticle, setActiveArticle] = useState<AcademyArticle | null>(null);
+  const [completedArticles, setCompletedArticles] = useState<Record<string, boolean>>({});
+
+  const openArticle = (article: AcademyArticle) => {
+    setActiveArticle(article);
+    void recordLearningActivity({
+      activityType: 'lesson_opened',
+      activityKey: article.id,
+      completionStatus: 'in_progress',
+      title: article.title,
+      category: article.category,
+    });
+  };
+
+  const markArticleCompleted = () => {
+    if (!activeArticle || completedArticles[activeArticle.id]) return;
+    setCompletedArticles((current) => ({ ...current, [activeArticle.id]: true }));
+    void recordLearningActivity({
+      activityType: 'lesson_completed',
+      activityKey: activeArticle.id,
+      score: 100,
+      maxScore: 100,
+      assessmentResult: 'passed',
+      completionStatus: 'completed',
+      title: activeArticle.title,
+      category: activeArticle.category,
+    });
+  };
 
   const categories = [
     { id: 'all', label: 'Tất cả chủ đề' },
@@ -105,7 +133,7 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
           {filteredArticles.map((article) => (
             <div
               key={article.id}
-              onClick={() => setActiveArticle(article)}
+              onClick={() => openArticle(article)}
               className="p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] hover:border-[#55DDF2]/50 transition-all cursor-pointer flex flex-col justify-between group"
             >
               <div className="space-y-3">
@@ -230,12 +258,19 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
             )}
 
             {/* Modal Bottom Close */}
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex flex-wrap justify-between gap-2">
               <button
                 onClick={() => setActiveArticle(null)}
                 className="px-5 py-2 rounded-xl bg-[#172941] text-white hover:bg-[#1f3554] text-xs font-semibold transition-colors"
               >
                 Đóng bài viết
+              </button>
+              <button
+                onClick={markArticleCompleted}
+                disabled={Boolean(completedArticles[activeArticle.id])}
+                className="px-5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                {completedArticles[activeArticle.id] ? 'Đã ghi nhận hoàn thành' : 'Đánh dấu đã hoàn thành'}
               </button>
             </div>
           </div>
