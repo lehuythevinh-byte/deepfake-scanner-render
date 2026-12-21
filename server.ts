@@ -881,6 +881,7 @@ interface PublicUser {
   displayName: string;
   role: 'user' | 'admin';
   status: 'active' | 'disabled';
+  emailVerified: boolean;
   createdAt?: string;
   lastLoginAt?: string | null;
 }
