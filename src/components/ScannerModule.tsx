@@ -1582,6 +1582,89 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                       <div className="mt-2 flex flex-wrap gap-1.5">{currentResult.matchedScenarioCodes.map((item, index) => <span key={index} className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] text-slate-300">{item.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}</span>)}</div>
                     </div>
                   )}
+                  {currentResult.scanMode === 'video_frame' && (
+                    <section className="rounded-2xl border border-cyan-300/20 bg-[#0b1b2e] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300">Video forensics · timeline</p>
+                          <h4 className="mt-1 text-sm font-extrabold text-white">Các khung hình đã được phân tích</h4>
+                        </div>
+                        <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[9px] text-cyan-100">
+                          {(currentResult.videoFrameAnalyses || []).length} / {videoFrameSamples.length} khung có mô tả AI
+                        </span>
+                      </div>
+                      {videoFrameSamples.length > 0 ? (
+                        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {videoFrameSamples.map((sample, index) => {
+                            const frameAnalysis = (currentResult.videoFrameAnalyses || []).find(
+                              (item) => Math.abs(Number(item.timestampSeconds) - sample.timestampSeconds) < 0.15
+                            );
+                            return (
+                              <article key={sample.timestampSeconds} className="overflow-hidden rounded-xl border border-slate-700/70 bg-slate-950/60">
+                                <div className="flex gap-3 p-2.5">
+                                  <img src={sample.previewUrl} alt={`Khung hình video tại ${sample.timestampSeconds.toFixed(1)} giây`} className="h-20 w-28 shrink-0 rounded-lg border border-white/10 object-cover" />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[10px] font-bold text-cyan-200">Khung {index + 1} · {sample.timestampSeconds.toFixed(1)}s</p>
+                                    <p className="mt-1 text-[10px] leading-relaxed text-slate-300">
+                                      {frameAnalysis?.summary || 'Không có mô tả AI có cấu trúc cho khung này.'}
+                                    </p>
+                                    {frameAnalysis?.confidenceLevel && <p className="mt-1 text-[9px] text-slate-500">Mức chắc chắn của mô tả: {frameAnalysis.confidenceLevel === 'high' ? 'cao' : frameAnalysis.confidenceLevel === 'medium' ? 'trung bình' : 'thấp'}</p>}
+                                  </div>
+                                </div>
+                                {frameAnalysis?.visualChanges?.length ? (
+                                  <div className="border-t border-slate-800 px-3 py-2">
+                                    <p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Thay đổi được ghi nhận</p>
+                                    <ul className="mt-1 space-y-1">{frameAnalysis.visualChanges.slice(0, 3).map((change, changeIndex) => <li key={changeIndex} className="text-[10px] leading-relaxed text-slate-400">• {change}</li>)}</ul>
+                                  </div>
+                                ) : null}
+                              </article>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-xs text-slate-400">Không có khung hình mẫu để hiển thị. Kết quả video cần được đọc cùng giới hạn lấy mẫu bên dưới.</p>
+                      )}
+                      <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+                        Đây là dòng thời gian của các khung hình được lấy mẫu, không phải phát lại hoặc giám định mọi khung hình. Điểm detector video và mô tả nội dung AI được trình bày riêng.
+                      </p>
+                    </section>
+                  )}
+                  {(currentResult.imageContentAnalysis?.visualRegions?.length || 0) > 0 && currentResult.scanMode !== 'video_frame' && previewUrl && (
+                    <section className="rounded-2xl border border-violet-300/20 bg-[#0b1b2e] p-4">
+                      <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-violet-300">Visual evidence map</p>
+                      <h4 className="mt-1 text-sm font-extrabold text-white">Bản đồ vùng cần kiểm tra</h4>
+                      <p className="mt-1 text-[10px] leading-relaxed text-slate-400">Các khung đánh dấu là vùng do mô hình trả về để con người xem xét, không phải bằng chứng chắc chắn về chỉnh sửa.</p>
+                      <div className="relative mt-3 inline-block max-w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+                        <img src={previewUrl} alt="Ảnh đang được đối chiếu bằng bản đồ bằng chứng" className="block max-h-[520px] max-w-full object-contain" />
+                        {currentResult.imageContentAnalysis?.visualRegions?.slice(0, 30).map((region) => (
+                          <div
+                            key={region.id}
+                            title={`${region.label}: ${region.observation}`}
+                            className="absolute rounded border-2 border-violet-300 bg-violet-300/10"
+                            style={{
+                              left: `${Math.max(0, Math.min(100, region.x / 10))}%`,
+                              top: `${Math.max(0, Math.min(100, region.y / 10))}%`,
+                              width: `${Math.max(0.5, Math.min(100 - region.x / 10, region.width / 10))}%`,
+                              height: `${Math.max(0.5, Math.min(100 - region.y / 10, region.height / 10))}%`,
+                            }}
+                          >
+                            <span className="absolute -top-5 left-0 max-w-40 truncate rounded bg-violet-950/90 px-1.5 py-0.5 text-[8px] font-bold text-violet-100">{region.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        {currentResult.imageContentAnalysis?.visualRegions?.slice(0, 8).map((region) => (
+                          <div key={region.id} className="rounded-lg border border-slate-700/70 bg-slate-950/50 p-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold text-violet-100">{region.label}</span>
+                              <span className="text-[9px] text-slate-500">Độ chắc chắn mô tả: {region.confidenceLevel === 'high' ? 'cao' : region.confidenceLevel === 'medium' ? 'trung bình' : 'thấp'}</span>
+                            </div>
+                            <p className="mt-1 text-[10px] leading-relaxed text-slate-300">{region.observation}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   {currentResult.evidenceReport && (
                     <div>
                       <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Động cơ và giới hạn phân tích</h4>
