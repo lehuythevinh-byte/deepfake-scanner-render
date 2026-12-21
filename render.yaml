@@ -33,7 +33,7 @@ services:
       - key: EMAIL_FROM
         sync: false
       - key: APP_BASE_URL
-        sync: false
+        value: https://deepfake-scanner-safety-center.onrender.com
       - key: DISPOSABLE_EMAIL_DOMAINS
         sync: false
       - key: DATABASE_SSL
