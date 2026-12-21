@@ -620,7 +620,7 @@ body:has(.df-modal-backdrop) { overflow: hidden; }
 .df-app-main .text-slate-500 { color: #8094aa; }
 .df-app-main .text-slate-400 { color: #9badc1; }
 .df-app-main .border-slate-800,
-.df-app-main .border-slate-700\\/60 { border-color: rgba(148,180,214,.15); }
+.df-app-main [class*="border-slate-700/60"] { border-color: rgba(148,180,214,.15); }
 .df-app-main .bg-slate-800 { background-color: rgba(24,42,64,.92); }
 .df-app-main .bg-slate-900 { background-color: rgba(7,19,35,.96); }
 .df-app-main .shadow-lg,
