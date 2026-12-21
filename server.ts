@@ -3749,7 +3749,8 @@ ${JSON.stringify(analysisEvidence)}`;
       parsedData.providerComparison = providerComparison;
       if (hasVideo) parsedData.videoEvidence = {
         durationSeconds: Number(videoDurationSeconds),
-        claudeAnalyzedFrames: claudeMediaAvailable ? videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })) : [],
+        claudeAnalyzedFrames: mediaForensics.videoFrameAnalyses.map((frame: any) => ({ timestampSeconds: frame.timestampSeconds })),
+        claudeSubmittedFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })),
         sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
         reviewRanges: sightengineAuthenticity.reviewRanges || [],
         strongRanges: sightengineAuthenticity.strongRanges || [],
