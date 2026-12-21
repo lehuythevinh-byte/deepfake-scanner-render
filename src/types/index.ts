@@ -231,7 +231,7 @@ export interface DocumentIntegrityCheck {
   evidence:string;limitation:string;nextStep:string;evidenceSource:string;
 }
 export interface VideoFrameContextAnalysis {
-  timestampSeconds:number;summary:string;visualChanges:string[];regionIds:string[];
+  timestampSeconds:number;reportedTimestampSeconds?:number;summary:string;visualChanges:string[];regionIds:string[];
   confidenceLevel:'low'|'medium'|'high';evidenceSource:string;
 }
 export interface EvidenceReport {
