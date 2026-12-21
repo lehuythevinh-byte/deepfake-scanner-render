@@ -410,7 +410,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
             </div>
           )}
         </div>
-      )}}
+      )}
     </div>
   );
 };
