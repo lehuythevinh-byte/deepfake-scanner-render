@@ -1596,6 +1596,8 @@ app.get('/api/admin/analytics', async (req, res) => {
 
 app.post('/api/learning/record', sameOriginOnly, learningRecordLimiter, async (req, res) => {
   try {
+    const sessionUser = await getRequestUser(req);
+    if (sessionUser?.role === 'admin') return res.status(204).end();
     const result = await learningTracking.record(req, res, req.body || {});
     return res.status(201).json({ success: true, ...result });
   } catch (error: any) {
