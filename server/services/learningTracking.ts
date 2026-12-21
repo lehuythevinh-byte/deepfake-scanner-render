@@ -21,6 +21,7 @@ type LearningBody = {
   title?: unknown;
   category?: unknown;
   elapsedSeconds?: unknown;
+  answerKey?: unknown;
 };
 
 type Dependencies = {
@@ -36,6 +37,27 @@ const ACTIVITY_TYPES = new Set<LearningActivityType>([
 ]);
 const COMPLETION_STATUSES = new Set<CompletionStatus>(['in_progress', 'completed', 'failed']);
 const ASSESSMENT_RESULTS = new Set<AssessmentResult>(['passed', 'needs_retry', 'partial', 'not_scored']);
+
+const LESSON_IDS = new Set([
+  'deepfake-co-ban',
+  'cac-loai-deepfake-pho-bien',
+  'lua-dao-mao-danh-nguoi-than',
+  'bat-nat-xuc-pham-danh-du',
+  'quy-trinh-4-buoc-an-toan',
+  'dau-hieu-nhan-biet-deepfake',
+  'xu-ly-khi-bi-mao-danh',
+  'duong-day-nong-ho-tro',
+]);
+
+const SCENARIO_CHOICES: Record<string, { all: Set<string>; safe: Set<string> }> = {
+  'scenario-a': { all: new Set(['a1','a2','a3','a4']), safe: new Set(['a2','a4']) },
+  'scenario-b': { all: new Set(['b1','b2','b3','b4']), safe: new Set(['b2','b4']) },
+  'scenario-c': { all: new Set(['c1','c2','c3','c4']), safe: new Set(['c3','c4']) },
+  'scenario-d': { all: new Set(['d1','d2','d3']), safe: new Set(['d2','d3']) },
+  'scenario-e': { all: new Set(['e1','e2','e3']), safe: new Set(['e2','e3']) },
+  'scenario-f': { all: new Set(['f1','f2','f3','f4']), safe: new Set(['f2','f3']) },
+  'scenario-g': { all: new Set(['g1','g2','g3']), safe: new Set(['g2','g3']) },
+};
 
 function cleanLabel(value: unknown, max = 120): string | null {
   if (typeof value !== 'string') return null;
@@ -65,21 +87,34 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
   async function record(req: Request, res: Response, body: LearningBody) {
     if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
 
-    const activityType = String(body.activityType || '') as LearningActivityType;
+    const requestedType = String(body.activityType || '') as LearningActivityType;
     const activityKey = cleanLabel(body.activityKey, 120);
-    const completionStatus = String(body.completionStatus || 'in_progress') as CompletionStatus;
-    const assessmentResult = String(body.assessmentResult || 'not_scored') as AssessmentResult;
-    const score = parseAssessmentNumber(body.score);
-    const maxScore = score === null ? null : parseAssessmentNumber(body.maxScore ?? 100);
-
-    if (!ACTIVITY_TYPES.has(activityType) || !activityKey || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(activityKey)) {
+    if (!ACTIVITY_TYPES.has(requestedType) || !activityKey || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(activityKey)) {
       throw new Error('INVALID_LEARNING_ACTIVITY');
     }
-    if (!COMPLETION_STATUSES.has(completionStatus) || !ASSESSMENT_RESULTS.has(assessmentResult)) {
-      throw new Error('INVALID_LEARNING_RESULT');
-    }
-    if ((score === null) !== (maxScore === null) || (score !== null && maxScore !== null && (maxScore <= 0 || score > maxScore))) {
-      throw new Error('INVALID_LEARNING_SCORE');
+
+    let activityType: LearningActivityType = requestedType;
+    let completionStatus: CompletionStatus;
+    let assessmentResult: AssessmentResult;
+    let score: number | null = null;
+    let maxScore: number | null = null;
+
+    if (requestedType === 'lesson_opened' || requestedType === 'lesson_completed') {
+      if (!LESSON_IDS.has(activityKey)) throw new Error('INVALID_LEARNING_ACTIVITY');
+      completionStatus = requestedType === 'lesson_completed' ? 'completed' : 'in_progress';
+      assessmentResult = 'not_scored';
+    } else {
+      const choices = SCENARIO_CHOICES[activityKey];
+      const answerKey = cleanLabel(body.answerKey, 8);
+      if (!choices || !answerKey || !choices.all.has(answerKey)) {
+        throw new Error('INVALID_LEARNING_ANSWER');
+      }
+      const passed = choices.safe.has(answerKey);
+      activityType = passed ? 'scenario_completed' : 'scenario_answered';
+      completionStatus = passed ? 'completed' : 'failed';
+      assessmentResult = passed ? 'passed' : 'needs_retry';
+      score = passed ? 100 : 0;
+      maxScore = 100;
     }
 
     await ensureDatabase();
@@ -87,6 +122,15 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
     const client = await dbPool.connect();
     try {
       await client.query('BEGIN');
+      if (requestedType === 'lesson_completed') {
+        const opened = await client.query(
+          `SELECT 1 FROM learning_records
+           WHERE visitor_hash = $1 AND activity_type = 'lesson_opened' AND activity_key = $2
+           LIMIT 1`,
+          [visitorHash, activityKey],
+        );
+        if (!opened.rowCount) throw new Error('INVALID_LEARNING_SEQUENCE');
+      }
       await client.query(
         `INSERT INTO anonymous_learners(visitor_hash, first_seen_at, last_seen_at)
          VALUES($1, NOW(), NOW())
