@@ -11,12 +11,12 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, siteConfig = DEFAULT_SITE_CONFIG }) => {
   return (
-    <footer className="bg-[#0b1322] border-t border-[#172941] text-slate-400 text-xs mt-16">
+    <footer className="df-site-footer bg-[#0b1322] border-t border-[#172941] text-slate-400 text-xs mt-16">
       {/* 4-Step Quick Action Banner */}
-      <div className="bg-[#172941]/70 border-b border-[#1f3554] py-6 px-4">
+      <div className="df-footer-banner bg-[#172941]/70 border-b border-[#1f3554] py-7 px-4">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#55DDF2]/10 border border-[#55DDF2]/30 flex items-center justify-center text-[#55DDF2]">
+            <div className="df-footer-mark w-10 h-10 rounded-2xl bg-[#55DDF2]/10 border border-[#55DDF2]/30 flex items-center justify-center text-[#55DDF2]">
               <Shield className="w-5 h-5" />
             </div>
             <div>
@@ -36,7 +36,7 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Col 1: About Project */}
           <div className="space-y-3 md:col-span-1">

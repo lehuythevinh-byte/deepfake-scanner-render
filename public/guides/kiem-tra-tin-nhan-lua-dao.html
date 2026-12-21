@@ -6,7 +6,9 @@
 <meta name="description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://deepfake-scanner-safety-center.onrender.com/guides/kiem-tra-tin-nhan-lua-dao.html">
-<meta name="theme-color" content="#0b1424">
+<meta name="theme-color" content="#081426">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261221">
+<link rel="manifest" href="/site.webmanifest">
 <meta property="og:type" content="article"><meta property="og:site_name" content="DEEPFAKE SCANNER – TRUNG TÂM AN TOÀN SỐ">
 <meta property="og:title" content="Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ"><meta property="og:description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết."><meta property="og:url" content="https://deepfake-scanner-safety-center.onrender.com/guides/kiem-tra-tin-nhan-lua-dao.html">
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="Cách kiểm tra tin nhắn lừa đảo và đường link đáng ngờ"><meta name="twitter:description" content="Nhận diện tin nhắn thúc ép, link giả mạo và yêu cầu mã OTP. Học cách kiểm tra nguồn gửi, xác minh tên miền và bảo vệ tài khoản trước khi nhấn vào liên kết.">
@@ -29,6 +31,37 @@ p,li{color:#c2cfdf}ul,ol{padding-left:24px}li{padding:4px 0}.note{border:1px sol
 footer{border-top:1px solid #263a55;margin-top:46px;padding-top:22px;font-size:13px;color:#8fa3bd}
 small{color:#8fa3bd}.toc{padding:18px 22px;border:1px solid #263a55;border-radius:16px;background:#0d1b2d}
 @media(max-width:560px){.shell{padding:18px 16px 50px}.top{align-items:flex-start}.lead{font-size:1rem}}
+
+/* Deepfake Scanner branded guide polish */
+.shell{max-width:980px;padding:30px 24px 76px}
+.top{position:sticky;top:12px;z-index:5;background:rgba(7,19,35,.88);backdrop-filter:blur(18px);border:1px solid rgba(148,180,214,.16);border-radius:18px;padding:14px 18px;box-shadow:0 14px 36px rgba(0,0,0,.22)}
+.brand{display:inline-flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.1em}
+.brand:before{content:"";display:inline-block;width:28px;height:28px;border:1px solid rgba(85,221,242,.42);border-radius:9px;background:radial-gradient(circle at 50% 45%,rgba(85,221,242,.3),transparent 65%),linear-gradient(145deg,#153c59,#09182c);box-shadow:0 0 22px rgba(85,221,242,.12)}
+.top nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top nav a{padding:7px 11px;border:1px solid transparent;border-radius:10px;color:#b9c9db;font-size:12px;font-weight:700}
+.top nav a:hover{border-color:rgba(85,221,242,.25);background:rgba(85,221,242,.07);color:#a5f3fc;text-decoration:none}
+main{margin-top:26px;padding:clamp(22px,4vw,44px);border:1px solid rgba(148,180,214,.15);border-radius:28px;background:linear-gradient(150deg,rgba(17,39,63,.92),rgba(8,22,40,.94) 58%,rgba(12,23,44,.94));box-shadow:0 28px 85px rgba(0,0,0,.28)}
+.crumb{margin:18px 0 14px;color:#94a9c2}
+h1{max-width:840px;font-size:clamp(2.15rem,5.4vw,3.65rem);letter-spacing:-.045em}
+.lead{font-size:clamp(1rem,2vw,1.12rem);line-height:1.8}
+.meta{display:inline-flex;margin-top:12px;padding:7px 11px;border:1px solid rgba(85,221,242,.16);border-radius:999px;background:rgba(85,221,242,.05);color:#a5c3d7}
+article{margin-top:30px}
+article .toc{border-color:rgba(85,221,242,.18);background:rgba(6,18,34,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
+article .toc a{font-weight:600}
+article h2{padding-top:8px}
+article h2[id]{scroll-margin-top:110px}
+article p,article li{font-size:15px;line-height:1.85}
+article strong{color:#eef8ff}
+.note{box-shadow:0 12px 30px rgba(0,0,0,.13);border-color:rgba(85,221,242,.22)}
+.warning{border-color:rgba(251,191,36,.32);background:linear-gradient(140deg,rgba(120,83,25,.2),rgba(43,33,20,.8))}
+.cta{position:relative;overflow:hidden;border-color:rgba(85,221,242,.27);background:radial-gradient(ellipse at 100% 0%,rgba(85,221,242,.12),transparent 60%),linear-gradient(135deg,#122b42,#0d1d31);box-shadow:0 18px 45px rgba(0,0,0,.2)}
+.btn{padding:13px 20px;border-radius:12px;box-shadow:0 10px 25px rgba(85,221,242,.14);transition:transform .18s ease,filter .18s ease}
+.btn:hover{filter:brightness(1.08);transform:translateY(-2px);text-decoration:none}
+footer{margin-top:30px;padding:22px 8px 0;border-top-color:rgba(148,180,214,.16)}
+footer p{font-size:12px;line-height:1.7}
+@media(max-width:560px){.shell{padding:14px 12px 48px}.top{top:6px;border-radius:14px;padding:10px 12px}main{margin-top:18px;padding:20px 16px;border-radius:20px}.brand{font-size:11px}.top nav a{font-size:11px;padding:6px 8px}article p,article li{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover{transform:none}}
+
 </style>
 </head>
 <body><div class="shell">

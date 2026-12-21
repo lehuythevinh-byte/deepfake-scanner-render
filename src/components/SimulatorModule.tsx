@@ -66,7 +66,7 @@ export const SimulatorModule: React.FC<SimulatorModuleProps> = ({ onTabChange })
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="df-module-page df-simulator-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       {/* Header */}
       <div className="border-b border-[#172941] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

@@ -78,9 +78,9 @@ export const SurveyModal: React.FC<SurveyModalProps> = ({ open, maxCommentLength
     `px-3 py-1.5 rounded-full text-xs border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2] ${active ? 'bg-[#55DDF2]/15 border-[#55DDF2] text-[#55DDF2]' : 'border-[#35506d] text-slate-300 hover:border-slate-400'}`;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4" role="presentation">
+    <div className="df-modal-backdrop fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4" role="presentation">
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="survey-title"
-        className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[#55DDF2]/20 bg-[#0d1830] shadow-2xl shadow-cyan-500/10 outline-none">
+        className="df-modal-panel w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[#55DDF2]/20 bg-[#0d1830] shadow-2xl shadow-cyan-500/10 outline-none">
         <div className="sticky top-0 flex justify-end p-3 bg-[#0d1830]/95 backdrop-blur z-10">
           <button onClick={onClose} disabled={busy} aria-label="Đóng khảo sát" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2]"><X className="w-5 h-5" /></button>
         </div>
