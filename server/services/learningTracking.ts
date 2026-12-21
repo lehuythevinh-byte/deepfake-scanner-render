@@ -163,8 +163,8 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
            SELECT
              COUNT(*)::int AS total_activities,
              COUNT(*) FILTER (WHERE completion_status = 'completed')::int AS completed_activities,
-             COUNT(*) FILTER (WHERE activity_type = 'lesson_completed' AND completion_status = 'completed')::int AS lessons_completed,
-             COUNT(*) FILTER (WHERE activity_type = 'scenario_completed' AND completion_status = 'completed')::int AS scenarios_completed,
+             COUNT(DISTINCT activity_key) FILTER (WHERE activity_type = 'lesson_completed' AND completion_status = 'completed')::int AS lessons_completed,
+             COUNT(DISTINCT activity_key) FILTER (WHERE activity_type = 'scenario_completed' AND completion_status = 'completed')::int AS scenarios_completed,
              AVG(CASE WHEN assessment_score IS NOT NULL AND assessment_max_score > 0
                  THEN assessment_score * 100.0 / assessment_max_score END) AS average_score,
              MAX(created_at) AS last_activity_at
@@ -196,8 +196,8 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
            SELECT
              COUNT(*)::int AS total_activities,
              COUNT(*) FILTER (WHERE completion_status = 'completed')::int AS completed_activities,
-             COUNT(*) FILTER (WHERE activity_type = 'lesson_completed' AND completion_status = 'completed')::int AS lessons_completed,
-             COUNT(*) FILTER (WHERE activity_type = 'scenario_completed' AND completion_status = 'completed')::int AS scenarios_completed,
+             COUNT(DISTINCT activity_key) FILTER (WHERE activity_type = 'lesson_completed' AND completion_status = 'completed')::int AS lessons_completed,
+             COUNT(DISTINCT activity_key) FILTER (WHERE activity_type = 'scenario_completed' AND completion_status = 'completed')::int AS scenarios_completed,
              AVG(CASE WHEN assessment_score IS NOT NULL AND assessment_max_score > 0
                  THEN assessment_score * 100.0 / assessment_max_score END) AS average_score
            FROM learning_records
