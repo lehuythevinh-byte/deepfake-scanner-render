@@ -91,3 +91,25 @@ The first foundation slice adds a first-party `/api/learning/progress` endpoint 
 ## Release gate
 
 Do not merge/deploy a slice until CI passes (tests, TypeScript, production build), migrations are backwards-compatible, and the relevant user flow is smoke-tested. A production deploy must be checked through `/api/health` and targeted routes before it is called complete.
+
+
+## Stage 2 — forensic evidence implementation detail
+
+The first forensic slice now presents data from the existing Sightengine + Anthropic pipeline rather than generating synthetic findings:
+
+- **Image Visual Evidence Map:** renders normalized 0–1000 coordinates returned by Claude, provides selectable region details and keeps the source label qualitative. These boxes are explicitly not detector bounding boxes and do not prove manipulation.
+- **Video detector timeline:** plots every timestamped Sightengine frame returned by the provider, displays each frame's AI-generated and deepfake detector scores, groups review/strong intervals using the pipeline thresholds, and shows detector request metadata.
+- **Claude sampled-frame review:** displays the locally selected sample thumbnails and only associates returned narrative with a submitted sample when timestamps are within a 0.75-second tolerance.
+- **Source provenance:** shows provider role, execution status, score coverage, report request IDs, sampled-frame counts and report limitations.
+- **Input hardening:** region coordinates must be finite and non-empty; IDs are made unique; output is bounded to 30 image regions / 12 video regions; absent timestamps stay null; video narrative/region timestamps are aligned against actual submitted sample timestamps and values outside clip duration are excluded.
+- **Truthful coverage:** missing provider data remains missing/partial; an unavailable detector is never represented as a negative result.
+
+### Stage 2 acceptance checklist
+
+- [ ] Image region overlays align to the displayed source image on desktop and mobile.
+- [ ] Every displayed region can be selected by mouse and keyboard and shows its source and limitations.
+- [ ] Video timeline uses provider-returned timestamps and scores only.
+- [ ] Each Claude narrative is matched to a real submitted sample timestamp or left unmatched.
+- [ ] Missing/failed/partial Sightengine or Claude states are visible and never represented as clean results.
+- [ ] Regression tests cover invalid geometry, duplicate IDs, frame score ranges, missing timestamps, out-of-range timestamps and partial provider data.
+- [ ] CI passes tests, TypeScript and production build; production smoke test is completed after deploy.
