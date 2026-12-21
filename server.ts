@@ -18,6 +18,7 @@ import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads }
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
+import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 
 dotenv.config();
@@ -1070,6 +1071,8 @@ async function ensureDatabase(): Promise<void> {
   await databaseInitPromise;
 }
 
+const trafficAnalytics = createTrafficAnalytics({ dbPool, ensureDatabase });
+
 async function createUserSession(userId: string, res: express.Response): Promise<void> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   await ensureDatabase();
@@ -1190,6 +1193,7 @@ function createRateLimiter(maxRequests: number, windowMs: number, name: string) 
 
 const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'scan');
 const chatRateLimiter = createRateLimiter(60, 60 * 1000, 'chat');
+const analyticsTrackLimiter = createRateLimiter(180, 60 * 1000, 'analytics-track');
 
 async function recordScanAudit(
   req: express.Request,
@@ -1565,6 +1569,25 @@ app.get('/api/admin/overview', async (req, res) => {
   } catch (error: any) {
     console.error('[Admin] Overview failed:', String(error?.message || error).slice(0, 160));
     res.status(503).json({ error: 'ADMIN_DATA_UNAVAILABLE', message: 'Không tải được dữ liệu quản trị. Kiểm tra PostgreSQL.' });
+  }
+});
+
+app.post('/api/analytics/track', sameOriginOnly, analyticsTrackLimiter, async (req, res) => {
+  await trafficAnalytics.trackPageView(req, res);
+});
+
+app.get('/api/admin/analytics', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    res.setHeader('Cache-Control', 'no-store');
+    const requestedDays = Number.parseInt(String(req.query.days || '30'), 10);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+    const dashboard = await trafficAnalytics.getDashboard(days);
+    return res.json({ success: true, ...dashboard });
+  } catch (error: any) {
+    console.error('[Admin] Analytics query failed:', String(error?.message || error).slice(0, 160));
+    return res.status(503).json({ error: 'ANALYTICS_UNAVAILABLE', message: 'Không tải được Analytics. Hãy kiểm tra PostgreSQL và migration 006.' });
   }
 });
 
@@ -2620,6 +2643,8 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       });
     }
 
+    await trafficAnalytics.recordScanEvent(req, res, 'scan_started', hasVideo ? 'video_frame' : scanMode);
+
     // Sightengine can still provide a detector-only result when Claude is unavailable.
     if (!getConfiguredAiProviders().length && !hasImage && !hasVideo) {
       throw new Error('AI_NOT_CONFIGURED');
@@ -3442,6 +3467,7 @@ ${JSON.stringify(analysisEvidence)}`;
       fileName: 'user-submitted-content',
       forensicsJson: (hasImage || hasVideo) ? buildPrivacySafeMediaAuditSnapshot(parsedData) : null,
     });
+    await trafficAnalytics.recordScanEvent(req, res, 'scan_completed', hasVideo ? 'video_frame' : scanMode, totalMs);
     res.json({
       success: true,
       reportId,
@@ -3454,6 +3480,7 @@ ${JSON.stringify(analysisEvidence)}`;
     });
   } catch (error: any) {
     const totalMs = Math.round(performance.now() - requestStartedAt);
+    await trafficAnalytics.recordScanEvent(req, res, 'scan_failed', mediaType === 'video' && hasVideoPayload ? 'video_frame' : scanMode, totalMs);
     const upstreamStatus = getAiErrorStatus(error);
     const errorText = String(error?.message || error?.code || '');
     const retryAfterMs = Number(error?.retryAfterMs) > 0 ? Number(error.retryAfterMs) : undefined;
