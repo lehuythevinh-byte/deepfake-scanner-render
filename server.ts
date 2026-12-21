@@ -1071,13 +1071,16 @@ async function ensureDatabase(): Promise<void> {
       if (adminEmail && adminPassword && adminPassword.length >= 6 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
         const passwordHash = await hashPassword(adminPassword);
         await dbPool.query(
-          `INSERT INTO app_users(email, display_name, password_hash, role, status)
-           VALUES($1, 'Quản trị viên', $2, 'admin', 'active')
+          `INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at)
+           VALUES($1, 'Quản trị viên', $2, 'admin', 'active', NOW())
            ON CONFLICT(email) DO UPDATE SET
              display_name = 'Quản trị viên',
              password_hash = $2,
              role = 'admin',
-             status = 'active'`,
+             status = 'active',
+             email_verified_at = COALESCE(app_users.email_verified_at, NOW()),
+             failed_login_attempts = 0,
+             locked_until = NULL`,
           [adminEmail, passwordHash],
         );
         console.info('[Auth] Administrator account synchronized for configured ADMIN_EMAIL.');
@@ -1114,7 +1117,7 @@ async function getRequestUser(req: express.Request): Promise<PublicUser | null> 
   if (!token || !/^[a-f0-9]{64}$/i.test(token)) return null;
   await ensureDatabase();
   const result = await dbPool.query(
-    `SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.last_login_at
+    `SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.last_login_at, u.email_verified_at
      FROM app_sessions s JOIN app_users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.status = 'active' AND u.email_verified_at IS NOT NULL LIMIT 1`,
     [hashToken(token)],
