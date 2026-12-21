@@ -293,7 +293,13 @@ export interface ThreatScanResult {
   videoEvidence?: {
     durationSeconds: number;
     claudeAnalyzedFrames: Array<{ timestampSeconds: number }>;
-    sightengineFrames: Array<{ frameIndex: number; timestampSeconds: number | null; aiGeneratedScore: number | null; deepfakeScore: number | null }>;
+    claudeFrameAnalyses?: VideoFrameContextAnalysis[];
+    sightengineFrames: Array<{
+      frameIndex: number; timestampSeconds: number | null;
+      aiGeneratedScore: number | null; deepfakeScore: number | null;
+      generatorScores?: Array<{ generator?: string; score?: number | null }>;
+    }>;
+    evidenceCoverage?: 'two_engine_review' | 'partial_review' | 'insufficient';
     reviewRanges?: Array<{ startSeconds: number | null; endSeconds: number | null; frameCount: number; peakAiGeneratedScore: number | null; peakDeepfakeScore: number | null }>;
     strongRanges?: Array<{ startSeconds: number | null; endSeconds: number | null; frameCount: number; peakScore: number }>;
   };
