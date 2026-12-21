@@ -3545,6 +3545,8 @@ ${JSON.stringify(analysisEvidence)}`;
         claudeModel: generated?.model || null,
         claudeAvailable: claudeMediaAvailable,
         isVideo: hasVideo,
+        videoDurationSeconds: hasVideo ? Number(videoDurationSeconds) : null,
+        submittedVideoTimestamps: hasVideo ? videoFrames.map((frame: any) => Number(frame.timestampSeconds)) : [],
       });
       parsedData.mediaAuthenticityFindings = mediaForensics.authenticityFindings;
       parsedData.documentIntegrityChecks = mediaForensics.integrityChecks;
