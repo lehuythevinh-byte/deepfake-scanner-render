@@ -14,6 +14,7 @@ export interface LearningActivityInput {
   title?: string;
   category?: string;
   elapsedSeconds?: number;
+  answerKey?: string;
 }
 
 /**
