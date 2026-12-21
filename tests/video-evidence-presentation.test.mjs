@@ -76,3 +76,18 @@ test('caps untrusted provider arrays and clamps association tolerance', () => {
   assert.equal(result.samples.length, 12);
   assert.ok(result.samples[0].nearestDetectorFrame);
 });
+
+
+test('does not place or match detector timestamps beyond the declared clip duration',()=>{
+ const result = buildVideoEvidencePresentation({
+  durationSeconds: 10,
+  sampledFrames: [{timestampSeconds: 9.8}],
+  detectorFrames: [
+   {frameIndex: 8,timestampSeconds: 10.1,aiGeneratedScore:0.9,deepfakeScore:0.9},
+   {frameIndex: 9,timestampSeconds: 10.8,aiGeneratedScore:0.95,deepfakeScore:0.95},
+  ],
+ });
+ assert.equal(result.timelineFrames.length,1);
+ assert.equal(result.metrics.outOfRangeTimestampFrameCount,1);
+ assert.equal(result.samples[0].nearestDetectorFrame.frameIndex,8);
+});
