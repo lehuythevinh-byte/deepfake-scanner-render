@@ -145,3 +145,56 @@ test('missing detector dimension is recorded as incomplete coverage',()=>{
  assert.equal(r.evidenceReport.sources[0].scoreCoverage,'partial');
  assert.ok(r.evidenceReport.limitations.some(x=>x.includes('thiếu một phần tín hiệu')));
 });
+
+
+test('visual region normalizer rejects missing geometry and preserves absent timestamps as null',()=>{
+ const r=normalizeVisualRegions([
+  {id:'missing-x',y:10,width:20,height:20,observation:'No x coordinate'},
+  {id:'bad-number',x:'not-a-number',y:10,width:20,height:20,observation:'Invalid x'},
+  {id:'null-time',x:20,y:20,width:30,height:40,timestampSeconds:null,observation:'Valid region without timestamp'},
+  {id:'empty-time',x:50,y:50,width:10,height:10,timestampSeconds:'',observation:'Another untimed region'}
+ ]);
+ assert.equal(r.length,2);
+ assert.equal(r[0].timestampSeconds,null);
+ assert.equal(r[1].timestampSeconds,null);
+ assert.ok(r.every((item)=>item.width>0&&item.height>0&&item.observation));
+});
+
+test('visual region normalizer enforces caller limit and unique ids',()=>{
+ const raw=Array.from({length:25},(_,index)=>({
+  id:'duplicate',x:index*10,y:10,width:5,height:5,observation:'Region '+index
+ }));
+ const r=normalizeVisualRegions(raw,{maxRegions:4});
+ assert.equal(r.length,4);
+ assert.equal(new Set(r.map((item)=>item.id)).size,4);
+ assert.deepEqual(r.map((item)=>item.id),['duplicate','duplicate-2','duplicate-3','duplicate-4']);
+});
+
+
+test('video narratives require a real timestamp and align to a submitted sample frame',()=>{
+ const r=buildMediaForensicsReport({
+  isVideo:true,
+  videoDurationSeconds:10,
+  submittedVideoTimestamps:[1,4,8],
+  claudeAvailable:true,
+  rawVideoFrameAnalyses:[
+   {timestampSeconds:null,summary:'No timestamp must not become second zero'},
+   {timestampSeconds:'',summary:'Empty timestamp must be rejected'},
+   {timestampSeconds:4.2,summary:'Aligned narrative',visualChanges:['edge changes']},
+   {timestampSeconds:6,summary:'Not one of the submitted frame times'},
+   {timestampSeconds:12,summary:'Outside clip duration'}
+  ],
+  rawVisualRegions:[
+   {id:'aligned',x:100,y:100,width:120,height:120,timestampSeconds:4.2,observation:'Aligned region'},
+   {id:'unmatched',x:300,y:300,width:120,height:120,timestampSeconds:6,observation:'Unmatched region'},
+   {id:'untimed',x:500,y:500,width:100,height:100,timestampSeconds:null,observation:'General untimed region'}
+  ]
+ });
+ assert.equal(r.videoFrameAnalyses.length,1);
+ assert.equal(r.videoFrameAnalyses[0].timestampSeconds,4);
+ assert.equal(r.videoFrameAnalyses[0].reportedTimestampSeconds,4.2);
+ assert.deepEqual(r.videoFrameAnalyses[0].visualChanges,['edge changes']);
+ assert.equal(r.visualRegions.find((region)=>region.id==='aligned').timestampSeconds,4);
+ assert.equal(r.visualRegions.some((region)=>region.id==='unmatched'),false);
+ assert.equal(r.visualRegions.find((region)=>region.id==='untimed').timestampSeconds,null);
+});

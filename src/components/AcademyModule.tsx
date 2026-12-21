@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { recordLearningActivity } from '../lib/learningTracking';
 import { ActiveTab, AcademyArticle } from '../types';
 import { ACADEMY_ARTICLES } from '../data/academyData';
@@ -25,6 +25,32 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeArticle, setActiveArticle] = useState<AcademyArticle | null>(null);
   const [completedArticles, setCompletedArticles] = useState<Record<string, boolean>>({});
+  const [learningProgress, setLearningProgress] = useState<{
+    lessonsCompleted: number; scenariosCompleted: number; totalActivities: number;
+    averageScore: number | null;
+  } | null>(null);
+  const [progressLoading, setProgressLoading] = useState(true);
+  const [earnedAchievements, setEarnedAchievements] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/learning/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'Không tải được tiến trình');
+        return data;
+      })
+      .then((data) => {
+        if (!active || !data.progress) return;
+        setLearningProgress(data.progress);
+        const completedKeys = Array.isArray(data.completedLessonKeys) ? data.completedLessonKeys : [];
+        setCompletedArticles(Object.fromEntries(completedKeys.map((key: string) => [key, true])));
+        setEarnedAchievements(Array.isArray(data.achievements) ? data.achievements.map((item: any) => String(item.code)) : []);
+      })
+      .catch(() => { if (active) setLearningProgress(null); })
+      .finally(() => { if (active) setProgressLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const openArticle = (article: AcademyArticle) => {
     setActiveArticle(article);
@@ -79,6 +105,54 @@ export const AcademyModule: React.FC<AcademyModuleProps> = ({ onTabChange }) => 
           Hệ thống bài học, cẩm nang phòng tránh rủi ro và các chỉ dẫn khoa học được thiết kế ngắn gọn, trực quan, phù hợp với lứa tuổi trung học cơ sở và phụ huynh.
         </p>
       </div>
+
+      {/* Database-backed progress for this anonymous browser identity. */}
+      <section className="df-learning-progress-panel rounded-2xl border border-[#55DDF2]/20 bg-[linear-gradient(125deg,rgba(18,43,68,.95),rgba(10,24,42,.96))] p-4 sm:p-5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <p className="text-[10px] font-bold tracking-[.16em] text-[#76deee] uppercase">Learning journey</p>
+            <h2 className="text-base font-extrabold text-white mt-1">Tiến trình học tập của bạn</h2>
+          </div>
+          <span className="text-[10px] text-slate-400 border border-slate-700 rounded-full px-3 py-1">
+            {progressLoading ? 'Đang đồng bộ...' : learningProgress ? 'Đã đồng bộ dữ liệu' : 'Chưa có dữ liệu'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {[
+            { label: 'Bài học hoàn thành', value: learningProgress?.lessonsCompleted ?? 0, suffix: '' },
+            { label: 'Tình huống vượt qua', value: learningProgress?.scenariosCompleted ?? 0, suffix: '' },
+            { label: 'Hoạt động đã ghi nhận', value: learningProgress?.totalActivities ?? 0, suffix: '' },
+            { label: 'Điểm trung bình', value: learningProgress?.averageScore == null ? '—' : Math.round(learningProgress.averageScore), suffix: learningProgress?.averageScore == null ? '' : '/100' },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-white/10 bg-[#07172a]/70 p-3">
+              <div className="text-xl sm:text-2xl font-black text-white tabular-nums">{item.value}{item.suffix}</div>
+              <div className="text-[10px] leading-snug text-slate-400 mt-1">{item.label}</div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 pt-3 border-t border-white/10">
+          <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400 mb-2">Huy hiệu đã mở khóa ({earnedAchievements.length})</p>
+          {earnedAchievements.length ? (
+            <div className="flex flex-wrap gap-2">
+              {earnedAchievements.map((code) => (
+                <span key={code} className="inline-flex items-center rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-[10px] font-semibold text-amber-100">
+                  ✦ {({
+                    first_activity: 'Bắt đầu hành trình',
+                    first_lesson: 'Bài học đầu tiên',
+                    first_scenario: 'Vượt qua tình huống',
+                    five_activities: 'Chăm chỉ luyện tập',
+                    three_lessons: 'Học viên kiên trì',
+                    score_80: 'Kỹ năng vững vàng',
+                  } as Record<string, string>)[code] || 'Huy hiệu học tập'}
+                </span>
+              ))}
+            </div>
+          ) : <p className="text-[10px] text-slate-500">Hoàn thành bài học hoặc tình huống đầu tiên để mở khóa huy hiệu.</p>}
+        </div>
+        <p className="text-[10px] text-slate-500 mt-3">
+          Tiến trình được lưu bằng mã trình duyệt ẩn danh; không gửi nội dung bài học, tin nhắn hoặc dữ liệu cá nhân.
+        </p>
+      </section>
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
