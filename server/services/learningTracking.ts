@@ -70,7 +70,7 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
     const completionStatus = String(body.completionStatus || 'in_progress') as CompletionStatus;
     const assessmentResult = String(body.assessmentResult || 'not_scored') as AssessmentResult;
     const score = parseAssessmentNumber(body.score);
-    const maxScore = parseAssessmentNumber(body.maxScore ?? 100);
+    const maxScore = score === null ? null : parseAssessmentNumber(body.maxScore ?? 100);
 
     if (!ACTIVITY_TYPES.has(activityType) || !activityKey || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(activityKey)) {
       throw new Error('INVALID_LEARNING_ACTIVITY');
@@ -210,7 +210,6 @@ export function createLearningTracking({ dbPool, ensureDatabase }: Dependencies)
            COUNT(*) FILTER (WHERE completion_status = 'failed')::int AS failed,
            AVG(CASE WHEN assessment_score IS NOT NULL AND assessment_max_score > 0
              THEN assessment_score * 100.0 / assessment_max_score END) AS average_score,
-           COUNT(DISTINCT (visitor_hash, achievement_code))::int AS unused_achievement_count
          FROM learning_records
          WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
         [days],
