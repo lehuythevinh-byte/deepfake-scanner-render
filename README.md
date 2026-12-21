@@ -68,7 +68,7 @@ Phần kiểm tra 300 cụm từ, trích xuất số tiền và phép tính củ
 
 New public accounts must verify ownership of their mailbox before login is allowed. The backend checks email syntax and domain DNS mail routing, rejects a configurable list of known disposable mailbox domains, sends a single-use verification link with a 30-minute expiry, and stores only the SHA-256 token hash. Opening the link displays a confirmation page; the user must explicitly submit the confirmation form, preventing mail security scanners from consuming the token accidentally. Existing accounts are grandfathered as verified by migration `008_verified_email_auth.sql`; the environment-configured admin is also kept verified.
 
-Registration requires a 12–128 character password, rejects common/obviously repetitive passwords and passwords containing the email name, compares a confirmation field in the UI, and does not create an authenticated session until verification. Login is rate-limited and temporarily locks an account after five consecutive password failures. Existing sessions retain their current cookie format and expiry.
+Registration initially asks only for an email and optional display name. The password is not selected or stored by the person initiating the registration: after opening the single-use mailbox link, the mailbox owner creates and confirms a 12–128 character password on the verification page. The backend rejects common/obviously repetitive passwords and passwords containing the email name, and creates no authenticated session until this step is complete. This reduces pre-account-hijacking risk from someone registering another person's email with an attacker-chosen password. Login is rate-limited and temporarily locks an account after five consecutive password failures. Existing sessions retain their current cookie format and expiry.
 
 To enable email delivery on Render, configure these Environment variables (never commit their values):
 - `RESEND_API_KEY`: API key from [Resend](https://resend.com/api-keys).
@@ -76,7 +76,7 @@ To enable email delivery on Render, configure these Environment variables (never
 - `APP_BASE_URL`: exact HTTPS site origin, e.g. `https://deepfake-scanner-safety-center.onrender.com`.
 - `DISPOSABLE_EMAIL_DOMAINS`: optional comma-separated additions to the built-in disposable-domain blocklist.
 
-Without these three required email-delivery settings, existing verified accounts can still log in, but new registrations fail closed and no pending account is created. A successful registration returns a message to check the inbox; if an unverified user needs another link, they can submit the same email and password again after the 60-second resend cooldown. The application uses Resend's `POST https://api.resend.com/emails` API.
+Without these three required email-delivery settings, existing verified accounts can still log in, but new registrations fail closed and no pending account is created. A successful registration returns a message to check the inbox; if an unverified user needs another link, they can submit the same email again after the 60-second resend cooldown. The application uses Resend's `POST https://api.resend.com/emails` API.
 
 The built-in disposable-domain list is a deterrent, not an exhaustive global list. Mailbox ownership is established by the single-use confirmation link, not by DNS checks alone.
 
