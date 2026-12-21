@@ -66,7 +66,7 @@ test('SafeBot report projection degrades incomplete and malformed fields to expl
     videoEvidence: { sampledFrameCount: 900, frames: [{ timestampSeconds: 900, aiGeneratedScore: 3 }] },
   });
   assert.equal(context.scanMode, 'unknown');
-  assert.equal(context.overallStatus, 'inconclusive');
+  assert.equal(context.overallStatus, 'unknown');
   assert.equal(context.evidenceCoverage, 'insufficient');
   assert.equal(context.detectorScores.aiGenerated, null);
   assert.equal(context.evidenceAgreement[0].relation, 'insufficient_data');
