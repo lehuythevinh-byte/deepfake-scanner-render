@@ -24,7 +24,7 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
   const selectedGuide = EMERGENCY_GUIDES.find((g) => g.id === activeGuideId) || EMERGENCY_GUIDES[0];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="df-module-page df-emergency-page max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       {/* Critical Alert Header */}
       <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-[#CF5B65]/20 via-[#172941] to-[#101C32] border border-[#CF5B65]/40 space-y-3">
         <div className="flex items-center gap-2 text-xs font-bold text-[#CF5B65] uppercase tracking-wider font-mono">
