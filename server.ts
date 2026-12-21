@@ -982,13 +982,13 @@ async function ensureDatabase(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
-      await dbPool.query(\`
+      await dbPool.query(`
         ALTER TABLE app_users
           ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ,
           ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0,
           ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ
-      \`);
-      await dbPool.query(\`
+      `);
+      await dbPool.query(`
         CREATE TABLE IF NOT EXISTS auth_email_tokens (
           user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
           purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'password_reset')),
@@ -1001,7 +1001,7 @@ async function ensureDatabase(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           PRIMARY KEY (user_id, purpose)
         )
-      \`);
+      `);
       await dbPool.query('CREATE INDEX IF NOT EXISTS idx_auth_email_tokens_expires ON auth_email_tokens(expires_at)');
       await dbPool.query(`
         CREATE TABLE IF NOT EXISTS app_sessions (
@@ -1391,7 +1391,7 @@ async function issueVerificationToken(userId: string): Promise<string | null> {
   if (!dbPool) throw new Error('DATABASE_NOT_CONFIGURED');
   const token = randomBytes(32).toString('hex');
   const result = await dbPool.query(
-    \`INSERT INTO auth_email_tokens(user_id, purpose, token_hash, expires_at, sent_at, consumed_at, attempt_count, created_at, updated_at)
+    `INSERT INTO auth_email_tokens(user_id, purpose, token_hash, expires_at, sent_at, consumed_at, attempt_count, created_at, updated_at)
      VALUES($1, 'verify_email', $2, NOW() + INTERVAL '30 minutes', NOW(), NULL, 0, NOW(), NOW())
      ON CONFLICT(user_id, purpose) DO UPDATE SET
        token_hash = EXCLUDED.token_hash,
@@ -1402,7 +1402,7 @@ async function issueVerificationToken(userId: string): Promise<string | null> {
        updated_at = NOW()
      WHERE auth_email_tokens.consumed_at IS NOT NULL
         OR auth_email_tokens.sent_at <= NOW() - INTERVAL '60 seconds'
-     RETURNING user_id\`,
+     RETURNING user_id`,
     [userId, hashToken(token)],
   );
   return result.rowCount ? token : null;
@@ -1474,9 +1474,9 @@ app.post('/api/auth/register', sameOriginOnly, authRegistrationLimiter, authRate
     } else {
       const passwordHash = await hashPassword(password);
       const created = await dbPool.query(
-        \`INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at)
+        `INSERT INTO app_users(email, display_name, password_hash, role, status, email_verified_at)
          VALUES($1, $2, $3, 'user', 'active', NULL)
-         RETURNING id\`,
+         RETURNING id`,
         [email, displayName || email.split('@')[0], passwordHash],
       );
       userId = String(created.rows[0].id);
@@ -1602,10 +1602,10 @@ app.post('/api/auth/login', sameOriginOnly, authLoginLimiter, authRateLimit, asy
       const failures = Number(row.failed_login_attempts || 0) + 1;
       const locked = failures >= 5;
       await dbPool.query(
-        \`UPDATE app_users
+        `UPDATE app_users
          SET failed_login_attempts = $2,
              locked_until = CASE WHEN $3 THEN NOW() + INTERVAL '15 minutes' ELSE NULL END
-         WHERE id = $1\`,
+         WHERE id = $1`,
         [row.id, locked ? 0 : failures, locked],
       );
       if (locked) {
