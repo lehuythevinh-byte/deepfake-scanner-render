@@ -12,12 +12,23 @@ import {
   HelpCircle, 
   AlertCircle,
   RefreshCw,
-  ExternalLink
+  ExternalLink,
+  Download,
+  FileSearch
 } from 'lucide-react';
 
 interface SafeBotModuleProps {
   onTabChange: (tab: ActiveTab) => void;
   aiConfigured: boolean | null;
+}
+
+interface SafeBotReportChoice {
+  reportId: string;
+  scanMode: string;
+  createdAt: string;
+  status: string;
+  riskLevel: string;
+  summaryLabel: string;
 }
 
 export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiConfigured }) => {
@@ -31,12 +42,33 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
   ]);
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [availableReports, setAvailableReports] = useState<SafeBotReportChoice[]>([]);
+  const [reportsLoading, setReportsLoading] = useState<boolean>(true);
+  const [reportsError, setReportsError] = useState<string>('');
+  const [selectedReportId, setSelectedReportId] = useState<string>('');
+  const [reportConsent, setReportConsent] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  useEffect(() => {
+    let active = true;
+    setReportsLoading(true);
+    fetch('/api/chat/reports', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) throw new Error(data.message || 'Không tải được báo cáo.');
+        if (active) setAvailableReports(Array.isArray(data.reports) ? data.reports : []);
+      })
+      .catch((error: any) => {
+        if (active) setReportsError(error?.message || 'Không tải được danh sách báo cáo.');
+      })
+      .finally(() => { if (active) setReportsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const quickPrompts = [
     { text: 'Làm gì khi có tin nhắn giọng mẹ nhờ chuyển tiền gấp?', key: 'money_scam' },
@@ -62,15 +94,18 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
     setIsLoading(true);
 
     try {
-      // Check if AI endpoint is available
+      // The report ID is only sent after a separate, explicit consent toggle.
+      const approvedReportId = selectedReportId && reportConsent ? selectedReportId : undefined;
       const response = await fetch('/api/chat', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: [...messages, userMessage].map((m) => ({
             role: m.role,
             content: m.content,
           })),
+          ...(approvedReportId ? { attachedReportId: approvedReportId } : {}),
         }),
       });
 
@@ -82,6 +117,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
           role: 'assistant',
           content: data.reply,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          ...(data.attachedReport?.reportId ? { reportReference: data.attachedReport.reportId } : {}),
         };
         setMessages((prev) => [...prev, botReply]);
       } else {
@@ -108,6 +144,9 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
   };
 
   const handleClearChat = () => {
+    setReportConsent(false);
+    setSelectedReportId('');
+    setInputPrompt('');
     setMessages([
       {
         id: 'welcome',
@@ -117,6 +156,22 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       },
     ]);
   };
+
+  const handleExportChat = () => {
+    const transcript = messages.map((message) =>
+      '[' + message.timestamp + '] ' + (message.role === 'assistant' ? 'SafeBot' : 'Bạn') + ': ' + message.content
+      + (message.reportReference ? '\n(Tham chiếu báo cáo: ' + message.reportReference + ')' : '')
+    ).join('\n\n');
+    const blob = new Blob([transcript], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'safebot-session-' + new Date().toISOString().slice(0, 10) + '.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const reportModeLabel = (mode: string) => mode === 'video_frame' ? 'Video' : mode === 'message_scam' ? 'Tin nhắn' : mode === 'link_scan' ? 'Liên kết' : 'Ảnh';
 
   return (
     <div className="df-module-page df-safebot-page df-safebot-workspace max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -145,14 +200,24 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
           <span className="df-bot-spark spark-one" /><span className="df-bot-spark spark-two" />
           <span className="df-bot-stage-caption">SAFE ASSISTANT</span>
         </div>
-        <button
-          onClick={handleClearChat}
-          className="df-safebot-clear-btn p-2 rounded-xl bg-[#172941] text-slate-400 hover:text-[#CF5B65] hover:bg-[#CF5B65]/10 border border-slate-700 transition-colors text-xs flex items-center gap-1.5"
-          title="Xóa lịch sử trò chuyện"
-        >
-          <Trash2 className="w-4 h-4" />
-          <span className="hidden sm:inline">Làm mới hội thoại</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            onClick={handleExportChat}
+            className="p-2 rounded-xl bg-[#172941] text-slate-300 hover:text-white border border-slate-700 transition-colors text-xs flex items-center gap-1.5"
+            title="Xuất hội thoại về thiết bị"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Xuất chat</span>
+          </button>
+          <button
+            onClick={handleClearChat}
+            className="df-safebot-clear-btn p-2 rounded-xl bg-[#172941] text-slate-400 hover:text-[#CF5B65] hover:bg-[#CF5B65]/10 border border-slate-700 transition-colors text-xs flex items-center gap-1.5"
+            title="Xóa hội thoại hiện tại"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Xóa phiên</span>
+          </button>
+        </div>
       </div>
 
       {aiConfigured === false && (
@@ -160,6 +225,62 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
           <strong>Claude API chưa được cấu hình.</strong> SafeBot sẽ không dùng câu trả lời soạn sẵn thay cho AI. Hãy cấu hình ANTHROPIC_API_KEY trên máy chủ để bật trợ lý.
         </div>
       )}
+
+      <section className="df-safebot-report-context rounded-2xl border border-cyan-300/20 bg-[#0c1b2d] p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <FileSearch className="w-4 h-4 text-cyan-300" />
+          <div>
+            <h2 className="text-xs font-bold text-white">Cho SafeBot tham chiếu báo cáo giám định</h2>
+            <p className="text-[10px] text-slate-400">Tùy chọn · SafeBot không tự truy cập lịch sử nếu bạn chưa chọn và đồng ý.</p>
+          </div>
+        </div>
+        <select
+          value={selectedReportId}
+          onChange={(event) => {
+            setSelectedReportId(event.target.value);
+            setReportConsent(false);
+            setMessages([{
+              id: 'welcome-' + Date.now(),
+              role: 'assistant',
+              content: event.target.value
+                ? 'Đã chọn báo cáo. Hãy bật đồng ý gửi phần tóm tắt bằng chứng đã lọc trước khi đặt câu hỏi.'
+                : 'SafeBot không đính kèm báo cáo nào trong phiên này.',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            }]);
+          }}
+          disabled={reportsLoading || availableReports.length === 0}
+          className="w-full rounded-xl border border-slate-700 bg-[#101c2d] px-3 py-2 text-xs text-white focus:border-cyan-300/60 focus:outline-none"
+        >
+          <option value="">Không đính kèm báo cáo</option>
+          {availableReports.map((report) => (
+            <option key={report.reportId} value={report.reportId}>
+              {report.reportId} · {reportModeLabel(report.scanMode)} · {new Date(report.createdAt).toLocaleString('vi-VN')} · {report.summaryLabel}
+            </option>
+          ))}
+        </select>
+        {reportsLoading && <p className="text-[10px] text-slate-400">Đang tải danh sách báo cáo thuộc tài khoản...</p>}
+        {reportsError && <p role="alert" className="text-[10px] text-rose-300">{reportsError}</p>}
+        {!reportsLoading && !reportsError && availableReports.length === 0 && (
+          <p className="text-[10px] text-slate-400">Chưa có báo cáo ảnh, video hoặc tin nhắn được lưu trong tài khoản. Hãy thực hiện một lượt quét và đăng nhập để lưu lịch sử.</p>
+        )}
+        {selectedReportId && (
+          <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-cyan-300/15 bg-cyan-300/[.04] p-3">
+            <input
+              type="checkbox"
+              checked={reportConsent}
+              onChange={(event) => setReportConsent(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-cyan-300"
+            />
+            <span className="text-[10px] leading-relaxed text-slate-200">
+              Tôi đồng ý gửi chỉ phần tóm tắt bằng chứng đã lọc của báo cáo {selectedReportId} đến Claude cùng câu hỏi trong phiên này. Không gửi ảnh/video gốc, OCR thô, đường dẫn, tên tệp hoặc thông tin nhận diện cá nhân.
+            </span>
+          </label>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[9px] text-slate-500">
+          <span>Hội thoại chỉ nằm trong phiên trình duyệt hiện tại, không được lưu thành lịch sử chat trên máy chủ.</span>
+          <span>{reportConsent && selectedReportId ? 'Đính kèm đã được bật' : 'Chưa gửi báo cáo'}</span>
+        </div>
+      </section>
 
       {/* Suggested Quick Prompts */}
       <div className="df-safebot-prompts space-y-2">
@@ -208,6 +329,11 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
                   : 'bg-[#55DDF2] text-[#101C32] font-medium rounded-tr-sm'
               }`}>
                 <div className="whitespace-pre-line">{msg.content}</div>
+                {msg.reportReference && (
+                  <div className="mt-2 inline-flex items-center gap-1 rounded-md border border-cyan-300/20 bg-cyan-300/[.06] px-2 py-1 text-[9px] text-cyan-100">
+                    <FileSearch className="h-3 w-3" /> Đã tham chiếu {msg.reportReference}
+                  </div>
+                )}
                 <div className={`text-[10px] pt-1 flex items-center justify-between ${
                   isBot ? 'text-slate-400 border-t border-slate-700/40' : 'text-slate-700'
                 }`}>
