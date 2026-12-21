@@ -32,7 +32,7 @@ const MORE = [
 
 const Brand: React.FC<{ onClick: () => void; siteConfig?: SiteConfig }> = ({ onClick, siteConfig = DEFAULT_SITE_CONFIG }) => (
   <button onClick={onClick} className="flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2] rounded-lg">
-    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#55DDF2]/25 to-[#0b1426] border border-[#55DDF2]/40 flex items-center justify-center text-[#55DDF2] group-hover:border-[#55DDF2] transition-colors">
+    <div className="df-brand-mark w-10 h-10 rounded-2xl bg-gradient-to-br from-[#55DDF2]/25 to-[#0b1426] border border-[#55DDF2]/40 flex items-center justify-center text-[#55DDF2] group-hover:border-[#55DDF2] transition-colors">
       <ShieldAlert className="w-5 h-5" />
     </div>
     <div className="leading-tight">
@@ -57,13 +57,25 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
   }, []);
 
   const go = (tab: ActiveTab) => { onTabChange(tab); setMobileOpen(false); setMoreOpen(false); };
-  const shell = 'sticky top-0 z-50 border-b border-white/5 bg-[#070d1a]/80 backdrop-blur-xl';
+  const shell = 'df-site-header sticky top-0 z-50 border-b border-white/10 bg-[#070d1a]/80 backdrop-blur-2xl';
 
   if (!inApp) {
     return (
       <header className={shell}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <Brand onClick={() => go('home')} siteConfig={siteConfig} />
+          <nav className="hidden md:flex items-center gap-1" aria-label="Khám phá nền tảng">
+            {([
+              ['features', 'Tính năng'],
+              ['how-it-works', 'Cách hoạt động'],
+              ['safety-guide', 'Cẩm nang'],
+            ] as const).map(([tab, label]) => (
+              <button key={tab} onClick={() => go(tab)} aria-current={activeTab === tab ? 'page' : undefined}
+                className={"rounded-xl px-3 py-2 text-xs font-semibold transition-colors " + (activeTab === tab ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white')}>
+                {label}
+              </button>
+            ))}
+          </nav>
           <div className="flex items-center gap-2 sm:gap-3">
             {authLoading ? null : currentUser ? (
               <>
@@ -71,8 +83,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
               </>
             ) : (
               <>
-                <button onClick={() => go('login')} className="px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold text-slate-200 hover:text-white hover:bg-white/5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2]">Đăng nhập</button>
-                <button onClick={() => go('register')} style={{ backgroundColor: siteConfig.accentColor }} className="px-3 sm:px-4 py-2 rounded-lg text-[#08121f] text-sm font-bold hover:brightness-110 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white whitespace-nowrap">Tạo tài khoản</button>
+                <button onClick={() => go('login')} className="rounded-xl px-3 sm:px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#55DDF2]">Đăng nhập</button>
+                <button onClick={() => go('register')} style={{ backgroundColor: siteConfig.accentColor }} className="rounded-xl px-4 sm:px-5 py-2.5 text-[#08121f] text-sm font-extrabold shadow-lg shadow-cyan-500/10 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white whitespace-nowrap">Tạo tài khoản</button>
               </>
             )}
           </div>
