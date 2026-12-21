@@ -12,6 +12,8 @@ import { hasUsableClaudeMediaAnalysis, keepGroundedQuotes, combineMediaVerdict }
 import { hasSightengineCredentials, analyzeSightengineImage, analyzeSightengineVideo, buildSightengineAuthenticity, buildForensicComparison } from './server/services/sightengine.mjs';
 import { normalizeContextIntelligence } from './server/services/contextIntelligence.mjs';
 import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs';
+import { buildEvidenceAgreement } from './server/services/evidenceAgreementCore.mjs';
+import { buildSampledVideoDetectorResult } from './server/services/sampledVideoDetector.mjs';
 import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot } from './server/services/mediaPrivacyCore.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
@@ -37,6 +39,8 @@ app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+const MAX_ASYNC_VIDEO_BYTES = 18 * 1024 * 1024;
+const MAX_ASYNC_VIDEO_DURATION_SECONDS = 600;
 const ALLOWED_VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/webm']);
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const ALLOWED_SCAN_MODES = new Set(['image', 'message_scam', 'video_frame']);
@@ -1253,7 +1257,7 @@ async function recordScanAudit(
 ): Promise<void> {
   if (!dbPool || !hasSessionCookie(req)) return;
   try {
-    const user = await getRequestUser(req);
+    const user = (req as any).authUser || await getRequestUser(req);
     if (!user) return;
     await dbPool.query(
       "INSERT INTO scan_audit(user_id, scan_mode, engine, model, duration_ms, report_id, status, risk_level, summary_label, file_name, forensics_json) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)",
@@ -1267,6 +1271,97 @@ async function recordScanAudit(
     console.warn('[AdminAudit] Unable to record scan metadata:', String(error?.message || error).slice(0, 160));
   }
 }
+
+const mediaJobPayloads = new Map<string, { body: any; cookie: string }>();
+const mediaJobQueue: string[] = [];
+let mediaJobWorkerRunning = false;
+
+async function updateMediaJobProgress(jobId: string, progress: number, stage: string, processedFrameCount?: number): Promise<void> {
+  if (!dbPool || !/^[a-f0-9]{32}$/i.test(jobId)) return;
+  try {
+    await dbPool.query(
+      `UPDATE media_analysis_jobs
+       SET progress = GREATEST(progress, $2), stage = $3,
+           processed_frame_count = COALESCE($4, processed_frame_count), updated_at = NOW()
+       WHERE id = $1 AND status = 'running'`,
+      [jobId, Math.max(0, Math.min(99, Math.round(progress))), String(stage).slice(0, 120),
+       Number.isInteger(processedFrameCount) ? processedFrameCount : null],
+    );
+  } catch (error: any) {
+    console.warn('[MediaJob] Progress update failed:', String(error?.message || error).slice(0, 120));
+  }
+}
+
+async function pumpMediaAnalysisJobs(): Promise<void> {
+  if (mediaJobWorkerRunning) return;
+  const jobId = mediaJobQueue.shift();
+  if (!jobId) return;
+  const payload = mediaJobPayloads.get(jobId);
+  if (!payload) {
+    setImmediate(() => { void pumpMediaAnalysisJobs(); });
+    return;
+  }
+  mediaJobWorkerRunning = true;
+  try {
+    await ensureDatabase();
+    await dbPool!.query(
+      "UPDATE media_analysis_jobs SET status = 'running', progress = 5, stage = 'Đang khởi tạo worker', started_at = COALESCE(started_at, NOW()), updated_at = NOW() WHERE id = $1 AND status = 'queued'",
+      [jobId],
+    );
+    const upstream = await fetch('http://127.0.0.1:' + PORT + '/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: payload.cookie },
+      body: JSON.stringify({ ...payload.body, asyncVideoWorker: true, asyncMediaJobId: jobId }),
+      signal: AbortSignal.timeout(15 * 60 * 1000),
+    });
+    const result: any = await upstream.json().catch(() => ({}));
+    if (!upstream.ok || !result?.success || !result?.data) {
+      const error = new Error(String(result?.message || 'Không hoàn thành được giám định video.'));
+      (error as any).code = String(result?.error || 'VIDEO_ANALYSIS_FAILED');
+      throw error;
+    }
+    await dbPool!.query(
+      `UPDATE media_analysis_jobs
+       SET status = 'completed', progress = 100, stage = 'Hoàn tất',
+           processed_frame_count = sampled_frame_count, report_id = $2,
+           result_json = $3::jsonb, error_code = NULL, error_message = NULL,
+           completed_at = NOW(), updated_at = NOW(), expires_at = NOW() + INTERVAL '24 hours'
+       WHERE id = $1`,
+      [jobId, String(result.reportId || result.data.reportId || ''), JSON.stringify(result)],
+    );
+  } catch (error: any) {
+    const safeCode = String(error?.code || 'VIDEO_ANALYSIS_FAILED').replace(/[^A-Z0-9_]/gi, '').slice(0, 80);
+    const safeMessage = String(error?.message || 'Không thể hoàn thành giám định video.').slice(0, 500);
+    if (dbPool) await dbPool.query(
+      `UPDATE media_analysis_jobs
+       SET status = 'failed', stage = 'Thất bại', error_code = $2, error_message = $3,
+           updated_at = NOW(), completed_at = NOW(), expires_at = NOW() + INTERVAL '24 hours'
+       WHERE id = $1`,
+      [jobId, safeCode, safeMessage],
+    ).catch(() => undefined);
+    console.warn('[MediaJob] Processing failed:', JSON.stringify({ jobId, code: safeCode }));
+  } finally {
+    mediaJobPayloads.delete(jobId);
+    mediaJobWorkerRunning = false;
+    setImmediate(() => { void pumpMediaAnalysisJobs(); });
+  }
+}
+
+const mediaJobMaintenanceTimer = setInterval(() => {
+  if (!dbPool) return;
+  void (async () => {
+    try {
+      await dbPool!.query(
+        "UPDATE media_analysis_jobs SET status = 'failed', stage = 'Job quá thời hạn xử lý', error_code = 'JOB_STALE', error_message = 'Job đã không có cập nhật quá 30 phút. Vui lòng gửi lại video.', completed_at = NOW(), updated_at = NOW() WHERE status IN ('queued','running') AND updated_at < NOW() - INTERVAL '30 minutes'",
+      );
+      await dbPool!.query("UPDATE media_analysis_jobs SET result_json = NULL WHERE expires_at < NOW() AND result_json IS NOT NULL");
+      await dbPool!.query("DELETE FROM media_analysis_jobs WHERE expires_at < NOW() - INTERVAL '7 days'");
+    } catch (error: any) {
+      console.warn('[MediaJob] Retention cleanup failed:', String(error?.message || error).slice(0, 120));
+    }
+  })();
+}, 60 * 60 * 1000);
+(mediaJobMaintenanceTimer as any).unref?.();
 
 // Auth API. Passwords are scrypt-hashed; browser sessions are opaque, random, HttpOnly cookies.
 app.get('/api/auth/me', async (req, res) => {
@@ -2877,9 +2972,30 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
     videoMimeType,
     videoDurationSeconds,
     videoFrames,
+    asyncVideoWorker = false,
+    asyncMediaJobId = '',
     contextualNotes = '',
     messageData 
   } = req.body || {};
+
+  if (asyncVideoWorker === true) {
+    const jobId = String(asyncMediaJobId || '');
+    const user = (req as any).authUser;
+    if (!/^[a-f0-9]{32}$/i.test(jobId) || !user?.id || !dbPool) {
+      return res.status(403).json({ error: 'VIDEO_WORKER_FORBIDDEN', message: 'Không được phép gọi trực tiếp worker video.' });
+    }
+    try {
+      const authorizedJob = await dbPool.query(
+        "SELECT id FROM media_analysis_jobs WHERE id = $1 AND user_id = $2 AND status = 'running' LIMIT 1",
+        [jobId, user.id],
+      );
+      if (!authorizedJob.rows[0]) {
+        return res.status(403).json({ error: 'VIDEO_WORKER_FORBIDDEN', message: 'Job không thuộc tài khoản hiện tại hoặc chưa được worker kích hoạt.' });
+      }
+    } catch {
+      return res.status(503).json({ error: 'VIDEO_WORKER_UNAVAILABLE', message: 'Không xác minh được quyền xử lý video.' });
+    }
+  }
 
   if (typeof scanMode !== 'string' || !ALLOWED_SCAN_MODES.has(scanMode)) {
     return res.status(400).json({ error: 'INVALID_SCAN_MODE', message: 'Chế độ phân tích không hợp lệ.' });
@@ -2947,13 +3063,18 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
       return res.status(400).json({ error: 'VIDEO_MIME_MISMATCH', message: 'Định dạng video khai báo không khớp dữ liệu video.' });
     }
     const duration = Number(videoDurationSeconds);
-    if (!Number.isFinite(duration) || duration <= 0 || duration >= 60) {
-      return res.status(422).json({ error: 'VIDEO_DURATION_UNSUPPORTED', message: 'Phiên bản này quét video ngắn dưới 60 giây. Video dài hơn cần luồng xử lý bất đồng bộ.' });
+    const maxDuration = asyncVideoWorker === true ? MAX_ASYNC_VIDEO_DURATION_SECONDS : 60;
+    if (!Number.isFinite(duration) || duration <= 0 || duration > maxDuration
+      || (asyncVideoWorker !== true && duration >= 60)
+      || (asyncVideoWorker === true && duration <= 60)) {
+      return res.status(422).json({ error: 'VIDEO_DURATION_UNSUPPORTED', message: asyncVideoWorker === true
+        ? 'Luồng bất đồng bộ hỗ trợ video dài hơn 60 giây và tối đa 10 phút.'
+        : 'Video từ 60 giây trở lên cần dùng luồng xử lý bất đồng bộ.' });
     }
     const frameValidation = validateVideoFramePayloads(videoFrames, duration, {
-      maxFrameBytes: 5 * 1024 * 1024,
-      maxTotalBytes: 8 * 1024 * 1024,
-      maxFrameCount: 5,
+      maxFrameBytes: asyncVideoWorker === true ? Math.floor(1.5 * 1024 * 1024) : 5 * 1024 * 1024,
+      maxTotalBytes: asyncVideoWorker === true ? 8 * 1024 * 1024 : 8 * 1024 * 1024,
+      maxFrameCount: asyncVideoWorker === true ? 12 : 5,
       maxDimension: 8192,
       maxPixels: 40_000_000,
     });
@@ -2963,6 +3084,9 @@ app.post('/api/scan', authRequired, scanRateLimiter, async (req, res) => {
         message: 'Một hoặc nhiều khung hình video bị lỗi, sai định dạng hoặc có timestamp không hợp lệ. Hãy tải lại video.',
         details: frameValidation.errors,
       });
+    }
+    if (asyncVideoWorker === true && typeof asyncMediaJobId === 'string' && /^[a-f0-9]{32}$/i.test(asyncMediaJobId)) {
+      await updateMediaJobProgress(asyncMediaJobId, 18, 'Đã xác thực video và khung hình mẫu');
     }
   }
 
@@ -3450,12 +3574,36 @@ ${JSON.stringify(analysisEvidence)}`;
       if (!hasSightengineCredentials()) return { status: 'not_configured' as const, message: 'Chưa cấu hình Sightengine API credentials trên Render.' };
       try {
         if (hasVideo) {
+          const timeoutMs = parseBoundedTimeout(process.env.SIGHTENGINE_TIMEOUT_MS, 120000, 15000, 180000);
+          if (asyncVideoWorker === true) {
+            const outcomes: any[] = [];
+            for (let offset = 0; offset < videoFrames.length; offset += 3) {
+              const batch = await Promise.all(videoFrames.slice(offset, offset + 3).map(async (frame: any, batchIndex: number) => {
+                const dataUri = String(frame?.imageDataUri || '');
+                const match = dataUri.match(/^data:([^;,]+);base64,/i);
+                const frameMime = String(match?.[1] || 'image/jpeg').toLowerCase();
+                const cleanFrame = dataUri.replace(/^data:[^;]+;base64,/i, '');
+                try {
+                  if (!ALLOWED_IMAGE_MIME_TYPES.has(frameMime) || !isValidBase64Payload(cleanFrame)) throw new Error('INVALID_VIDEO_SAMPLE');
+                  return await analyzeSightengineImage({
+                    buffer: Buffer.from(cleanFrame, 'base64'), mimeType: frameMime,
+                    fileName: 'video-sample-' + (offset + batchIndex + 1) + '.jpg', timeoutMs,
+                  });
+                } catch (error: any) {
+                  return { status: 'failed', requestId: null, message: String(error?.code || error?.message || 'SIGHTENGINE_FRAME_FAILED').slice(0, 100) };
+                }
+              }));
+              outcomes.push(...batch);
+              if (typeof asyncMediaJobId === 'string' && /^[a-f0-9]{32}$/i.test(asyncMediaJobId)) {
+                await updateMediaJobProgress(asyncMediaJobId, 25 + Math.round(45 * outcomes.length / Math.max(1, videoFrames.length)),
+                  'Sightengine đang kiểm tra từng khung hình mẫu', outcomes.length);
+              }
+            }
+            return buildSampledVideoDetectorResult(videoFrames, outcomes);
+          }
           return await analyzeSightengineVideo({
-            buffer: Buffer.from(normalizedVideoBase64, 'base64'),
-            mimeType: String(videoMimeType),
-            fileName: String(fileName || 'uploaded-video'),
-            intervalSeconds: 1,
-            timeoutMs: parseBoundedTimeout(process.env.SIGHTENGINE_TIMEOUT_MS, 120000, 15000, 180000),
+            buffer: Buffer.from(normalizedVideoBase64, 'base64'), mimeType: String(videoMimeType),
+            fileName: String(fileName || 'uploaded-video'), intervalSeconds: 1, timeoutMs,
           });
         }
         const cleanImage = imageBase64.replace(/^data:[^;]+;base64,/i, '');
@@ -3495,6 +3643,9 @@ ${JSON.stringify(analysisEvidence)}`;
       sightenginePromise,
     ]);
     const generated = claudeOutcome.ok ? claudeOutcome.value : null;
+    if (asyncVideoWorker === true && typeof asyncMediaJobId === 'string' && /^[a-f0-9]{32}$/i.test(asyncMediaJobId)) {
+      await updateMediaJobProgress(asyncMediaJobId, 78, 'Đã nhận phản hồi hai engine; đang chuẩn hóa bằng chứng');
+    }
     let parsedData: any = {};
     if (generated?.text) {
       try {
@@ -3598,6 +3749,14 @@ ${JSON.stringify(analysisEvidence)}`;
         status: claudeMediaAvailable ? 'completed' : 'unavailable',
         model: claudeMediaAvailable ? generated?.model || null : null,
         summary: claudeMediaAvailable ? contextAnalysis.executiveSummary || claudeContent.description : '',
+      });
+      parsedData.evidenceAgreement = buildEvidenceAgreement({
+        detector: sightengineResult,
+        claudeAvailable: claudeMediaAvailable,
+        claudeFindings: mediaForensics.authenticityFindings.filter((item: any) => item.evidenceSource === 'claude_visual_review'),
+        claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
+        durationSeconds: hasVideo ? Number(videoDurationSeconds) : null,
+        matchToleranceSeconds: 0.75,
       });
       const sightengineAuthenticity = buildSightengineAuthenticity(sightengineResult);
       parsedData.imageAuthenticity = sightengineAuthenticity;
@@ -3747,16 +3906,35 @@ ${JSON.stringify(analysisEvidence)}`;
         ...claudeContent.recommendedChecks,
       ];
       parsedData.providerComparison = providerComparison;
-      if (hasVideo) parsedData.videoEvidence = {
-        durationSeconds: Number(videoDurationSeconds),
-        claudeAnalyzedFrames: mediaForensics.videoFrameAnalyses.map((frame: any) => ({ timestampSeconds: frame.timestampSeconds })),
-        claudeSubmittedFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })),
-        sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
-        reviewRanges: sightengineAuthenticity.reviewRanges || [],
-        strongRanges: sightengineAuthenticity.strongRanges || [],
-        claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
-        evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
-      };
+      if (hasVideo) {
+        const sortedSampleTimes = videoFrames.map((frame: any) => Number(frame.timestampSeconds))
+          .filter((value: number) => Number.isFinite(value)).sort((a: number, b: number) => a - b);
+        const sampleGaps = sortedSampleTimes.slice(1).map((value: number, index: number) => value - sortedSampleTimes[index]);
+        parsedData.videoEvidence = {
+          durationSeconds: Number(videoDurationSeconds),
+          sampling: {
+            mode: asyncVideoWorker === true ? 'adaptive_sampled_stills' : 'sightengine_video_interval',
+            sampleCount: videoFrames.length,
+            sampledTimestamps: sortedSampleTimes,
+            timelineSpanPercent: sortedSampleTimes.length > 1 && Number(videoDurationSeconds) > 0
+              ? Number((((sortedSampleTimes.at(-1)! - sortedSampleTimes[0]) / Number(videoDurationSeconds)) * 100).toFixed(1)) : 0,
+            averageGapSeconds: sampleGaps.length
+              ? Number((sampleGaps.reduce((sum: number, value: number) => sum + value, 0) / sampleGaps.length).toFixed(2)) : null,
+            maximumGapSeconds: sampleGaps.length ? Number(Math.max(...sampleGaps).toFixed(2)) : null,
+            exhaustive: false,
+            note: asyncVideoWorker === true
+              ? 'Video dài được kiểm tra bất đồng bộ bằng các ảnh khung hình đã lấy mẫu; không phải từng frame liên tục và không phân tích âm thanh.'
+              : 'Sightengine trả timeline theo khoảng lấy mẫu của API video; không diễn giải là mọi frame đều được kiểm tra.',
+          },
+          claudeAnalyzedFrames: mediaForensics.videoFrameAnalyses.map((frame: any) => ({ timestampSeconds: frame.timestampSeconds })),
+          claudeSubmittedFrames: videoFrames.map((frame: any) => ({ timestampSeconds: Number(frame.timestampSeconds) })),
+          sightengineFrames: Array.isArray(providerComparison?.sightengine?.frames) ? providerComparison.sightengine.frames : [],
+          reviewRanges: sightengineAuthenticity.reviewRanges || [],
+          strongRanges: sightengineAuthenticity.strongRanges || [],
+          claudeFrameAnalyses: mediaForensics.videoFrameAnalyses,
+          evidenceCoverage: mediaForensics.evidenceReport.evidenceCoverage,
+        };
+      }
     } else {
       const rawTextContext = parsedData.contextAnalysis;
       parsedData = normalizeThreatScanResult(parsedData, scanMode, []);
@@ -3883,6 +4061,141 @@ ${JSON.stringify(analysisEvidence)}`;
         totalMs,
       },
     });
+  }
+});
+
+// Long video jobs are owner-scoped. The source file is kept only in worker memory;
+// PostgreSQL persists progress and a private result for a maximum of 24 hours.
+app.post('/api/video-jobs', authRequired, scanRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    await ensureDatabase();
+    const body = req.body || {};
+    const duration = Number(body.videoDurationSeconds);
+    if (body.mediaType !== 'video' || body.scanMode !== 'video_frame'
+      || !Number.isFinite(duration) || duration <= 60 || duration > MAX_ASYNC_VIDEO_DURATION_SECONDS) {
+      return res.status(422).json({ error: 'VIDEO_JOB_INPUT_INVALID', message: 'Job video hỗ trợ MP4/WEBM dài hơn 60 giây đến tối đa 10 phút.' });
+    }
+    if (typeof body.videoMimeType !== 'string' || !ALLOWED_VIDEO_MIME_TYPES.has(body.videoMimeType.toLowerCase())) {
+      return res.status(415).json({ error: 'UNSUPPORTED_VIDEO_TYPE', message: 'Chỉ hỗ trợ video MP4 hoặc WEBM.' });
+    }
+    const rawVideo = typeof body.videoBase64 === 'string'
+      ? body.videoBase64.replace(/^data:video\/[^;]+;base64,/i, '') : '';
+    if (!rawVideo || !/^[A-Za-z0-9+/]*={0,2}$/.test(rawVideo)
+      || rawVideo.length % 4 === 1 || !isValidBase64Payload(rawVideo)) {
+      return res.status(400).json({ error: 'INVALID_VIDEO_DATA', message: 'Dữ liệu video không hợp lệ.' });
+    }
+    const videoPadding = rawVideo.endsWith('==') ? 2 : rawVideo.endsWith('=') ? 1 : 0;
+    const videoBytes = Math.floor(rawVideo.length * 3 / 4) - videoPadding;
+    if (videoBytes > MAX_ASYNC_VIDEO_BYTES) {
+      return res.status(413).json({ error: 'VIDEO_TOO_LARGE', message: 'Video dài xử lý bất đồng bộ giới hạn 18MB.' });
+    }
+    const videoDataUriMatch = typeof body.videoBase64 === 'string'
+      ? body.videoBase64.match(/^data:([^;,]+);base64,/i) : null;
+    if (videoDataUriMatch && videoDataUriMatch[1].toLowerCase() !== body.videoMimeType.toLowerCase()) {
+      return res.status(400).json({ error: 'VIDEO_MIME_MISMATCH', message: 'Định dạng video khai báo không khớp dữ liệu.' });
+    }
+    const frameValidation = validateVideoFramePayloads(body.videoFrames, duration, {
+      maxFrameBytes: Math.floor(1.5 * 1024 * 1024), maxTotalBytes: 8 * 1024 * 1024,
+      maxFrameCount: 12, maxDimension: 8192, maxPixels: 40_000_000,
+    });
+    if (!frameValidation.valid) {
+      return res.status(422).json({
+        error: 'VIDEO_FRAMES_INVALID',
+        message: 'Cần có tối đa 12 khung hình mẫu hợp lệ với timestamp nằm trong thời lượng video.',
+        details: frameValidation.errors,
+      });
+    }
+    const user = (req as any).authUser;
+    await dbPool!.query(
+      "UPDATE media_analysis_jobs SET status = 'failed', stage = 'Worker đã khởi động lại', error_code = 'WORKER_RESTARTED', error_message = 'Tiến trình video bị gián đoạn khi máy chủ khởi động lại. Vui lòng gửi lại video.', updated_at = NOW(), completed_at = NOW() WHERE status IN ('queued','running') AND updated_at < NOW() - INTERVAL '30 minutes'",
+    );
+    const active = await dbPool!.query(
+      "SELECT COUNT(*)::int AS count FROM media_analysis_jobs WHERE user_id = $1 AND status IN ('queued','running')",
+      [user.id],
+    );
+    if (Number(active.rows[0]?.count || 0) >= 1) {
+      return res.status(429).json({ error: 'VIDEO_JOB_ALREADY_ACTIVE', message: 'Tài khoản đang có một video được xử lý. Hãy chờ job đó hoàn tất.' });
+    }
+    if (mediaJobPayloads.size >= 6) {
+      return res.status(503).json({ error: 'VIDEO_JOB_QUEUE_FULL', message: 'Hàng đợi video hiện đã đầy. Vui lòng thử lại sau.' });
+    }
+    await dbPool!.query('DELETE FROM media_analysis_jobs WHERE expires_at < NOW()');
+    const id = randomBytes(16).toString('hex');
+    const sampleCount = body.videoFrames.length;
+    await dbPool!.query(
+      `INSERT INTO media_analysis_jobs
+       (id, user_id, status, progress, stage, duration_seconds, sampled_frame_count, processed_frame_count, expires_at)
+       VALUES ($1, $2, 'queued', 0, 'Đang chờ worker', $3, $4, 0, NOW() + INTERVAL '24 hours')`,
+      [id, user.id, duration, sampleCount],
+    );
+    const safeBody = {
+      scanMode: 'video_frame', mediaType: 'video',
+      videoBase64: 'data:' + body.videoMimeType.toLowerCase() + ';base64,' + rawVideo,
+      videoMimeType: body.videoMimeType.toLowerCase(), videoDurationSeconds: duration,
+      videoFrames: body.videoFrames, fileName: String(body.fileName || 'uploaded-video').slice(0, 150),
+      contextualNotes: typeof body.contextualNotes === 'string' ? body.contextualNotes.slice(0, 8000) : '',
+    };
+    mediaJobPayloads.set(id, { body: safeBody, cookie: String(req.headers.cookie || '') });
+    mediaJobQueue.push(id);
+    setImmediate(() => { void pumpMediaAnalysisJobs(); });
+    return res.status(202).json({
+      success: true,
+      job: { id, status: 'queued', progress: 0, stage: 'Đang chờ worker', sampledFrameCount: sampleCount, durationSeconds: duration },
+    });
+  } catch (error: any) {
+    console.warn('[MediaJob] Could not enqueue video:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'VIDEO_JOB_UNAVAILABLE', message: 'Chưa thể đưa video vào hàng đợi. Hãy thử lại sau.' });
+  }
+});
+
+app.get('/api/video-jobs/:id', authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    if (!/^[a-f0-9]{32}$/i.test(String(req.params.id || ''))) {
+      return res.status(400).json({ error: 'VIDEO_JOB_ID_INVALID', message: 'Mã tiến trình không hợp lệ.' });
+    }
+    await ensureDatabase();
+    const user = (req as any).authUser;
+    const result = await dbPool!.query(
+      `SELECT id, status, progress, stage, duration_seconds, sampled_frame_count,
+              processed_frame_count, report_id, result_json, error_code, error_message,
+              created_at, updated_at, completed_at, expires_at
+       FROM media_analysis_jobs WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      [String(req.params.id), user.id],
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'VIDEO_JOB_NOT_FOUND', message: 'Không tìm thấy tiến trình này.' });
+    const job = result.rows[0];
+    if (['queued', 'running'].includes(String(job.status)) && !mediaJobPayloads.has(String(job.id))) {
+      await dbPool!.query(
+        "UPDATE media_analysis_jobs SET status = 'failed', stage = 'Worker bị gián đoạn', error_code = 'WORKER_RESTARTED', error_message = 'Máy chủ đã khởi động lại trong khi video đang xử lý. Vui lòng gửi lại video.', completed_at = NOW(), updated_at = NOW() WHERE id = $1 AND status IN ('queued','running')",
+        [job.id],
+      );
+      job.status = 'failed';
+      job.stage = 'Worker bị gián đoạn';
+      job.error_code = 'WORKER_RESTARTED';
+      job.error_message = 'Máy chủ đã khởi động lại trong khi video đang xử lý. Vui lòng gửi lại video.';
+    }
+    if (new Date(job.expires_at).getTime() <= Date.now()) {
+      await dbPool!.query('UPDATE media_analysis_jobs SET result_json = NULL WHERE id = $1', [job.id]).catch(() => undefined);
+      return res.status(410).json({ error: 'VIDEO_JOB_EXPIRED', message: 'Báo cáo video đã hết thời hạn lưu tạm 24 giờ.' });
+    }
+    return res.json({
+      success: true,
+      job: {
+        id: job.id, status: job.status, progress: Number(job.progress || 0), stage: job.stage,
+        durationSeconds: Number(job.duration_seconds), sampledFrameCount: Number(job.sampled_frame_count || 0),
+        processedFrameCount: Number(job.processed_frame_count || 0), reportId: job.report_id,
+        result: job.result_json || null,
+        error: job.status === 'failed' ? { code: job.error_code, message: job.error_message } : null,
+        createdAt: new Date(job.created_at).toISOString(), updatedAt: new Date(job.updated_at).toISOString(),
+        completedAt: job.completed_at ? new Date(job.completed_at).toISOString() : null,
+        expiresAt: new Date(job.expires_at).toISOString(),
+      },
+    });
+  } catch (error: any) {
+    console.warn('[MediaJob] Status lookup failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'VIDEO_JOB_STATUS_UNAVAILABLE', message: 'Chưa tải được trạng thái xử lý video.' });
   }
 });
 

@@ -113,3 +113,45 @@ The first forensic slice now presents data from the existing Sightengine + Anthr
 - [ ] Missing/failed/partial Sightengine or Claude states are visible and never represented as clean results.
 - [ ] Regression tests cover invalid geometry, duplicate IDs, frame score ranges, missing timestamps, out-of-range timestamps and partial provider data.
 - [ ] CI passes tests, TypeScript and production build; production smoke test is completed after deploy.
+
+
+
+## Stage 2 completion tranche — final implementation detail
+
+### 2.1 Responsive Visual Evidence Map
+- Overlay geometry is centralized in `src/utils/visualRegionGeometry.mjs`. Regions use the same normalized 0–1000 coordinate space and are rendered as percentages of the displayed image box, not of the outer card or viewport.
+- Invalid, empty, non-finite and zero-sized boxes are omitted; out-of-range coordinates are clipped to image bounds.
+- Automated geometry tests cover landscape, portrait, square, narrow-mobile and wide-desktop aspect ratios and verify equivalent CSS-pixel transforms.
+- Keyboard interaction and selected-region detail remain in the React UI. Physical-device/browser verification is a separate empirical release check; unit tests do not certify real device rendering.
+
+### 2.2 Claude visual-region benchmark
+- `server/services/mediaRegionBenchmarkCore.mjs` evaluates same-class regions with one-to-one IoU matching (default threshold 0.50). It reports TP/FP/FN, precision, recall, F1, mean matched IoU and sample coverage overall and by region class.
+- Run: `npm run benchmark:regions -- --input ./media-region-benchmark.jsonl --split test --iou 0.5`.
+- Each JSONL row contains `id`, `split` (`train`/`validation`/`test`), `expectedRegions` (human-reviewed ground truth) and `predictedRegions` (Claude output or `null` for abstention). Coordinates use normalized 0–1000 units. Keep a held-out test split, adjudicate ambiguous labels and freeze model/prompt versions for comparable runs.
+- **No accuracy score is published until a representative, human-labelled image/video set is supplied and the held-out split is evaluated.** The evaluator and regression tests are not themselves an accuracy benchmark.
+
+### 2.3 Long-video asynchronous analysis
+- Authenticated endpoints: `POST /api/video-jobs` returns 202 + job ID; owner-scoped `GET /api/video-jobs/:id` returns status, progress and report.
+- Limits: MP4/WEBM, duration >60 seconds and <=600 seconds, original video <=18MB, up to 12 timestamped frame samples, <=1.5MB per sample and <=8MB total sample payload. Browser selection uses opening/middle/ending coverage anchors plus scene-change candidates.
+- The worker checks each selected still with Sightengine image detection in bounded batches and submits timestamped samples to Claude. It exposes sample coverage, detector output gaps, errors and temporal spacing. This is **sparse sampled-frame analysis**, not continuous scanning of every frame; it does not analyze audio.
+- Job status and private result are user-scoped in PostgreSQL. Raw video/frame payloads remain in process memory and are discarded after processing. Results expire after 24 hours; an hourly retention task clears expired results and removes old job rows after seven days.
+- The worker is single-process and fail-closed on Render restart: because raw media is not persisted, interrupted jobs are marked `WORKER_RESTARTED` or `JOB_STALE` and need resubmission. Restart-resumable distributed processing needs private object storage with short-lived retention plus a durable worker queue; raw media is not silently placed in PostgreSQL.
+- Per-user active-job limit: 1; in-process active-job bound: 6. Invalid media, cross-account IDs and direct worker calls are rejected.
+
+### 2.4 Evidence Lab engine comparison
+- `server/services/evidenceAgreementCore.mjs` compares Sightengine native AI-generated/Deepfake detector signals with Claude qualitative visual observations per category.
+- Relations include `both_signal`, `detector_only`, `claude_observation_only`, `neither_observed`, `partial_data` and `insufficient_data`. Missing detector dimensions stay unavailable rather than being interpreted as negative.
+- For video, Claude narratives are joined to a Sightengine frame only when timestamps are within the published 0.75-second tolerance and within clip duration.
+- No combined score, averaging, or conversion between Claude qualitative confidence and Sightengine score is performed. No/low signal is not proof of authenticity.
+
+### Stage 2 implementation checklist
+- [x] Shared normalized-coordinate overlay geometry and automated multi-aspect-ratio tests.
+- [x] Human-labelled IoU benchmark evaluator and CLI; real accuracy awaits a representative ground-truth dataset.
+- [x] Authenticated long-video job APIs, owner checks, progress/status, bounded samples, result TTL, retention cleanup and restart failure state.
+- [x] Evidence Lab category comparison, disagreement relations, timestamp alignment and regression tests.
+- [ ] Physical checks on actual desktop/iOS/Android browsers with representative images.
+- [ ] Publish Claude precision/recall/F1/IoU from a human-labelled held-out dataset.
+- [ ] Exercise authenticated 1–10 minute uploads on production with user-consented samples and verify actual provider behavior.
+- [ ] Provision private temporary object storage and a durable worker before enabling restart-resumable multi-instance processing.
+
+**Scope boundary:** Audio Deepfake and specialist Document Forensics remain Stage 6 and are not counted as Stage 2 deliverables.

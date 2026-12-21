@@ -6,6 +6,7 @@ import { compressImage, formatBytes, CompressionResult } from '../utils/imageCom
 import { calculateFrameDifference, selectAdaptiveVideoTimestamps } from '../utils/videoSceneSamplingCore.mjs';
 import { inspectOriginalMedia } from '../utils/mediaProvenance';
 import { buildVideoEvidencePresentation, type VideoEvidencePresentation } from '../utils/videoEvidencePresentation.mjs';
+import { visualRegionPercentBox } from '../utils/visualRegionGeometry.mjs';
 import { 
   Upload, 
   FileText, 
@@ -230,7 +231,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         canvas.width = width; canvas.height = height;
         const context = canvas.getContext('2d', { willReadFrequently: true });
         if (!context) return [];
-        const probeCount = Math.min(30, Math.max(8, Math.ceil(duration / 2)));
+        const probeCount = Math.min(30, Math.max(8, Math.ceil(duration / 20)));
         const candidates: Array<{ timestampSeconds: number; changeScore: number }> = [];
         let previousLuma: Uint8Array | null = null;
         for (let index = 0; index < probeCount; index++) {
@@ -270,9 +271,13 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           await waitForMetadata;
           const duration = Number(video.duration);
           if (!Number.isFinite(duration) || duration <= 0) throw new Error('Không đọc được thời lượng video.');
-          if (duration >= 60) throw new Error('Phiên bản hiện tại hỗ trợ video ngắn dưới 60 giây để Sightengine trả kết quả đồng bộ.');
+          if (duration > 600) throw new Error('Video dài tối đa 10 phút ở luồng xử lý bất đồng bộ.');
           const sceneCandidates = await probeSceneChanges(duration);
-          const targetTimes = selectAdaptiveVideoTimestamps(sceneCandidates, duration, { maxSamples: 5, minDistanceSeconds: Math.min(1.1, duration / 4) });
+          const isLongVideo = duration > 60;
+          const targetTimes = selectAdaptiveVideoTimestamps(sceneCandidates, duration, {
+            maxSamples: isLongVideo ? 12 : 5,
+            minDistanceSeconds: Math.min(isLongVideo ? Math.max(1.5, duration / 24) : 1.1, duration / 4),
+          });
           const samples: Array<{ file: File; timestampSeconds: number }> = [];
           for (let index = 0; index < targetTimes.length; index++) {
             samples.push(await extractFrame(targetTimes[index], index + 1));
@@ -475,10 +480,27 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           reader.readAsDataURL(selectedVideoFile);
         });
         rawVideoBase64 = videoDataUri.replace(/^data:video\/[^;]+;base64,/i, '');
-        compressedVideoFrames = await Promise.all(videoFrameSamples.map(async (sample) => {
-          const compressed = await compressImage(sample.file, 1120, 0.84);
-          return { timestampSeconds: sample.timestampSeconds, imageDataUri: compressed.base64 };
-        }));
+        const longClip = Number(videoDurationSeconds) > 60;
+        const compressionProfiles = longClip
+          ? [{ dimension: 1120, quality: 0.84 }, { dimension: 960, quality: 0.76 }, { dimension: 800, quality: 0.66 }]
+          : [{ dimension: 1120, quality: 0.84 }, { dimension: 960, quality: 0.76 }];
+        let selectedFramePayloads: Array<{ timestampSeconds: number; imageDataUri: string }> | null = null;
+        for (const profile of compressionProfiles) {
+          const compressed = await Promise.all(videoFrameSamples.map(async (sample) => {
+            const output = await compressImage(sample.file, profile.dimension, profile.quality);
+            return { timestampSeconds: sample.timestampSeconds, imageDataUri: output.base64, sizeBytes: output.compressedSize };
+          }));
+          const combinedBytes = compressed.reduce((sum, frame) => sum + frame.sizeBytes, 0);
+          const largestFrameBytes = Math.max(...compressed.map((frame) => frame.sizeBytes), 0);
+          if (combinedBytes <= 8 * 1024 * 1024 && (!longClip || largestFrameBytes <= Math.floor(1.5 * 1024 * 1024))) {
+            selectedFramePayloads = compressed.map(({ timestampSeconds, imageDataUri }) => ({ timestampSeconds, imageDataUri }));
+            break;
+          }
+        }
+        if (!selectedFramePayloads) {
+          throw new Error('Tổng dung lượng 12 khung hình mẫu vẫn vượt 8MB sau khi nén. Hãy chọn video có độ phức tạp hình ảnh thấp hơn hoặc video ngắn hơn.');
+        }
+        compressedVideoFrames = selectedFramePayloads;
       } else if (selectedFile) {
         let comp = compressionStats;
         if (!comp) {
@@ -498,44 +520,77 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
 
       setCurrentProgressStep(3);
       setProgressPercent(48);
-      setProcessingStep(isVideoScan ? 'Bước 3/5: Sightengine quét video theo từng giây, Claude đọc tối đa 5 khung hình đại diện theo cảnh...' : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
+      setProcessingStep(isVideoScan ? (Number(videoDurationSeconds) > 60 ? 'Bước 3/5: Đang chuẩn bị job video dài, tối đa 12 khung hình đại diện theo cảnh...' : 'Bước 3/5: Sightengine quét video theo khoảng 1 giây, Claude đọc tối đa 5 khung hình đại diện theo cảnh...') : 'Bước 3/5: Sightengine và Claude đang phân tích song song...');
 
       // Incremental progress ticker while awaiting AI server response
       progressInterval = setInterval(() => {
         setProgressPercent((prev) => (prev < 86 ? prev + 3 : prev));
       }, 220);
 
-      const response = await fetch('/api/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scanMode: isVideoScan ? 'video_frame' : scanMode,
-          mediaType: isVideoScan ? 'video' : 'image',
-          imageBase64: isVideoScan ? undefined : base64Data,
-          mimeType: isVideoScan ? undefined : fileMime,
-          videoBase64: isVideoScan ? rawVideoBase64 : undefined,
-          videoMimeType: isVideoScan ? (selectedVideoFile?.type || (/\.webm$/i.test(selectedVideoFile?.name || '') ? 'video/webm' : 'video/mp4')) : undefined,
-          videoDurationSeconds: isVideoScan ? videoDurationSeconds : undefined,
-          videoFrames: isVideoScan ? compressedVideoFrames : undefined,
-          fileName: isVideoScan ? (selectedVideoFile?.name || 'uploaded-video') : (selectedFile?.name || 'input_content'),
-          contextualNotes: contextualNotes.trim(),
-          messageData: scanMode === 'message_scam' ? {
-            senderName: senderName.trim(),
-            senderPlatform: senderPlatform,
-            messageText: messageText.trim(),
-            extractedLinks: extractedLinks.trim(),
-          } : undefined,
-        }),
-      });
+      const scanRequestBody = {
+        scanMode: isVideoScan ? 'video_frame' : scanMode,
+        mediaType: isVideoScan ? 'video' : 'image',
+        imageBase64: isVideoScan ? undefined : base64Data,
+        mimeType: isVideoScan ? undefined : fileMime,
+        videoBase64: isVideoScan ? rawVideoBase64 : undefined,
+        videoMimeType: isVideoScan ? (selectedVideoFile?.type || (/\.webm$/i.test(selectedVideoFile?.name || '') ? 'video/webm' : 'video/mp4')) : undefined,
+        videoDurationSeconds: isVideoScan ? videoDurationSeconds : undefined,
+        videoFrames: isVideoScan ? compressedVideoFrames : undefined,
+        fileName: isVideoScan ? (selectedVideoFile?.name || 'uploaded-video') : (selectedFile?.name || 'input_content'),
+        contextualNotes: contextualNotes.trim(),
+        messageData: scanMode === 'message_scam' ? {
+          senderName: senderName.trim(),
+          senderPlatform: senderPlatform,
+          messageText: messageText.trim(),
+          extractedLinks: extractedLinks.trim(),
+        } : undefined,
+      };
+      let result: any;
+      if (isVideoScan && Number(videoDurationSeconds) > 60) {
+        const queuedResponse = await fetch('/api/video-jobs', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scanRequestBody),
+        });
+        const queued = await queuedResponse.json().catch(() => ({}));
+        if (!queuedResponse.ok || !queued.success || !queued.job?.id) {
+          throw new Error(queued.message || 'Không thể đưa video vào hàng đợi xử lý.');
+        }
+        setProcessingStep('Bước 3/5: Video đã vào hàng đợi; đang theo dõi tiến trình xử lý bất đồng bộ...');
+        const pollStartedAt = Date.now();
+        let finished = false;
+        while (!finished && Date.now() - pollStartedAt < 16 * 60 * 1000) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1400));
+          const statusResponse = await fetch('/api/video-jobs/' + encodeURIComponent(queued.job.id), {
+            credentials: 'same-origin', cache: 'no-store',
+          });
+          const statusPayload = await statusResponse.json().catch(() => ({}));
+          if (!statusResponse.ok || !statusPayload.success || !statusPayload.job) {
+            throw new Error(statusPayload.message || 'Không tải được trạng thái job video.');
+          }
+          const job = statusPayload.job;
+          const serverProgress = Math.min(90, 50 + Number(job.progress || 0) * 0.4);
+          setProgressPercent((previous) => Math.max(previous, serverProgress));
+          setProcessingStep('Bước 3/5: ' + String(job.stage || 'Đang xử lý video') + ' · ' + Math.round(Number(job.progress || 0)) + '%');
+          if (job.status === 'completed' && job.result?.success) {
+            result = job.result;
+            finished = true;
+          } else if (job.status === 'failed') {
+            throw new Error(job.error?.message || 'Worker không hoàn thành được video.');
+          }
+        }
+        if (!finished) throw new Error('Job video vượt quá thời gian chờ 16 phút. Hãy thử lại với video ngắn hơn.');
+      } else {
+        const response = await fetch('/api/scan', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scanRequestBody),
+        });
+        result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || 'Có lỗi xảy ra trong quá trình phân tích.');
+      }
 
       if (progressInterval) clearInterval(progressInterval);
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        setScanError(result.message || 'Có lỗi xảy ra trong quá trình phân tích.');
-        setIsScanning(false);
-        return;
+      if (!result?.success || !result?.data) {
+        throw new Error(result?.message || 'Máy chủ không trả về báo cáo giám định hợp lệ.');
       }
 
       setCurrentProgressStep(4);
@@ -1875,10 +1930,8 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                               {regions.map((region) => {
                                 const tone = regionTone(region.regionType);
                                 const selected = selectedVisualRegionId === region.id;
-                                const left = Math.max(0, Math.min(100, region.x / 10));
-                                const top = Math.max(0, Math.min(100, region.y / 10));
-                                const width = Math.max(0, Math.min(100 - left, region.width / 10));
-                                const height = Math.max(0, Math.min(100 - top, region.height / 10));
+                                const overlay = visualRegionPercentBox(region);
+                                if (!overlay) return null;
                                 return (
                                   <button
                                     key={region.id}
@@ -1888,7 +1941,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                                     aria-pressed={selected}
                                     onClick={() => setSelectedVisualRegionId(selected ? null : region.id)}
                                     className={`absolute rounded-sm border-2 ${tone.border} ${tone.fill} ${selected ? 'z-20 ring-2 ring-white shadow-lg' : 'z-10'}`}
-                                    style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+                                    style={{ left: `${overlay.left}%`, top: `${overlay.top}%`, width: `${overlay.width}%`, height: `${overlay.height}%` }}
                                   >
                                     <span className={`absolute -top-5 left-0 max-w-36 truncate rounded px-1.5 py-0.5 text-[8px] font-bold ${tone.text} bg-slate-950/90`}>{region.label}</span>
                                   </button>
