@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { normalizeUrlTarget } from '../server/services/urlReputationCore.mjs';
+import { normalizeUrlTarget, inspectUrlTarget } from '../server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleWebRiskUrl } from '../server/services/urlReputationProviders.mjs';
 import { calculateBinaryMetrics } from '../server/services/urlReputationBenchmarkCore.mjs';
 
@@ -95,6 +95,12 @@ try {
       ids.add(id);
       if (!['malicious', 'benign'].includes(row.expected)) throw new Error('expected phải là malicious hoặc benign tại dòng ' + (index + 1));
       const target = normalizeUrlTarget(row.url);
+      const parsed = new URL(target.normalizedUrl);
+      const sensitivePath = /(?:reset|verify|session|password|auth|login)/i.test(parsed.pathname);
+      const sensitiveQuery = [...parsed.searchParams.keys()].some((key) => /(?:token|secret|password|session|auth|api[_-]?key|signature)/i.test(key));
+      if (sensitivePath || sensitiveQuery) {
+        throw new Error('URL có thể chứa thông tin đăng nhập/token tại dòng ' + (index + 1) + '; không đưa URL nhạy cảm vào benchmark.');
+      }
       return { id, url: target.normalizedUrl, expected: row.expected === 'malicious' };
     });
     const classCounts = {
@@ -103,6 +109,20 @@ try {
     };
     if (!classCounts.malicious || !classCounts.benign) throw new Error('Cần có cả mẫu malicious và benign để tính FP/FN.');
     if (args.delayMs === 0 && vtTier === 'public_noncommercial') args.delayMs = 15000;
+
+    // Resolve DNS before any external provider request; private, reserved and unresolved
+    // targets are excluded, and no page content/redirect is fetched.
+    const eligibleSamples = [];
+    let dnsExcluded = 0;
+    for (const sample of eligibleSamples) {
+      const inspection = await inspectUrlTarget(sample.url, { allowDnsLookup: true, timeoutMs: 2500 });
+      if (inspection.blocked || inspection.dnsStatus !== 'public') {
+        dnsExcluded += 1;
+        continue;
+      }
+      eligibleSamples.push(sample);
+    }
+    if (!eligibleSamples.length) throw new Error('Không có URL nào vượt qua kiểm tra DNS công khai; chưa gửi URL cho provider.');
 
     const observations = Object.fromEntries(providers.map((provider) => [provider.id, []]));
     const combined = [];
@@ -146,7 +166,7 @@ try {
     const providerMetrics = Object.fromEntries(providers.map((provider) => [
       provider.id,
       {
-        metrics: presentMetrics(calculateBinaryMetrics(observations[provider.id]), samples.length),
+        metrics: presentMetrics(calculateBinaryMetrics(observations[provider.id]), eligibleSamples.length),
         excluded: providerExcluded[provider.id],
         failures: providerFailures[provider.id],
       },
@@ -155,11 +175,13 @@ try {
     const result = {
       disclaimer: 'Benchmark chỉ phản ánh bộ dữ liệu và thời điểm kiểm tra này; không phải chứng nhận an toàn hay ước lượng đại diện cho toàn bộ Internet.',
       sampleCount: samples.length,
+      dnsExcluded,
+      providerCheckedCount: eligibleSamples.length,
       labelCounts: classCounts,
       providers: providerMetrics,
       combined: {
-        metrics: presentMetrics(calculateBinaryMetrics(combined), samples.length),
-        excludedForIncompleteCoverage: samples.length - combined.length,
+        metrics: presentMetrics(calculateBinaryMetrics(combined), eligibleSamples.length),
+        excludedForIncompleteCoverage: eligibleSamples.length - combined.length,
       },
       groundTruthRequirement: 'Nhãn cần có nguồn xác minh độc lập, thời điểm ghi nhận và quy trình rà soát; URL sạch không khớp ở provider không tự động là ground truth benign.',
     };
