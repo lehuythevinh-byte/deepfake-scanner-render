@@ -1060,8 +1060,8 @@ async function ensureDatabase(): Promise<void> {
       await dbPool.query('CREATE INDEX IF NOT EXISTS scan_audit_user_id_idx ON scan_audit(user_id)');
       // Migrations run before the legacy scan_audit bootstrap on a fresh database.
       // Attach the FK once the table exists; removing a source report also removes its share tokens.
-      await dbPool.query(\`
-        DO $
+      await dbPool.query(`
+        DO $$
         BEGIN
           IF to_regclass('public.scan_report_shares') IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'scan_report_shares_scan_audit_fk') THEN
@@ -1069,8 +1069,8 @@ async function ensureDatabase(): Promise<void> {
               ADD CONSTRAINT scan_report_shares_scan_audit_fk
               FOREIGN KEY (scan_audit_id) REFERENCES scan_audit(id) ON DELETE CASCADE;
           END IF;
-        END $;
-      \`);
+        END $$;
+      `);
 
       // Per-result feedback (safe, idempotent addition; stores no uploaded media).
       await dbPool.query(`
