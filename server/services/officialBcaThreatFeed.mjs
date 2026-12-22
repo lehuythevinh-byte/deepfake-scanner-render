@@ -1,13 +1,20 @@
 const SOURCE_ORIGIN = 'https://bocongan.gov.vn';
 export const BCA_THREAT_CATEGORY_URL = SOURCE_ORIGIN + '/chuyen-muc/canh-bao-toi-pham-1750063351';
 
-const RELEVANCE_TERMS = [
-  'lua dao', 'gia mao', 'mao danh', 'chiem doat', 'canh giac',
-  'thong tin ca nhan', 'du lieu ca nhan', 'trang web gia', 'ma doc',
-  'deepfake', 'gia giong', 'tai khoan ngan hang', 'livestream',
-  'thu mua', 'vay von', 'dau tu', 'tin nhan', 'cuoc goi gia',
-  'lua dao truc tuyen', 'danh cap thong tin', 'duong link la',
+const DIGITAL_CONTEXT_TERMS = [
+  'website', 'trang web', 'web gia', 'duong link', 'link la',
+  'khong gian mang', 'mang xa hoi', 'facebook', 'tiktok', 'zalo',
+  'telegram', 'internet', 'truc tuyen', 'online', 'livestream',
+  'otp', 'sms', 'email', 'tin nhan', 'cuoc goi', 'ung dung',
+  'tai khoan ngan hang', 'du lieu ca nhan', 'thong tin ca nhan',
+  'chuyen khoan', 'ma xac thuc', 'dien thoai',
 ];
+const DIGITAL_RISK_TERMS = [
+  'lua dao', 'gia mao', 'mao danh', 'chiem doat', 'danh cap',
+  'canh giac', 'canh bao', 'xam nhap', 'tan cong', 'phat tan',
+  'doc hai', 'hack', 'trom cap', 'gia giong',
+];
+const SPECIFIC_DIGITAL_THREATS = ['ma doc', 'deepfake', 'phishing', 'bat coc online'];
 
 function decodeEntities(value) {
   return String(value || '')
@@ -49,12 +56,19 @@ function parseVietnameseDate(value) {
   return date;
 }
 
-function isRelevant(title, summary) {
-  const searchable = (title + ' ' + summary)
+function normalizeSearchText(value) {
+  return String(value || '')
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\\u0300-\\u036f]/g, '')
     .toLocaleLowerCase('vi-VN');
-  return RELEVANCE_TERMS.some((term) => searchable.includes(term));
+}
+
+function isRelevant(title, summary) {
+  const searchable = normalizeSearchText(title + ' ' + summary);
+  if (SPECIFIC_DIGITAL_THREATS.some((term) => searchable.includes(term))) return true;
+  const hasDigitalContext = DIGITAL_CONTEXT_TERMS.some((term) => searchable.includes(term));
+  const hasThreatSignal = DIGITAL_RISK_TERMS.some((term) => searchable.includes(term));
+  return hasDigitalContext && hasThreatSignal;
 }
 
 /**
