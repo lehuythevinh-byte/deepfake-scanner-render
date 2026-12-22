@@ -15,12 +15,13 @@ CREATE TABLE IF NOT EXISTS community_threat_reports (
   reviewed_at TIMESTAMPTZ,
   last_checked_at TIMESTAMPTZ,
   published_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (source_url IS NULL OR source_url ~ '^https://'),
   CHECK (status <> 'published' OR (public_title IS NOT NULL AND char_length(public_title) BETWEEN 8 AND 160
     AND public_summary IS NOT NULL AND char_length(public_summary) BETWEEN 40 AND 1200
-    AND source_url IS NOT NULL AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
+    AND source_url IS NOT NULL AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND expires_at IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_community_threat_reports_status_created
   ON community_threat_reports(status, created_at DESC);
