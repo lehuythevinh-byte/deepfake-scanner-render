@@ -1877,7 +1877,7 @@ function setReportHtmlHeaders(res: express.Response): void {
 function unavailableReportHtml(title: string, message: string): string {
   const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[character]);
+  })[character] || character);
   return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><title>'
     + escapeHtml(title) + ' · Deepfake Scanner</title><style>body{font:16px/1.6 Arial,sans-serif;background:#f3f6fa;color:#17253a;margin:0;padding:8vh 6vw}.card{max-width:640px;margin:auto;background:white;border:1px solid #dce5ef;border-radius:18px;padding:28px;box-shadow:0 10px 30px #17304a12}h1{font-size:24px}p{color:#52647a}</style></head><body><main class="card"><h1>'
     + escapeHtml(title) + '</h1><p>' + escapeHtml(message) + '</p><p>Deepfake Scanner · Trung tâm An toàn số</p></main></body></html>';
