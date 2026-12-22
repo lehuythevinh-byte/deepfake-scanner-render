@@ -22,7 +22,7 @@ import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads }
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
-import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
+import { lookupVirusTotalUrl, lookupGoogleWebRiskUrl } from './server/services/urlReputationProviders.mjs';
 import { fetchOfficialBcaThreatFeed, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from './server/services/officialBcaThreatFeed.mjs';
 import { fetchOfficialCisaKevFeed, hasCurrentOfficialCisaKevCache, isValidCisaAdvisoryUrl, OFFICIAL_CISA_KEV_SOURCE_VERSION } from './server/services/officialCisaKevFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
@@ -2830,8 +2830,8 @@ app.get('/api/admin/result-feedback', async (req, res) => {
 const urlReputationLimiter = createRateLimiter(12, 15 * 60 * 1000, 'url-reputation');
 
 type UrlProviderResult = {
-  provider: 'virustotal' | 'google_safe_browsing';
-  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'error';
+  provider: 'virustotal' | 'google_web_risk';
+  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'not_licensed' | 'error';
   verdict?: 'malicious' | 'suspicious' | 'no_match' | 'not_seen';
   malicious?: number;
   suspicious?: number;
@@ -2856,7 +2856,7 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
     if (inspection.blocked) {
       providers = [
         emptyUrlProvider('virustotal', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
-        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
+        emptyUrlProvider('google_web_risk', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
       ];
     } else if (!allowExternalLookup) {
       providers = [
@@ -2870,8 +2870,8 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       ];
     } else {
       providers = await Promise.all([
-        lookupVirusTotalUrl(inspection.normalizedUrl, process.env.VIRUSTOTAL_API_KEY || ''),
-        lookupGoogleSafeBrowsingUrl(inspection.normalizedUrl, process.env.GOOGLE_SAFE_BROWSING_API_KEY || ''),
+        lookupVirusTotalUrl(inspection.normalizedUrl, process.env.VIRUSTOTAL_API_KEY || '', fetch, process.env.VIRUSTOTAL_API_TIER || ''),
+        lookupGoogleWebRiskUrl(inspection.normalizedUrl, process.env.GOOGLE_WEB_RISK_API_KEY || ''),
       ]);
     }
     const status = combineUrlReputationSignals(inspection, providers);
@@ -2882,7 +2882,7 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
     ];
     if (inspection.hasQuery) limitations.push('URL có tham số truy vấn; nếu cho phép đối chiếu bên ngoài, toàn bộ URL (bao gồm query) được gửi tới các nhà cung cấp đã cấu hình.');
     if (inspection.localSignals.some((signal: any) => signal.code === 'URL_SHORTENER')) limitations.push('Liên kết rút gọn chưa được mở rộng; trang đích cuối cùng chưa được kiểm tra.');
-    if (allowExternalLookup && providers.every((provider) => provider.status === 'not_configured')) limitations.push('Chưa cấu hình API key cho VirusTotal hoặc Google Safe Browsing; không có đối chiếu reputation bên ngoài.');
+    if (allowExternalLookup && providers.every((provider) => provider.status === 'not_configured' || provider.status === 'not_licensed')) limitations.push('Chưa có provider nào đủ cấu hình và quyền sử dụng: cần Google Web Risk API key và/hoặc VirusTotal API tier được khai báo phù hợp.');
     if (inspection.dnsStatus === 'unresolved') limitations.push('Không phân giải được DNS; các đối chiếu bên ngoài đã bị bỏ qua.');
     if (!allowDnsLookup) limitations.push('Bạn chưa cho phép tra cứu DNS nên kiểm tra IP đích chưa được thực hiện.');
     if (!allowExternalLookup) limitations.push('Bạn chưa cho phép gửi URL tới nhà cung cấp reputation; chỉ có phân tích cấu trúc cục bộ.');
