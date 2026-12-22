@@ -112,7 +112,7 @@ export async function fetchOfficialCisaKevFeed(options = {}) {
     const length = Number(response.headers?.get?.('content-length') || 0);
     if (length > MAX_FEED_BYTES) return { status: 'unavailable', items: [], source: null, errorCode: 'SOURCE_TOO_LARGE' };
     const raw = await response.text();
-    if (raw.length > MAX_FEED_BYTES) return { status: 'unavailable', items: [], source: null, errorCode: 'SOURCE_TOO_LARGE' };
+    if (Buffer.byteLength(raw, 'utf8') > MAX_FEED_BYTES) return { status: 'unavailable', items: [], source: null, errorCode: 'SOURCE_TOO_LARGE' };
     let payload;
     try { payload = JSON.parse(raw); } catch {
       return { status: 'unavailable', items: [], source: null, errorCode: 'INVALID_JSON' };
