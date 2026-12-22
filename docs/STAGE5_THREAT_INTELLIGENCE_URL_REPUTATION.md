@@ -11,7 +11,14 @@
 - Môi trường Claude-only hiện tại không có Web Search trực tiếp trong cấu hình provider. Feed vì vậy dùng nguồn chính thống riêng: chuyên mục “Cảnh báo tội phạm” trên Cổng Thông tin điện tử Bộ Công an (`https://bocongan.gov.vn/chuyen-muc/canh-bao-toi-pham-1750063351`). Connector chỉ chấp nhận các thẻ bài viết trên đúng hostname `bocongan.gov.vn`, URL `/bai-viet/`, có tiêu đề, tóm tắt và ngày đăng hợp lệ; giữ nguyên ngày xuất bản và nguồn gốc. Chỉ các mục có từ khóa lừa đảo/giả mạo/mạo danh/chiếm đoạt/mã độc/Deepfake hoặc chủ đề liên quan mới được đưa vào feed.
 - Connector chỉ lấy trang chuyên mục cố định, không follow URL từ người dùng, giới hạn phản hồi 2 MB, timeout 8 giây, tối đa 6 cảnh báo không quá 45 ngày. Không tải ảnh/tệp và không chạy nội dung bài viết. Khi nguồn chính thống không sẵn sàng, feed có thể vẫn hiển thị kịch bản AI-only; trạng thái đó phải được thể hiện riêng, không gắn nhãn sự cố đã xác minh.
 
-## 2. URL Reputation API
+## 2. CISA Known Exploited Vulnerabilities (KEV)
+
+- Nguồn JSON chính thức: `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`; trang tra cứu cho người dùng: `https://www.cisa.gov/known-exploited-vulnerabilities-catalog`.
+- Connector không cần API key; giữ `catalogVersion`, `dateReleased`, tổng số bản ghi và từng trường dữ liệu của CVE. Feed là catalog đầy đủ, ứng dụng lọc cục bộ theo `dateAdded` trong 45 ngày và giới hạn tối đa 8 CVE mới nhất trong mỗi lần cập nhật.
+- Chỉ phân loại là lỗ hổng CISA KEV, không suy ra máy của người dùng đang bị ảnh hưởng. Người dùng cần đối chiếu đúng sản phẩm/phiên bản và hướng dẫn nhà cung cấp.
+- UI tách riêng danh mục CISA khỏi cảnh báo lừa đảo của Bộ Công an; mỗi thẻ CVE có link NVD tương ứng, khuyến nghị khắc phục và các cờ ransomware/forensic-triage được CISA công bố.
+
+## 3. URL Reputation API
 
 `POST /api/url-reputation/check` — same-origin, giới hạn 12 yêu cầu mỗi 15 phút mỗi IP.
 
@@ -34,7 +41,7 @@ Body:
 - Không lưu URL, query string, kết quả gắn với tài khoản hay địa chỉ IP. Chỉ giữ kết quả trong phản hồi HTTP và bộ đếm rate-limit trong bộ nhớ.
 - `no_known_threats` nghĩa là nguồn đã truy vấn không trả về match, không có nghĩa URL an toàn. `inconclusive` nghĩa là thiếu dữ liệu/nguồn; không chuyển thành clean.
 
-## 3. Biến môi trường
+## 4. Biến môi trường
 
 `THREAT_INTELLIGENCE_TTL_HOURS=48`
 
@@ -44,7 +51,7 @@ Body:
 
 Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng phải hiển thị chưa có đối chiếu reputation bên ngoài.
 
-## 4. Báo cáo cộng đồng và moderation
+## 5. Báo cáo cộng đồng và moderation
 
 - Chỉ tài khoản đã đăng nhập mới gửi báo cáo; giới hạn 5 báo cáo/tài khoản/24 giờ và 5 request/IP/giờ. Không lưu IP hoặc email của người báo cáo trong bảng này.
 - Mô tả giới hạn 20–800 ký tự; chặn nội dung trông giống email, số điện thoại hoặc số tài khoản dài. Không nhận file đính kèm.
@@ -54,15 +61,22 @@ Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS �
 - Public feed chỉ trả về `published`, kèm `reviewStatus`, `publishedAt`, `lastCheckedAt` và nguồn tham chiếu HTTPS. `taken_down` biến mất khỏi feed nhưng hồ sơ kiểm duyệt được giữ lại.
 - Người gửi chỉ xem ID, trạng thái, timestamps và ghi chú moderator của báo cáo do chính họ gửi.
 
-## 5. Phần còn lại của Stage 5
+## 6. Phần còn lại của Stage 5
 
-- Mở rộng nguồn độc lập tiếp theo ngoài Bộ Công an (ví dụ Cục An toàn thông tin/đơn vị CERT, CISA KEV, thông báo an toàn nền tảng) sau khi kiểm định format, điều khoản và tính mới của từng feed. Hiện tranche này có một nguồn Việt Nam chính thống, không nên gọi là bao phủ toàn bộ OSINT.
+- Nguồn Bộ Công an được dùng cho cảnh báo lừa đảo/nguy cơ số tại Việt Nam; nguồn CISA KEV được dùng riêng cho CVE có bằng chứng khai thác ngoài thực tế. Không trộn hai loại cảnh báo thành cùng một kết luận.
+- CISA connector đọc JSON catalog cố định, xác nhận tiêu đề/schema/count, giới hạn 8 MB, timeout 9 giây, chỉ nhận hostname `www.cisa.gov` và đường dẫn feed chính xác. Chỉ đưa các bản ghi `dateAdded` trong 45 ngày gần nhất vào giao diện (tối đa 8 CVE/lần refresh), bỏ mã CVE sai, bản ghi trùng, ngày tương lai và ngày không hợp lệ.
+- Mỗi bản ghi giữ CVE, vendor, product, vulnerability name, mô tả, `dateAdded`, `dueDate`, ransomware-use, forensic-triage, CWE và `requiredAction`. Link tư vấn NVD chỉ được tạo từ CVE đã xác thực theo mẫu và hostname cố định `nvd.nist.gov`.
+- CISA source parser có version riêng; cache cũ hoặc thiếu CISA source sẽ bị đánh dấu quá hạn để refresh ngay sau deploy/khởi động. Chu kỳ định kỳ vẫn 48 giờ.
+- Cần tiếp tục mở rộng nguồn độc lập khác (ví dụ Cục An toàn thông tin/CERT và thông báo nền tảng) sau khi kiểm định format, điều khoản và tính mới của từng feed. Hai nguồn hiện tại chưa phải bao phủ toàn bộ OSINT.
 - Thử nghiệm end-to-end trên production với API key thực, bao gồm mixed/private DNS, provider quota, query privacy và false-positive benchmark.
 - Kiểm tra hai tài khoản thật để xác nhận submitter không đọc được báo cáo của người khác và chỉ admin có thể publish/takedown.
 - Bổ sung quy trình appeal / phản đối công bố, retention/deletion policy và chống spam ở cấp nhiều instance (rate limit hiện tại là process-local).
 
-## 6. API nguồn chính thức
+## 7. API nguồn chính thức
 
+- CISA KEV JSON: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+- CISA KEV catalog: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- CISA KEV schema: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities_schema.json
 - VirusTotal URL report: https://docs.virustotal.com/reference/url-info
 - VirusTotal URL identifiers: https://docs.virustotal.com/reference/url
 - Google Safe Browsing urls.search: https://developers.google.com/safe-browsing/reference/rest/v5/urls/search
