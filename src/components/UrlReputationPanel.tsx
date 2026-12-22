@@ -1,20 +1,21 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Globe2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe2, Loader2, Search, ShieldAlert } from 'lucide-react';
 
 type ProviderResult = {
   provider: string;
-  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'error';
+  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'not_licensed' | 'error';
   verdict?: 'malicious' | 'suspicious' | 'no_match' | 'not_seen';
   malicious?: number;
   suspicious?: number;
   totalScans?: number;
+  expiresAt?: string;
   message?: string;
 };
 type ReputationResult = {
   hostname: string;
   protocol: string;
   checkedAt: string;
-  status: 'blocked' | 'malicious' | 'suspicious' | 'no_known_threats' | 'needs_review' | 'inconclusive';
+  status: 'blocked' | 'malicious' | 'suspicious' | 'no_known_threats' | 'limited_coverage' | 'needs_review' | 'inconclusive';
   dnsStatus: 'not_checked' | 'public' | 'private_or_reserved' | 'unresolved';
   resolvedAddressCount: number;
   localSignals: Array<{ code: string; severity: string; message: string }>;
@@ -27,11 +28,12 @@ const statusText: Record<ReputationResult['status'], { title: string; detail: st
   blocked: { title: 'Đã chặn kiểm tra sâu', detail: 'Địa chỉ đích thuộc dải IP riêng hoặc dành riêng. Không gửi URL tới nguồn reputation.' },
   malicious: { title: 'Có kết quả độc hại từ nguồn kiểm tra', detail: 'Ít nhất một nhà cung cấp đã ghi nhận URL này. Không mở liên kết và hãy báo cáo qua kênh phù hợp.' },
   suspicious: { title: 'Có dấu hiệu đáng ngờ', detail: 'Có tín hiệu rủi ro nhưng chưa đủ để khẳng định URL độc hại. Hãy xác minh qua kênh chính thức.' },
-  no_known_threats: { title: 'Chưa có nguồn nào ghi nhận mối đe dọa đã biết', detail: 'Các nguồn đã truy vấn không trả về kết quả khớp. Điều này KHÔNG chứng minh trang web an toàn.' },
+  no_known_threats: { title: 'Các nguồn đã truy vấn chưa ghi nhận mối đe dọa đã biết', detail: 'Tất cả provider được gọi đều phản hồi hợp lệ nhưng không có kết quả khớp. Điều này KHÔNG chứng minh trang web an toàn.' },
+  limited_coverage: { title: 'Độ phủ nguồn còn hạn chế', detail: 'Có ít nhất một nguồn trả lời, nhưng nguồn khác chưa cấu hình, thiếu quyền sử dụng hoặc gặp lỗi. Không được hiểu là không có mối đe dọa.' }, 
   needs_review: { title: 'Cần kiểm tra thêm', detail: 'Có dấu hiệu cấu trúc cần chú ý nhưng chưa có kết quả từ cơ sở dữ liệu uy tín.' },
   inconclusive: { title: 'Chưa đủ dữ liệu kết luận', detail: 'DNS hoặc nguồn reputation chưa cung cấp kết quả sử dụng được. Không được hiểu là an toàn.' },
 };
-const providerName: Record<string, string> = { virustotal: 'VirusTotal', google_safe_browsing: 'Google Safe Browsing v5' };
+const providerName: Record<string, string> = { virustotal: 'VirusTotal', google_web_risk: 'Google Web Risk' };
 
 export const UrlReputationPanel: React.FC = () => {
   const [url, setUrl] = useState('');
@@ -78,7 +80,7 @@ export const UrlReputationPanel: React.FC = () => {
       <div className="space-y-2">
         <label htmlFor="url-reputation-input" className="block text-xs font-bold text-slate-200">Đường liên kết cần kiểm tra</label>
         <input id="url-reputation-input" type="url" maxLength={2048} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/..." className="w-full rounded-xl border border-slate-600 bg-[#091426] px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#55DDF2]" />
-        <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân. Khi bật đối chiếu ngoài, URL đầy đủ sẽ được gửi cho provider; VirusTotal có thể thêm indicator được truy vấn vào dataset cộng đồng; Google Safe Browsing v5 chỉ dành cho mục đích phi thương mại.</p>
+        <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân. Khi bật đối chiếu ngoài, URL đầy đủ sẽ được gửi tới Google Web Risk và/hoặc VirusTotal. VirusTotal có thể thêm URL được truy vấn vào dataset; chỉ dùng Public API cho mục đích phi thương mại hoặc Private API có license phù hợp.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -88,9 +90,12 @@ export const UrlReputationPanel: React.FC = () => {
         </label>
         <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
           <input type="checkbox" checked={allowExternalLookup} onChange={(event) => setAllowExternalLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
-          <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key cấu hình, URL sẽ được gửi tới nhà cung cấp reputation. VirusTotal có thể thêm URL đã truy vấn vào dataset; không dùng với URL riêng tư/token. Google Safe Browsing v5 chỉ dùng phi thương mại; nếu sản phẩm tạo doanh thu phải chuyển sang Web Risk API. Bỏ chọn để chỉ phân tích cục bộ.</span></span>
+          <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key và quyền sử dụng phù hợp, URL đầy đủ được gửi tới Google Web Risk (phù hợp cho use case thương mại) và/hoặc VirusTotal. Google nhận URL đang kiểm tra; VirusTotal chỉ được gọi khi khai báo tier license. Không dùng với URL riêng tư/token. Bỏ chọn để chỉ phân tích cục bộ.</span></span>
         </label>
       </div>
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        Google Web Risk có thể bỏ sót URL nguy hiểm hoặc phân loại nhầm URL an toàn. Khi hiển thị cảnh báo dựa trên Web Risk, ứng dụng nêu rõ nguồn Google và giới hạn độ chính xác. Kết quả chỉ dùng cho lượt kiểm tra hiện tại, không lưu hoặc tái phân phối dữ liệu provider.
+      </p>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <button type="button" onClick={runCheck} disabled={loading || !url.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#55DDF2] px-5 py-3 text-xs font-extrabold text-[#071426] disabled:opacity-50 hover:brightness-110">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
@@ -103,7 +108,7 @@ export const UrlReputationPanel: React.FC = () => {
       {result && selected && (
         <div className="rounded-2xl border border-slate-700 bg-[#091426] p-4 sm:p-5 space-y-4" aria-live="polite">
           <div className="flex items-start gap-3">
-            {result.status === 'malicious' || result.status === 'blocked' ? <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0" /> : result.status === 'no_known_threats' ? <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" /> : result.status === 'suspicious' || result.status === 'needs_review' ? <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0" /> : <CheckCircle2 className="w-6 h-6 text-slate-400 shrink-0" />}
+            {result.status === 'malicious' || result.status === 'blocked' ? <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0" /> : result.status === 'suspicious' || result.status === 'needs_review' || result.status === 'limited_coverage' || result.status === 'no_known_threats' ? <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0" /> : <CheckCircle2 className="w-6 h-6 text-slate-400 shrink-0" />}
             <div>
               <h3 className="text-sm font-extrabold text-white">{selected.title}</h3>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">{selected.detail}</p>
@@ -132,8 +137,16 @@ export const UrlReputationPanel: React.FC = () => {
                 providerStatus = 'Chưa có trong cơ sở dữ liệu';
               } else if (provider.status === 'not_configured') {
                 providerStatus = 'Chưa cấu hình API key';
+              } else if (provider.status === 'not_licensed') {
+                providerStatus = 'Chưa xác nhận tier/license phù hợp';
               } else if (provider.status === 'not_requested') {
                 providerStatus = 'Chưa được cho phép truy vấn';
+              } else if (provider.message === 'RATE_LIMITED') {
+                providerStatus = 'Provider đang giới hạn quota';
+              } else if (provider.message === 'AUTH_OR_PLAN_REJECTED' || provider.message === 'AUTH_OR_API_NOT_ENABLED') {
+                providerStatus = 'API key, billing hoặc quyền API chưa hợp lệ';
+              } else if (provider.message) {
+                providerStatus = 'Provider gặp lỗi (' + provider.message + ')';
               }
               return (
                 <div key={provider.provider} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs">
@@ -144,11 +157,17 @@ export const UrlReputationPanel: React.FC = () => {
                       {provider.malicious} độc hại / {provider.suspicious || 0} đáng ngờ trong {provider.totalScans || 0} lượt phân tích
                     </span>
                   )}
+                  {provider.expiresAt && <span className="w-full text-[10px] text-slate-500">Cảnh báo Google hết hiệu lực theo phản hồi lúc: {new Date(provider.expiresAt).toLocaleString('vi-VN')}</span>}
                 </div>
               );
             })}
           </div>
 
+          {result.providers.some((provider) => provider.provider === 'google_web_risk' && provider.status === 'ok' && provider.verdict === 'malicious') && (
+            <p className="rounded-lg border border-amber-300/20 bg-amber-300/[.06] p-3 text-[10px] leading-relaxed text-amber-100">
+              Cảnh báo có đối chiếu với <a href="https://cloud.google.com/security/products/web-risk" target="_blank" rel="noopener noreferrer" className="underline">Google Web Risk</a>. Google không bảo đảm dữ liệu đầy đủ hoặc không có sai sót; cần xác minh thêm qua kênh chính thức.
+            </p>
+          )}
           {result.limitations.map((limitation, index) => <p key={index} className="text-[11px] text-slate-400 leading-relaxed">• {limitation}</p>)}
           <p className="text-[10px] text-slate-500 border-t border-slate-800 pt-3">Không có thao tác mở URL hoặc truy xuất nội dung trang đích. Đối với liên kết rút gọn, kết quả chưa đánh giá được trang cuối sau chuyển hướng.</p>
         </div>

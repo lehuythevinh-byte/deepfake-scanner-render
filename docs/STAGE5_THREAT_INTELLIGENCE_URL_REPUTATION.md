@@ -38,24 +38,46 @@ Body:
 - Chấp nhận HTTP/HTTPS, tối đa 2.048 ký tự; từ chối credential trong URL, hostname cục bộ và cổng không mặc định.
 - Phân loại IPv4/IPv6 riêng, loopback, link-local, CGNAT và các dải reserved/documentation. Nếu DNS trả về bất kỳ IP không công khai nào thì dừng, không gọi provider.
 - DNS lookup chỉ lấy bản ghi địa chỉ; ứng dụng KHÔNG mở URL đích, không follow redirect, không tải HTML/JavaScript/tệp và không render trang ngoài.
-- VirusTotal và Google Safe Browsing chỉ được truy vấn khi người dùng bật cả DNS lookup và consent gửi URL ra ngoài, và API key tương ứng đã cấu hình.
-- VirusTotal dùng GET URL report với URL-safe Base64 không padding; không gọi endpoint POST để submit/scan URL. Lưu ý tài liệu VirusTotal nói IoC được query có thể được thêm vào dataset của họ; tuyệt đối không dùng với URL riêng tư, reset-password hoặc chứa token/PII.
-- Google Safe Browsing v5 dùng `GET https://safebrowsing.googleapis.com/v5/urls:search` với tham số `urls`; khi bật tra cứu ngoài, URL thô được gửi cho Google.
-- Safe Browsing API của Google chỉ dành cho mục đích phi thương mại. Nếu Deepfake Scanner được dùng cho hoạt động tạo doanh thu, thay adapter này bằng Google Web Risk API trước khi bật provider; không tái sử dụng Safe Browsing key cho mục đích thương mại.
+- Provider chỉ chạy khi người dùng bật cả DNS lookup và consent gửi URL ra ngoài. Nếu DNS không xác nhận địa chỉ công khai, mọi provider bị bỏ qua.
+- VirusTotal dùng GET URL report với URL-safe Base64 không padding; tuyệt đối không gọi POST submit/scan hay rescan. API key không tự chứng minh quyền sử dụng: phải khai báo `VIRUSTOTAL_API_TIER=private` khi có license Private API cho use case thương mại, hoặc `public_noncommercial` khi dịch vụ thực sự phi thương mại. Nếu thiếu/khai báo sai tier, provider trả `not_licensed` và không gửi URL. VirusTotal cho biết IoC được query có thể được thêm vào dataset của họ; không dùng với URL riêng tư, reset-password, token hoặc PII.
+- Google Safe Browsing v5 đã được thay bằng Google Web Risk Lookup API: `GET https://webrisk.googleapis.com/v1/uris:search`, với `uri` và các `threatTypes` MALWARE, SOCIAL_ENGINEERING, UNWANTED_SOFTWARE. API nhận URL thô; chỉ truy vấn sau consent. Không cache hay lưu kết quả Web Risk. UI nêu attribution Google và advisory rằng dữ liệu có thể không đầy đủ/chính xác khi hiển thị cảnh báo.
+- Google Web Risk là lựa chọn cho use case thương mại. Service Specific Terms yêu cầu attribution và notice về giới hạn độ chính xác khi hiển thị cảnh báo theo nguồn Google. Không tái phân phối raw threat-list data; hệ thống chỉ dùng phản hồi lookup tức thời để đưa ra cảnh báo cho URL đang được kiểm tra.
 - Không lưu URL, query string, kết quả gắn với tài khoản hay địa chỉ IP. Chỉ giữ kết quả trong phản hồi HTTP và bộ đếm rate-limit trong bộ nhớ.
-- `no_known_threats` nghĩa là nguồn đã truy vấn không trả về match, không có nghĩa URL an toàn. `inconclusive` nghĩa là thiếu dữ liệu/nguồn; không chuyển thành clean.
+- `no_known_threats` chỉ xuất hiện khi tất cả provider được gọi đã phản hồi hợp lệ và không có match. Nếu ít nhất một provider trả lời nhưng provider khác không có license/key hoặc lỗi, trạng thái là `limited_coverage`. Cả hai trạng thái đều không chứng minh URL an toàn. `inconclusive` nghĩa là chưa có nguồn đủ dữ liệu.
 
 ## 4. Biến môi trường
 
 `THREAT_INTELLIGENCE_TTL_HOURS=48`
 
-`VIRUSTOTAL_API_KEY` — tùy chọn.
+`VIRUSTOTAL_API_KEY` — tùy chọn; chỉ gửi khi đã khai báo tier phù hợp.
 
-`GOOGLE_SAFE_BROWSING_API_KEY` — tùy chọn.
+`VIRUSTOTAL_API_TIER=private` (use case thương mại có license Private API) hoặc `VIRUSTOTAL_API_TIER=public_noncommercial` (chỉ khi thực sự phi thương mại). Không đặt tier để tắt provider kể cả khi có key.
 
-Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng phải hiển thị chưa có đối chiếu reputation bên ngoài.
+`GOOGLE_WEB_RISK_API_KEY` — tùy chọn, dùng Google Web Risk Lookup API.
 
-## 5. Báo cáo cộng đồng và moderation
+Thiếu key Web Risk và/hoặc VirusTotal tier hợp lệ thì provider tương ứng sẽ hiện trạng thái chưa cấu hình/chưa có license. Chưa có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng không được hiển thị như kết quả reputation đã xác minh.
+
+## 5. Benchmark false positive / false negative
+
+Có runner live tại `npm run benchmark:url-reputation -- --input ./url-reputation-benchmark.jsonl`.
+
+JSONL mỗi dòng:
+```json
+{"id":"case-001","url":"https://example.org/path","expected":"malicious"}
+{"id":"case-002","url":"https://example.com/","expected":"benign"}
+```
+
+- Dataset phải có cả hai lớp; nhãn cần được xác minh độc lập và ghi nhận thời điểm/nguồn trong quy trình quản lý dataset (không cần đưa nguồn riêng tư vào JSONL).
+- Trước khi gọi provider, runner tra DNS và loại URL private/reserved/không phân giải được. Không mở URL, không follow redirect, không tải nội dung.
+- Bắt buộc đặt `URL_REPUTATION_BENCHMARK_CONSENT=true` để xác nhận chấp thuận gửi URL test cho provider đã cấu hình. Không dùng URL chứa token, đăng nhập, reset password, PII hoặc dữ liệu khách hàng.
+- Cần `GOOGLE_WEB_RISK_API_KEY` và/hoặc VirusTotal key kèm `VIRUSTOTAL_API_TIER` hợp lệ. Public VT được chạy chậm mặc định 15 giây/mẫu để tránh vượt ngưỡng 4 request/phút.
+- Báo cáo tính TP/FP/TN/FN, precision, recall, false-positive rate, false-negative rate, accuracy và coverage theo từng provider. Kết quả kết hợp chỉ được chấm khi mọi provider đã cấu hình trả verdict hợp lệ; lỗi, 404/not-found, quota hoặc thiếu license làm giảm coverage chứ không biến thành dự đoán benign.
+- URL và API key không được ghi ra báo cáo. Dữ liệu provider chỉ dùng trong lượt benchmark; người vận hành vẫn phải tuân thủ điều khoản và chính sách retention của từng nguồn.
+- Runner cảnh báo khi tổng mẫu dưới 100 hoặc một lớp dưới 50. Để báo cáo có giá trị hơn, khuyến nghị tối thiểu 100 mẫu benign và 100 mẫu malicious, chia theo nhóm phishing, malware, redirectors, IDN/homoglyph, shorteners, compromised legitimate sites và domain/URL benign phổ biến; công bố confidence interval trước khi so sánh chất lượng phiên bản.
+
+Benchmark cần bộ dữ liệu gán nhãn đúng và đủ; vài URL demo hoặc một lần provider trả no-match không đủ để ước lượng FPR/FNR cho Internet nói chung.
+
+## 6. Báo cáo cộng đồng và moderation
 
 - Chỉ tài khoản đã đăng nhập mới gửi báo cáo; giới hạn 5 báo cáo/tài khoản/24 giờ và 5 request/IP/giờ. Không lưu IP hoặc email của người báo cáo trong bảng này.
 - Mô tả giới hạn 20–800 ký tự; chặn nội dung trông giống email, số điện thoại hoặc số tài khoản dài. Không nhận file đính kèm.
@@ -65,20 +87,19 @@ Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS �
 - Public feed chỉ trả về `published`, kèm `reviewStatus`, `publishedAt`, `lastCheckedAt` và nguồn tham chiếu HTTPS. `taken_down` biến mất khỏi feed nhưng hồ sơ kiểm duyệt được giữ lại.
 - Người gửi chỉ xem ID, trạng thái, timestamps và ghi chú moderator của báo cáo do chính họ gửi.
 
-## 6. Phần còn lại của Stage 5
+## 7. Phần còn lại của Stage 5
 
 - Cần tiếp tục mở rộng nguồn độc lập khác (ví dụ Cục An toàn thông tin/CERT và thông báo an toàn nền tảng) sau khi kiểm định format, điều khoản và tính mới của từng feed. Hai nguồn hiện tại chưa phải bao phủ toàn bộ OSINT.
 - Thử nghiệm end-to-end trên production với API key thực, bao gồm mixed/private DNS, provider quota, query privacy và false-positive benchmark.
 - Kiểm tra hai tài khoản thật để xác nhận submitter không đọc được báo cáo của người khác và chỉ admin có thể publish/takedown.
 - Bổ sung quy trình appeal / phản đối công bố, retention/deletion policy và chống spam ở cấp nhiều instance (rate limit hiện tại là process-local).
 
-## 7. API nguồn chính thức
+## 8. API nguồn chính thức
 
 - CISA KEV JSON: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
 - CISA KEV catalog: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 - CISA KEV schema: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities_schema.json
 - VirusTotal URL report: https://docs.virustotal.com/reference/url-info
 - VirusTotal URL identifiers: https://docs.virustotal.com/reference/url
-- Google Safe Browsing urls.search: https://developers.google.com/safe-browsing/reference/rest/v5/urls/search
-- Google Safe Browsing v4 migration and non-commercial restriction: https://developers.google.com/safe-browsing/reference/Migration.From.V4
-- Google Web Risk Lookup API (commercial alternative): https://docs.cloud.google.com/web-risk/docs/lookup-api
+- Google Web Risk Lookup API: https://docs.cloud.google.com/web-risk/docs/lookup-api
+- Google Web Risk Service Specific Terms / attribution: https://cloud.google.com/terms/service-terms/
