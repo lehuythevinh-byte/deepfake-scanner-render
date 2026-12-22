@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 
+type ModerationEvent = { id: string; fromStatus: string | null; toStatus: string; note: string; actorName: string; createdAt: string };
 type ModerationDraft = { status: 'pending' | 'under_review' | 'published' | 'rejected' | 'taken_down'; publicTitle: string; publicSummary: string; sourceUrl: string; reviewerNote: string };
 type CommunityReport = {
   id: string;
@@ -35,6 +36,9 @@ export const CommunityThreatModerationPanel: React.FC = () => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expandedEventsId, setExpandedEventsId] = useState<string | null>(null);
+  const [eventsByReport, setEventsByReport] = useState<Record<string, ModerationEvent[]>>({});
+  const [eventsLoadingId, setEventsLoadingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,6 +64,21 @@ export const CommunityThreatModerationPanel: React.FC = () => {
 
   const update = (id: string, field: keyof ModerationDraft, value: string) => {
     setDrafts((current) => ({ ...current, [id]: { ...current[id], [field]: value } as ModerationDraft }));
+  };
+
+  const toggleEvents = async (reportId: string) => {
+    if (expandedEventsId === reportId) { setExpandedEventsId(null); return; }
+    setExpandedEventsId(reportId);
+    if (eventsByReport[reportId]) return;
+    setEventsLoadingId(reportId);
+    try {
+      const response = await fetch('/api/admin/community-threat-reports/' + encodeURIComponent(reportId) + '/events', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || 'Không tải được lịch sử kiểm duyệt.');
+      setEventsByReport((current) => ({ ...current, [reportId]: Array.isArray(data.events) ? data.events : [] }));
+    } catch (err: any) {
+      setError(err?.message || 'Không tải được lịch sử kiểm duyệt.');
+    } finally { setEventsLoadingId(null); }
   };
 
   const save = async (report: CommunityReport) => {
@@ -106,6 +125,22 @@ export const CommunityThreatModerationPanel: React.FC = () => {
               {report.domain && <p className="break-all text-xs text-cyan-200">Tên miền: {report.domain}</p>}
               {report.url && <p className="break-all text-[11px] text-slate-400">URL đã lưu (query đã loại bỏ): {report.url}</p>}
               <p className="whitespace-pre-wrap rounded-xl border border-slate-700 bg-[#0e1a2d] p-3 text-xs leading-relaxed text-slate-200">{report.summary}</p>
+              <button type="button" onClick={() => void toggleEvents(report.id)} className="inline-flex items-center gap-2 text-[11px] text-cyan-200 hover:underline">
+                <History className="h-3.5 w-3.5" /> {expandedEventsId === report.id ? 'Ẩn lịch sử kiểm duyệt' : 'Xem lịch sử kiểm duyệt'}
+              </button>
+              {expandedEventsId === report.id && (
+                <div className="space-y-2 rounded-xl border border-slate-700 bg-[#0e1a2d] p-3">
+                  {eventsLoadingId === report.id ? <p className="text-xs text-slate-400">Đang tải lịch sử…</p> :
+                    (eventsByReport[report.id] || []).length === 0 ? <p className="text-xs text-slate-500">Chưa có sự kiện kiểm duyệt.</p> :
+                    (eventsByReport[report.id] || []).map((event) => (
+                      <div key={event.id} className="border-b border-slate-700 pb-2 last:border-0 last:pb-0">
+                        <p className="text-[11px] font-semibold text-slate-200">{event.fromStatus || 'Tạo mới'} → {event.toStatus} · {event.actorName}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">{new Date(event.createdAt).toLocaleString('vi-VN')}</p>
+                        {event.note && <p className="mt-1 text-xs text-slate-400">{event.note}</p>}
+                      </div>
+                    ))}
+                </div>
+              )}
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="text-[11px] text-slate-400">Trạng thái<select value={draft.status} onChange={(event) => update(report.id,'status',event.target.value)} className="mt-1 block w-full rounded-lg border border-[#35506d] bg-[#091426] p-2 text-sm text-white">{(['under_review','published','rejected','taken_down'] as const).map((status) => <option key={status} value={status}>{labels[status]}</option>)}</select></label>
                 <label className="text-[11px] text-slate-400">Nguồn HTTPS công khai (bắt buộc để công bố)<input value={draft.sourceUrl} onChange={(event) => update(report.id,'sourceUrl',event.target.value)} placeholder="https://..." className="mt-1 block w-full rounded-lg border border-[#35506d] bg-[#091426] p-2 text-sm text-white" /></label>
