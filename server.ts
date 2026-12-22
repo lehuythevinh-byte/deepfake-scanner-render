@@ -3187,6 +3187,84 @@ function parseAiJson(rawText: unknown): any {
   return JSON.parse(clean);
 }
 
+async function persistThreatIntelligenceCache(feed: ThreatIntelligenceFeed): Promise<void> {
+  if (!dbPool) return;
+  try {
+    await dbPool.query(
+      "INSERT INTO threat_intelligence_cache(id, payload, source_status, model, updated_at, next_refresh_at) VALUES(1, $1::jsonb, $2, $3, $4::timestamptz, $5::timestamptz) ON CONFLICT(id) DO UPDATE SET payload = EXCLUDED.payload, source_status = EXCLUDED.source_status, model = EXCLUDED.model, updated_at = EXCLUDED.updated_at, next_refresh_at = EXCLUDED.next_refresh_at",
+      [JSON.stringify(feed), feed.sourceStatus, feed.model, feed.updatedAt, feed.nextRefreshAt],
+    );
+  } catch (error: any) {
+    console.warn('[ThreatIntel] Cache persistence failed:', String(error?.message || error).slice(0, 160));
+  }
+}
+
+async function restoreThreatIntelligenceCache(): Promise<void> {
+  if (!dbPool) return;
+  try {
+    const result = await dbPool.query('SELECT payload, updated_at, next_refresh_at FROM threat_intelligence_cache WHERE id = 1 LIMIT 1');
+    const row = result.rows[0];
+    const payload = row?.payload;
+    if (!payload || !Array.isArray(payload.scenarios) || !Array.isArray(payload.sources)) return;
+    const sources = payload.sources
+      .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
+      .slice(0, 8)
+      .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
+    const scenarios: DynamicThreatScenario[] = payload.scenarios.slice(0, 15).map((item: any) => {
+      const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
+      const title = String(item?.title || 'Tình huống cần cảnh giác').slice(0, 180);
+      return {
+        id: /^[a-f0-9]{12}$/i.test(String(item?.id || '')) ? String(item.id) : createHash('sha256').update(title).digest('hex').slice(0, 12),
+        title,
+        evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
+        sourceUrls: provenance.sourceUrls,
+        summary: String(item?.summary || '').slice(0, 1200),
+        exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
+        signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
+        safetySteps: (Array.isArray(item?.safetySteps) ? item.safetySteps : []).filter((value: any) => typeof value === 'string').slice(0, 4).map((value: string) => value.slice(0, 300)),
+      };
+    }).filter((scenario: DynamicThreatScenario) => scenario.summary);
+    if (!scenarios.length) return;
+    const updatedAt = new Date(row.updated_at || payload.updatedAt || Date.now()).toISOString();
+    const nextRefreshAt = new Date(row.next_refresh_at || payload.nextRefreshAt || 0).toISOString();
+    threatIntelligenceCache = {
+      scenarios, sources, updatedAt, nextRefreshAt,
+      sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
+      model: String(payload.model || 'system:restored').slice(0, 120),
+    };
+    console.info('[ThreatIntel] Restored persisted cache', JSON.stringify({
+      scenarios: scenarios.length, sources: sources.length,
+      sourceStatus: threatIntelligenceCache.sourceStatus, nextRefreshAt,
+    }));
+  } catch (error: any) {
+    console.warn('[ThreatIntel] Cache restore unavailable:', String(error?.message || error).slice(0, 160));
+  }
+}
+
+let threatIntelligenceSchedulerTimer: NodeJS.Timeout | null = null;
+function startThreatIntelligenceScheduler(): void {
+  if (threatIntelligenceSchedulerTimer) return;
+  const runRefresh = async () => {
+    try {
+      const feed = await refreshThreatIntelligence(false);
+      console.info('[ThreatIntel] Scheduled refresh cycle completed', JSON.stringify({
+        updatedAt: feed.updatedAt, nextRefreshAt: feed.nextRefreshAt, sourceStatus: feed.sourceStatus,
+      }));
+    } catch (error: any) {
+      console.warn('[ThreatIntel] Scheduled refresh failed; will retry next cycle:', shortAiError(error));
+    }
+    threatIntelligenceSchedulerTimer = setTimeout(runRefresh, THREAT_INTELLIGENCE_TTL_MS);
+    threatIntelligenceSchedulerTimer.unref?.();
+  };
+  const dueAt = Date.parse(threatIntelligenceCache?.nextRefreshAt || '');
+  const initialDelay = Number.isFinite(dueAt) && dueAt > Date.now()
+    ? Math.min(THREAT_INTELLIGENCE_TTL_MS, dueAt - Date.now())
+    : 10000;
+  threatIntelligenceSchedulerTimer = setTimeout(runRefresh, Math.max(5000, initialDelay));
+  threatIntelligenceSchedulerTimer.unref?.();
+  console.info('[ThreatIntel] Background refresh scheduler enabled; interval=' + THREAT_INTELLIGENCE_TTL_HOURS + 'h');
+}
+
 async function refreshThreatIntelligence(force = false): Promise<ThreatIntelligenceFeed> {
   if (!force && threatIntelligenceCache && Date.now() < Date.parse(threatIntelligenceCache.nextRefreshAt)) {
     return threatIntelligenceCache;
@@ -4854,11 +4932,19 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Deepfake Scanner server is running on http://0.0.0.0:${PORT}`);
     if (dbPool) {
-      void ensureDatabase().catch((error: any) => console.error('[Postgres] Initialization failed; scanner API remains available:', String(error?.message || error).slice(0, 200)));
+      void ensureDatabase()
+        .then(async () => {
+          await restoreThreatIntelligenceCache();
+          startThreatIntelligenceScheduler();
+        })
+        .catch((error: any) => {
+          console.error('[Postgres] Initialization failed; scanner API remains available:', String(error?.message || error).slice(0, 200));
+          startThreatIntelligenceScheduler();
+        });
     } else {
       console.warn('[Auth] DATABASE_URL is not configured. Scanner works, but signup/login/admin features are disabled.');
+      startThreatIntelligenceScheduler();
     }
-    console.info('[ThreatIntel] Automatic background research is disabled; refresh only when explicitly requested.');
   });
 }
 
