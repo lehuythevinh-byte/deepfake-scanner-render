@@ -21,6 +21,16 @@ test('parses only relevant, same-origin official article cards with publication 
   assert.equal(items[0].evidenceType, 'reported_pattern');
 });
 
+test('filters offline crimes while retaining phone and internet-based fraud warnings', () => {
+  const html = [
+    card('/bai-viet/offline-fraud-1797843590', 'Lừa đảo chiếm đoạt tài sản qua góp vốn đầu tư', 'Đối tượng huy động vốn mua bán nhà đất rồi chiếm đoạt tiền.', '21/12/2026'),
+    card('/bai-viet/fake-car-keys-1797843591', 'Giả danh chủ xe lừa giao chìa khóa để chiếm đoạt ô tô', 'Đối tượng tiếp cận trực tiếp và lấy chìa khóa phương tiện.', '21/12/2026'),
+    card('/bai-viet/otp-scam-1797843592', 'Cảnh báo cuộc gọi giả danh ngân hàng yêu cầu cung cấp OTP', 'Kẻ gian gọi điện và gửi tin nhắn giả mạo để lấy mã xác thực và chiếm đoạt tài khoản.', '21/12/2026'),
+    card('/bai-viet/malware-1797843593', 'Cảnh báo phát tán mã độc qua ứng dụng giả mạo', 'Người dùng cần kiểm tra ứng dụng trước khi cài đặt.', '21/12/2026'),
+  ].join('');
+  const items = parseBcaThreatCategoryHtml(html, { now });
+  assert.deepEqual(items.map((item) => item.id), ['1797843592', '1797843593']);
+});
 test('decodes HTML entities and rejects malformed calendar dates', () => {
   const html = [
     card('/bai-viet/scam-1797843586', 'Cảnh báo lừa đảo &amp; giả mạo', 'Phát hiện website giả mạo để chiếm đoạt thông tin.', '31/02/2026'),
