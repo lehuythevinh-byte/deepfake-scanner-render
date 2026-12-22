@@ -187,7 +187,7 @@ function buildMatrix(codewords) {
       }
     }
   }
-  if (streamIndex < stream.length) throw new Error("QR_DATA_PLACEMENT_INCOMPLETE");
+  if (streamIndex < stream.length) throw new Error("QR_DATA_PLACEMENT_INCOMPLETE:" + streamIndex + "/" + stream.length);
   return matrix;
 }
 
