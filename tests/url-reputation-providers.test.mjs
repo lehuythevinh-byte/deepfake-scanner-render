@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from '../server/services/urlReputationProviders.mjs';
+import { lookupVirusTotalUrl, lookupGoogleWebRiskUrl } from '../server/services/urlReputationProviders.mjs';
+
+const licensedVirusTotal = (url, key, fetchImpl) => lookupVirusTotalUrl(url, key, fetchImpl, 'private');
 
 const response = (status, payload) => ({
   status, ok: status >= 200 && status < 300,
@@ -16,7 +18,7 @@ test('VirusTotal does not send an unauthenticated or unconfigured request', asyn
 
 test('VirusTotal uses GET URL report with unpadded base64url identifier', async () => {
   let call;
-  const result = await lookupVirusTotalUrl('https://example.com/a?x=1', 'test-key', async (...args) => {
+  const result = await licensedVirusTotal('https://example.com/a?x=1', 'test-key', async (...args) => {
     call = args;
     return response(200, { data: { attributes: { last_analysis_stats: { malicious: 2, suspicious: 1, harmless: 40, undetected: 5 } } } });
   });
@@ -32,37 +34,53 @@ test('VirusTotal uses GET URL report with unpadded base64url identifier', async 
 });
 
 test('VirusTotal preserves no-match as no-match, not verified safe', async () => {
-  const result = await lookupVirusTotalUrl('https://example.com', 'key', async () => response(200, {
+  const result = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
     data: { attributes: { last_analysis_stats: { malicious: 0, suspicious: 0, harmless: 10 } } },
   }));
   assert.equal(result.verdict, 'no_match');
 });
 
 test('VirusTotal 404 is not found and rate limit is explicit', async () => {
-  assert.equal((await lookupVirusTotalUrl('https://example.com', 'key', async () => response(404, {}))).status, 'not_found');
-  assert.equal((await lookupVirusTotalUrl('https://example.com', 'key', async () => response(429, {}))).message, 'RATE_LIMITED');
+  assert.equal((await licensedVirusTotal('https://example.com', 'key', async () => response(404, {}))).status, 'not_found');
+  assert.equal((await licensedVirusTotal('https://example.com', 'key', async () => response(429, {}))).message, 'RATE_LIMITED');
 });
 
-test('Google Safe Browsing v5 calls urls.search with GET and the exact URL query parameter', async () => {
+test('VirusTotal refuses a key unless its permitted API tier is explicitly declared', async () => {
+  let called = false;
+  const result = await lookupVirusTotalUrl('https://example.com', 'public-key', async () => {
+    called = true;
+    return response(200, {});
+  });
+  assert.equal(called, false);
+  assert.equal(result.status, 'not_licensed');
+  assert.equal(result.message, 'LICENSE_TIER_REQUIRED');
+});
+
+test('Google Web Risk Lookup API sends the URL and supported threat types', async () => {
   let call;
-  const result = await lookupGoogleSafeBrowsingUrl('https://example.com/path?q=1', 'google-key', async (...args) => {
+  const result = await lookupGoogleWebRiskUrl('https://example.com/path?q=1', 'google-key', async (...args) => {
     call = args;
-    return response(200, { threats: [{ url: 'https://example.com/path?q=1', threatTypes: ['SOCIAL_ENGINEERING'] }] });
+    return response(200, { threat: { threatTypes: ['SOCIAL_ENGINEERING'], expireTime: '2026-12-22T13:00:00Z' } });
   });
   const endpoint = new URL(call[0]);
-  assert.equal(endpoint.origin, 'https://safebrowsing.googleapis.com');
-  assert.equal(endpoint.pathname, '/v5/urls:search');
+  assert.equal(endpoint.origin, 'https://webrisk.googleapis.com');
+  assert.equal(endpoint.pathname, '/v1/uris:search');
   assert.equal(endpoint.searchParams.get('key'), 'google-key');
-  assert.deepEqual(endpoint.searchParams.getAll('urls'), ['https://example.com/path?q=1']);
+  assert.equal(endpoint.searchParams.get('uri'), 'https://example.com/path?q=1');
+  assert.deepEqual(endpoint.searchParams.getAll('threatTypes'), ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE']);
   assert.equal(call[1].method, 'GET');
   assert.equal(call[1].headers['user-agent'], 'DeepfakeScanner/5.0.0');
+  assert.equal(result.provider, 'google_web_risk');
+  assert.equal(result.status, 'ok');
   assert.equal(result.verdict, 'malicious');
-  assert.equal(result.malicious, 1);
+  assert.equal(result.expiresAt, '2026-12-22T13:00:00.000Z');
+  assert.equal(result.threatTypes, undefined);
 });
-test('Google Safe Browsing v5 empty threats are no-match, and errors are not clean', async () => {
-  const clean = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(200, { threats: [] }));
-  const unavailable = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(503, {}));
-  const malformed = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(200, { threats: 'invalid' }));
+
+test('Google Web Risk empty threat is a no-match, never a safe verdict', async () => {
+  const clean = await lookupGoogleWebRiskUrl('https://example.com', 'key', async () => response(200, {}));
+  const unavailable = await lookupGoogleWebRiskUrl('https://example.com', 'key', async () => response(503, {}));
+  const malformed = await lookupGoogleWebRiskUrl('https://example.com', 'key', async () => response(200, { threat: 'invalid' }));
   assert.equal(clean.verdict, 'no_match');
   assert.equal(unavailable.status, 'error');
   assert.equal(malformed.message, 'INVALID_PROVIDER_RESPONSE');
