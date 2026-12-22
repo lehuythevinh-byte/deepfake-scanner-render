@@ -42,14 +42,24 @@ Body:
 
 Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng phải hiển thị chưa có đối chiếu reputation bên ngoài.
 
-## 4. Phần còn lại của Stage 5
+## 4. Báo cáo cộng đồng và moderation
 
-- Nguồn dữ liệu tình báo có kiểm duyệt thực sự và lịch cập nhật independent khỏi model; Claude hiện không tự truy cập web.
-- Luồng community report: tiếp nhận có kiểm soát, moderation queue, trạng thái review/takedown, chống spam và audit log.
-- Thử nghiệm end-to-end trên production với API key thực, bao gồm private DNS/mixed DNS, provider quota, token URL, và false-positive benchmark.
-- Tích hợp phần URL Reputation vào báo cáo scan/history nếu người dùng chủ động chọn lưu; mặc định tranche này không lưu URL để giảm rủi ro riêng tư.
+- Chỉ tài khoản đã đăng nhập mới gửi báo cáo; giới hạn 5 báo cáo/tài khoản/24 giờ và 5 request/IP/giờ. Không lưu IP hoặc email của người báo cáo trong bảng này.
+- Mô tả giới hạn 20–800 ký tự; chặn nội dung trông giống email, số điện thoại hoặc số tài khoản dài. Không nhận file đính kèm.
+- URL optional. Query string và fragment luôn bị loại bỏ; mặc định chỉ lưu hostname. Chỉ lưu path khi người gửi chủ động tick consent riêng. Bảng chỉ lưu domain/path đã lọc, không lưu URL gốc/query.
+- Tất cả báo cáo bắt đầu ở `pending`; không có public endpoint trả về nội dung pending/review/rejected.
+- Hàng đợi admin được bảo vệ bằng `requireAdmin`. Công bố cần tiêu đề/tóm tắt biên tập, ghi chú review và URL nguồn HTTPS. Mỗi chuyển trạng thái được ghi vào bảng event; không có hard-delete qua API.
+- Public feed chỉ trả về `published`, kèm `reviewStatus`, `publishedAt`, `lastCheckedAt` và nguồn tham chiếu HTTPS. `taken_down` biến mất khỏi feed nhưng hồ sơ kiểm duyệt được giữ lại.
+- Người gửi chỉ xem ID, trạng thái, timestamps và ghi chú moderator của báo cáo do chính họ gửi.
 
-## 5. API nguồn chính thức
+## 5. Phần còn lại của Stage 5
+
+- Kết nối feed tình báo nguồn chính thống có Web Search/OSINT độc lập với model và có kiểm duyệt thủ công; Claude hiện không tự truy cập web.
+- Thử nghiệm end-to-end trên production với API key thực, bao gồm mixed/private DNS, provider quota, query privacy và false-positive benchmark.
+- Kiểm tra hai tài khoản thật để xác nhận submitter không đọc được báo cáo của người khác và chỉ admin có thể publish/takedown.
+- Bổ sung quy trình appeal / phản đối công bố, retention/deletion policy và chống spam ở cấp nhiều instance (rate limit hiện tại là process-local).
+
+## 6. API nguồn chính thức
 
 - VirusTotal URL report: https://docs.virustotal.com/reference/url-info
 - VirusTotal URL identifiers: https://docs.virustotal.com/reference/url
