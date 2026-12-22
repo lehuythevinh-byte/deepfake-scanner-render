@@ -49,10 +49,8 @@ test("QR SVG is self-contained and rejects payloads beyond version 6-L capacity"
   const svg = createQrCodeSvg("https://deepfake-scanner-safety-center.onrender.com/r/" + "a".repeat(43));
   assert.match(svg, /viewBox="0 0 49 49"/);
   assert.match(svg, /Mã QR xác minh báo cáo/);
-  // All three version-6 alignment-pattern centers must be dark modules.
-  for (const [x, y] of [[10, 38], [38, 10], [38, 38]]) {
-    assert.ok(svg.includes('<rect x="' + x + '" y="' + y + '" width="1" height="1"/>'));
-  }
+  // Version 6 has one non-overlapping alignment pattern in the lower-right.
+  assert.ok(svg.includes('<rect x="38" y="38" width="1" height="1"/>'));
   assert.equal(QR_CODE_INFO.byteCapacity, 134);
   assert.throws(() => createQrCodeSvg("x".repeat(QR_CODE_INFO.byteCapacity + 1)), /QR_PAYLOAD_TOO_LONG/);
 });
