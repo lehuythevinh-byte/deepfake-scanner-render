@@ -24,7 +24,7 @@ type ReputationResult = {
   stored: false;
 };
 const statusText: Record<ReputationResult['status'], { title: string; detail: string }> = {
-  blocked: { title: 'Đã chặn kiểm tra sâu', detail: 'Tên miền phân giải tới địa chỉ IP riêng hoặc dành riêng. Không gửi URL tới nguồn reputation.' },
+  blocked: { title: 'Đã chặn kiểm tra sâu', detail: 'Địa chỉ đích thuộc dải IP riêng hoặc dành riêng. Không gửi URL tới nguồn reputation.' },
   malicious: { title: 'Có kết quả độc hại từ nguồn kiểm tra', detail: 'Ít nhất một nhà cung cấp đã ghi nhận URL này. Không mở liên kết và hãy báo cáo qua kênh phù hợp.' },
   suspicious: { title: 'Có dấu hiệu đáng ngờ', detail: 'Có tín hiệu rủi ro nhưng chưa đủ để khẳng định URL độc hại. Hãy xác minh qua kênh chính thức.' },
   no_known_threats: { title: 'Chưa có nguồn nào ghi nhận mối đe dọa đã biết', detail: 'Các nguồn đã truy vấn không trả về kết quả khớp. Điều này KHÔNG chứng minh trang web an toàn.' },
