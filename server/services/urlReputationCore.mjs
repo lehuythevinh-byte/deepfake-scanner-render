@@ -117,7 +117,11 @@ export function combineUrlReputationSignals(inspection, providerResults = []) {
   if (providerResults.some((provider) => provider.verdict === 'malicious')) return 'malicious';
   if (providerResults.some((provider) => provider.verdict === 'suspicious') || inspection.localSignals.some((signal) => signal.severity === 'high')) return 'suspicious';
   if (inspection.localSignals.some((signal) => signal.severity === 'medium')) return 'needs_review';
-  if (successful.length) return 'no_known_threats';
+  if (successful.length > 0) {
+    // A partial provider response is not evidence that all configured sources agree.
+    const completeCoverage = providerResults.length > 0 && providerResults.every((provider) => provider.status === 'ok');
+    return completeCoverage ? 'no_known_threats' : 'limited_coverage';
+  }
   if (inspection.localSignals.length) return 'needs_review';
   return 'inconclusive';
 }
