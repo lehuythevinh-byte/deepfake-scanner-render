@@ -29,6 +29,18 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [selectedScan, setSelectedScan] = useState<ScanItem | null>(null);
+  const [shareItems, setShareItems] = useState<Array<{
+    id: string; digest: string; createdAt: string; expiresAt: string; revokedAt: string | null;
+    lastAccessedAt: string | null; accessCount: number; status: 'active' | 'expired' | 'revoked';
+  }>>([]);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState('');
+  const [shareExpiresDays, setShareExpiresDays] = useState<1 | 7 | 30>(7);
+  const [newShareUrl, setNewShareUrl] = useState('');
+  const [newShareQrSvg, setNewShareQrSvg] = useState('');
+  const [newShareDigest, setNewShareDigest] = useState('');
+
 
   const fetchHistory = useCallback(async () => {
     if (!user) return;
@@ -55,6 +67,108 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   useEffect(() => {
     void fetchHistory();
   }, [fetchHistory]);
+
+  const loadReportShares = useCallback(async (reportId: string) => {
+    setShareLoading(true);
+    setShareError('');
+    try {
+      const response = await fetch('/api/reports/' + encodeURIComponent(reportId) + '/shares', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Không tải được liên kết chia sẻ.');
+      setShareItems(Array.isArray(data.shares) ? data.shares : []);
+    } catch (error: any) {
+      setShareItems([]);
+      setShareError(error?.message || 'Không tải được liên kết chia sẻ.');
+    } finally {
+      setShareLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setShareItems([]);
+    setNewShareUrl('');
+    setNewShareQrSvg('');
+    setNewShareDigest('');
+    setShareError('');
+    if (selectedScan?.reportId && selectedScan.forensicsReport) {
+      void loadReportShares(selectedScan.reportId);
+    } else {
+      setShareLoading(false);
+    }
+  }, [selectedScan?.id, selectedScan?.reportId, selectedScan?.forensicsReport, loadReportShares]);
+
+  const handleOpenPrintableReport = () => {
+    if (!selectedScan?.reportId) return;
+    const url = '/api/reports/' + encodeURIComponent(selectedScan.reportId) + '/print';
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCreateReportShare = async () => {
+    if (!selectedScan?.reportId) return;
+    setShareBusy(true);
+    setShareError('');
+    setNewShareUrl('');
+    setNewShareQrSvg('');
+    setNewShareDigest('');
+    try {
+      const response = await fetch('/api/reports/' + encodeURIComponent(selectedScan.reportId) + '/shares', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresInDays: shareExpiresDays }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || !data.share?.shareUrl || !data.share?.qrSvg) {
+        throw new Error(data.message || 'Không tạo được liên kết chia sẻ.');
+      }
+      setNewShareUrl(String(data.share.shareUrl));
+      setNewShareQrSvg(String(data.share.qrSvg));
+      setNewShareDigest(String(data.share.digest || ''));
+      await loadReportShares(selectedScan.reportId);
+    } catch (error: any) {
+      setShareError(error?.message || 'Không tạo được liên kết chia sẻ.');
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleCopyShareUrl = async () => {
+    if (!newShareUrl) return;
+    try {
+      await navigator.clipboard.writeText(newShareUrl);
+      alert('Đã sao chép liên kết. Hãy chỉ gửi cho người cần xem báo cáo.');
+    } catch {
+      setShareError('Trình duyệt không cho phép sao chép tự động. Hãy chọn và sao chép liên kết hiển thị.');
+    }
+  };
+
+  const handleRevokeShare = async (shareId: string) => {
+    if (!confirm('Thu hồi liên kết này? Người đang giữ liên kết sẽ không mở được báo cáo nữa.')) return;
+    setShareBusy(true);
+    setShareError('');
+    try {
+      const response = await fetch('/api/reports/shares/' + encodeURIComponent(shareId), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Không thể thu hồi liên kết.');
+      if (selectedScan?.reportId) await loadReportShares(selectedScan.reportId);
+      if (newShareUrl) {
+        setNewShareUrl('');
+        setNewShareQrSvg('');
+        setNewShareDigest('');
+      }
+    } catch (error: any) {
+      setShareError(error?.message || 'Không thể thu hồi liên kết.');
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
 
   const handleDelete = async (id: string) => {
     if (!confirm('Bạn có chắc chắn muốn xóa bản ghi lịch sử quét này?')) return;
@@ -337,7 +451,7 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       {/* Detail Modal */}
       {selectedScan && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#142036] border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+          <div className="bg-[#142036] border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h3 className="text-base font-bold text-white">Chi tiết lượt quét</h3>
               <button
@@ -387,6 +501,98 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
               <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
                 Thời điểm ghi nhận: {new Date(selectedScan.createdAt).toLocaleString('vi-VN')} ({selectedScan.durationMs}ms)
               </div>
+              {selectedScan.forensicsReport && (
+                <section className="rounded-xl border border-cyan-400/20 bg-[#0a1a2b] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-white">Xuất báo cáo & chia sẻ an toàn</h4>
+                      <p className="mt-1 text-[10px] text-slate-400">Bản xuất đã lọc thông tin nhận diện, không đính kèm ảnh/video gốc hoặc OCR thô.</p>
+                    </div>
+                    <span className="text-[9px] rounded-full border border-emerald-300/20 bg-emerald-300/5 px-2 py-1 text-emerald-200">Riêng tư mặc định</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenPrintableReport}
+                    className="w-full rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2.5 text-[11px] font-bold text-cyan-100 hover:bg-cyan-300/15"
+                  >
+                    Mở bản in A4 · dùng “Lưu thành PDF”
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-[10px] text-slate-400" htmlFor="report-share-expiry">Thời hạn liên kết</label>
+                    <select
+                      id="report-share-expiry"
+                      value={shareExpiresDays}
+                      onChange={(event) => setShareExpiresDays(Number(event.target.value) as 1 | 7 | 30)}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#101c2d] px-3 py-2 text-[11px] text-white"
+                    >
+                      <option value={1}>1 ngày</option>
+                      <option value={7}>7 ngày</option>
+                      <option value={30}>30 ngày</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateReportShare()}
+                      disabled={shareBusy}
+                      className="rounded-lg bg-cyan-300 px-3 py-2 text-[11px] font-bold text-[#102033] hover:bg-cyan-200 disabled:opacity-50"
+                    >
+                      {shareBusy ? 'Đang xử lý…' : 'Tạo link + QR'}
+                    </button>
+                  </div>
+                  {shareError && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-2 text-[10px] text-rose-200">{shareError}</p>}
+                  {newShareUrl && (
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 rounded-xl border border-cyan-300/20 bg-cyan-300/[.04] p-3">
+                      <div className="min-w-0 space-y-2">
+                        <p className="text-[10px] font-bold text-cyan-100">Liên kết mới · chỉ hiển thị URL một lần</p>
+                        <input
+                          readOnly
+                          value={newShareUrl}
+                          aria-label="Liên kết chia sẻ báo cáo"
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="w-full rounded-lg border border-slate-700 bg-[#081524] px-2 py-2 text-[10px] text-white"
+                        />
+                        <button type="button" onClick={() => void handleCopyShareUrl()} className="rounded-lg border border-cyan-300/25 px-3 py-1.5 text-[10px] font-semibold text-cyan-100">Sao chép link</button>
+                        {newShareDigest && <p className="break-all font-mono text-[8px] leading-relaxed text-slate-500">SHA-256: {newShareDigest}</p>}
+                        <p className="text-[9px] leading-relaxed text-slate-500">Mất URL thì không thể khôi phục từ máy chủ vì token chỉ lưu dưới dạng hash. Hãy thu hồi link cũ và tạo link mới.</p>
+                      </div>
+                      {newShareQrSvg && (
+                        <img
+                          alt="Mã QR mở báo cáo chia sẻ"
+                          src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(newShareQrSvg)}
+                          className="mx-auto h-36 w-36 rounded-lg bg-white p-2"
+                          width={144}
+                          height={144}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="space-y-2 border-t border-slate-800 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold text-slate-200">Liên kết đã cấp</p>
+                      <button type="button" onClick={() => void loadReportShares(selectedScan.reportId)} disabled={shareLoading || shareBusy} className="text-[9px] text-cyan-200 disabled:opacity-50">{shareLoading ? 'Đang tải…' : 'Làm mới'}</button>
+                    </div>
+                    {shareLoading && <p className="text-[10px] text-slate-500">Đang tải trạng thái chia sẻ…</p>}
+                    {!shareLoading && shareItems.length === 0 && <p className="text-[10px] text-slate-500">Chưa có liên kết chia sẻ nào.</p>}
+                    {shareItems.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b1726] p-2.5">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[9px] text-slate-300">Share #{item.id}</span>
+                            <span className={'rounded-full px-2 py-0.5 text-[8px] font-bold ' + (item.status === 'active' ? 'bg-emerald-300/10 text-emerald-200' : item.status === 'expired' ? 'bg-amber-300/10 text-amber-200' : 'bg-rose-300/10 text-rose-200')}>
+                              {item.status === 'active' ? 'Đang hiệu lực' : item.status === 'expired' ? 'Đã hết hạn' : 'Đã thu hồi'}
+                            </span>
+                          </div>
+                          <p className="text-[9px] text-slate-500">Hết hạn: {new Date(item.expiresAt).toLocaleString('vi-VN')} · Lượt mở/kiểm tra: {item.accessCount}</p>
+                          <p className="break-all font-mono text-[8px] text-slate-600">SHA-256: {item.digest}</p>
+                        </div>
+                        {item.status === 'active' && (
+                          <button type="button" disabled={shareBusy} onClick={() => void handleRevokeShare(item.id)} className="rounded-lg border border-rose-300/20 px-2.5 py-1.5 text-[9px] font-semibold text-rose-200 disabled:opacity-50">Thu hồi</button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
