@@ -24,6 +24,7 @@ import { normalizeScenarioProvenance } from './server/services/threatEvidenceCor
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
 import { fetchOfficialBcaThreatFeed, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from './server/services/officialBcaThreatFeed.mjs';
+import { fetchOfficialCisaKevFeed, hasCurrentOfficialCisaKevCache, isValidCisaAdvisoryUrl, OFFICIAL_CISA_KEV_SOURCE_VERSION } from './server/services/officialCisaKevFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -3190,6 +3191,15 @@ type DynamicThreatScenario = {
   sourceUrls?: string[];
   sourceName?: string;
   publishedAt?: string;
+  intelCategory?: 'digital_scam' | 'exploited_vulnerability' | 'prevention';
+  cveId?: string;
+  vendorProject?: string;
+  product?: string;
+  dueDate?: string;
+  knownRansomwareCampaignUse?: 'Known' | 'Unknown';
+  forensicTriage?: 'Yes' | 'No' | 'Unknown';
+  advisoryUrl?: string;
+  catalogVersion?: string;
   summary: string;
   exampleMessage: string;
   signs: string[];
@@ -3203,6 +3213,7 @@ type ThreatIntelligenceFeed = {
   sourceStatus: 'web_grounded' | 'ai_only';
   model: string;
   officialSourceVersion: number;
+  officialCisaKevSourceVersion: number;
 };
 const THREAT_INTELLIGENCE_TTL_HOURS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TTL_HOURS, 48, 6, 168);
 const THREAT_INTELLIGENCE_TTL_MS = THREAT_INTELLIGENCE_TTL_HOURS * 60 * 60 * 1000;
@@ -3328,6 +3339,7 @@ let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
   sourceStatus: 'ai_only',
   model: 'system:seed',
   officialSourceVersion: 0,
+  officialCisaKevSourceVersion: 0,
 };
 let threatIntelligenceRefreshInFlight: Promise<ThreatIntelligenceFeed> | null = null;
 const threatScenarioReadLimiter = createRateLimiter(40, 60 * 60 * 1000, 'threat-scenario-read');
@@ -3428,6 +3440,15 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
         sourceUrls: provenance.sourceUrls,
         sourceName: typeof item?.sourceName === 'string' ? item.sourceName.slice(0, 120) : undefined,
         publishedAt: typeof item?.publishedAt === 'string' && Number.isFinite(Date.parse(item.publishedAt)) ? new Date(item.publishedAt).toISOString() : undefined,
+        intelCategory: ['digital_scam', 'exploited_vulnerability', 'prevention'].includes(item?.intelCategory) ? item.intelCategory : undefined,
+        cveId: /^CVE-\\d{4}-\\d{4,}$/.test(String(item?.cveId || '')) ? String(item.cveId).toUpperCase() : undefined,
+        vendorProject: typeof item?.vendorProject === 'string' ? item.vendorProject.slice(0, 100) : undefined,
+        product: typeof item?.product === 'string' ? item.product.slice(0, 140) : undefined,
+        dueDate: typeof item?.dueDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate) ? item.dueDate : undefined,
+        knownRansomwareCampaignUse: item?.knownRansomwareCampaignUse === 'Known' ? 'Known' : item?.knownRansomwareCampaignUse === 'Unknown' ? 'Unknown' : undefined,
+        forensicTriage: ['Yes', 'No', 'Unknown'].includes(item?.forensicTriage) ? item.forensicTriage : undefined,
+        advisoryUrl: isValidCisaAdvisoryUrl(item?.advisoryUrl, item?.cveId) ? item.advisoryUrl : undefined,
+        catalogVersion: typeof item?.catalogVersion === 'string' && /^\\d{4}\\.\\d{2}\\.\\d{2}$/.test(item.catalogVersion) ? item.catalogVersion : undefined,
         summary: String(item?.summary || '').slice(0, 1200),
         exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
         signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
@@ -3440,19 +3461,24 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     // Force refresh when either the source is absent or the official-feed
     // parser changed. This prevents older, broader filters from surviving a deploy.
     const hasCurrentBcaCache = hasCurrentOfficialBcaSourceCache(sources, payload.officialSourceVersion);
-    const nextRefreshAt = hasCurrentBcaCache ? storedNextRefreshAt : new Date(0).toISOString();
+    const hasCurrentCisaKevCache = hasCurrentOfficialCisaKevCache(sources, payload.officialCisaKevSourceVersion);
+    const hasCurrentOfficialFeeds = hasCurrentBcaCache && hasCurrentCisaKevCache;
+    const nextRefreshAt = hasCurrentOfficialFeeds ? storedNextRefreshAt : new Date(0).toISOString();
     threatIntelligenceCache = {
       scenarios, sources, updatedAt, nextRefreshAt,
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
       model: String(payload.model || 'system:restored').slice(0, 120),
       officialSourceVersion: Number(payload.officialSourceVersion) || 0,
+      officialCisaKevSourceVersion: Number(payload.officialCisaKevSourceVersion) || 0,
     };
     console.info('[ThreatIntel] Restored persisted cache', JSON.stringify({
       scenarios: scenarios.length, sources: sources.length,
       sourceStatus: threatIntelligenceCache.sourceStatus, nextRefreshAt,
-      bootstrapRequired: !hasCurrentBcaCache,
+      bootstrapRequired: !hasCurrentOfficialFeeds,
       cachedOfficialSourceVersion: Number(payload.officialSourceVersion) || 0,
       requiredOfficialSourceVersion: OFFICIAL_BCA_SOURCE_VERSION,
+      cachedCisaKevSourceVersion: Number(payload.officialCisaKevSourceVersion) || 0,
+      requiredCisaKevSourceVersion: OFFICIAL_CISA_KEV_SOURCE_VERSION,
     }));
   } catch (error: any) {
     console.warn('[ThreatIntel] Cache restore unavailable:', String(error?.message || error).slice(0, 160));
@@ -3491,6 +3517,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
 
   threatIntelligenceRefreshInFlight = (async () => {
     const officialFeedPromise = fetchOfficialBcaThreatFeed({ maxAgeDays: 45, maxItems: 6, timeoutMs: 8000 });
+    const officialCisaKevFeedPromise = fetchOfficialCisaKevFeed({ maxAgeDays: 45, maxItems: 8, timeoutMs: 9000 });
     let response: any = null;
     let rawScenarios: any[] = [];
     let providerSourceCandidates: any[] = [];
@@ -3523,8 +3550,12 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
         console.warn('[ThreatIntel] AI synthesis unavailable; checking official source fallback:', shortAiError(error));
       }
     }
-    const officialFeed = await officialFeedPromise;
-    const officialSources = officialFeed.items.map((item) => ({ title: item.title, url: item.sourceUrl }));
+    const [officialFeed, officialCisaKevFeed] = await Promise.all([officialFeedPromise, officialCisaKevFeedPromise]);
+    const officialSources = [
+      ...officialFeed.items.map((item) => ({ title: item.title, url: item.sourceUrl })),
+      ...(officialCisaKevFeed.source ? [officialCisaKevFeed.source] : []),
+      ...(officialCisaKevFeed.feedUrl ? [{ title: 'CISA KEV JSON feed', url: officialCisaKevFeed.feedUrl }] : []),
+    ];
     const providerSources = providerSourceCandidates
       .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
       .slice(0, 12)
@@ -3552,6 +3583,38 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
       });
     }
 
+    for (const item of officialCisaKevFeed.items) {
+      if (normalizedScenarios.length >= 15) break;
+      const provenance = normalizeScenarioProvenance('reported_pattern', item.sourceUrls, sources);
+      if (!provenance.sourceUrls.length || titles.has(item.cveId.toLocaleLowerCase('en-US'))) continue;
+      titles.add(item.cveId.toLocaleLowerCase('en-US'));
+      normalizedScenarios.push({
+        id: 'cisa-' + createHash('sha256').update(item.cveId).digest('hex').slice(0, 12),
+        title: item.title,
+        evidenceType: 'reported_pattern',
+        sourceUrls: provenance.sourceUrls,
+        sourceName: item.sourceName,
+        publishedAt: item.publishedAt,
+        intelCategory: 'exploited_vulnerability',
+        cveId: item.cveId,
+        vendorProject: item.vendorProject,
+        product: item.product,
+        dueDate: item.dueDate || undefined,
+        knownRansomwareCampaignUse: item.knownRansomwareCampaignUse,
+        forensicTriage: item.forensicTriage,
+        advisoryUrl: item.advisoryUrl,
+        catalogVersion: item.catalogVersion,
+        summary: item.summary,
+        exampleMessage: '',
+        signs: [
+          'CISA đã đưa CVE này vào danh mục lỗ hổng có bằng chứng bị khai thác ngoài thực tế.',
+          ...(item.knownRansomwareCampaignUse === 'Known' ? ['CISA ghi nhận có liên quan chiến dịch ransomware.'] : []),
+          ...(item.cwes.length ? ['Phân loại: ' + item.cwes.join(', ')] : []),
+        ].slice(0, 5),
+        safetySteps: [item.requiredAction],
+      });
+    }
+
     for (const item of rawScenarios) {
       if (normalizedScenarios.length >= 15) break;
       const title = String(item?.title || '').trim().slice(0, 180);
@@ -3566,6 +3629,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
         title,
         evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
         sourceUrls: provenance.sourceUrls,
+        intelCategory: 'prevention',
         summary,
         exampleMessage: String(item?.exampleMessage || '').trim().slice(0, 1000),
         signs,
@@ -3590,12 +3654,13 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
       updatedAt: new Date(now).toISOString(),
       nextRefreshAt: new Date(now + THREAT_INTELLIGENCE_TTL_MS).toISOString(),
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
-      model: response ? `${response.provider}:${response.model}${officialFeed.items.length ? '+BCA-official' : ''}` : 'official:bocongan.gov.vn',
+      model: response ? `${response.provider}:${response.model}${officialFeed.items.length ? '+BCA-official' : ''}${officialCisaKevFeed.items.length ? '+CISA-KEV' : ''}` : 'official:threat-feeds',
       officialSourceVersion: OFFICIAL_BCA_SOURCE_VERSION,
+      officialCisaKevSourceVersion: OFFICIAL_CISA_KEV_SOURCE_VERSION,
     };
     threatIntelligenceCache = feed;
     await persistThreatIntelligenceCache(feed);
-    console.info('[ThreatIntel] Refreshed', JSON.stringify({ scenarios: normalizedScenarios.length, aiProvider: response?.provider || 'none', officialBcaAlerts: officialFeed.items.length, sourceStatus: feed.sourceStatus, groundedSources: sources.length, officialSourceStatus: officialFeed.status }));
+    console.info('[ThreatIntel] Refreshed', JSON.stringify({ scenarios: normalizedScenarios.length, aiProvider: response?.provider || 'none', officialBcaAlerts: officialFeed.items.length, officialCisaKevAlerts: officialCisaKevFeed.items.length, cisaCatalogVersion: officialCisaKevFeed.catalogVersion || null, cisaDateReleased: officialCisaKevFeed.dateReleased || null, cisaCatalogEntries: officialCisaKevFeed.totalEntries || 0, sourceStatus: feed.sourceStatus, groundedSources: sources.length, bcaSourceStatus: officialFeed.status, cisaSourceStatus: officialCisaKevFeed.status }));
     return feed;
   })();
 
