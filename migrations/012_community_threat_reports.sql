@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS community_threat_reports (
   id BIGSERIAL PRIMARY KEY,
   report_kind TEXT NOT NULL CHECK (report_kind IN ('phishing_url','impersonation','deepfake_abuse','scam_message','other')),
-  submitted_by BIGINT NOT NULL REFERENCES app_users(id) ON DELETE SET NULL,
+  submitted_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   submitted_url TEXT,
   submitted_domain TEXT,
   summary TEXT NOT NULL CHECK (char_length(summary) BETWEEN 20 AND 800),
