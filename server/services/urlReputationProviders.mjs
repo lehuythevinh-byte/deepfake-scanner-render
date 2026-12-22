@@ -1,5 +1,5 @@
 function safeProviderStatus(status, message) {
-  return { provider: 'virustotal', status, ...(message ? { message } : {}) };
+  return { provider: 'virustotal' as const, status, ...(message ? { message } : {}) };
 }
 
 export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch) {
@@ -28,9 +28,9 @@ export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch) {
       return sum + (Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0);
     }, 0);
     return {
-      provider: 'virustotal',
-      status: 'ok',
-      verdict: malicious > 0 ? 'malicious' : suspicious > 0 ? 'suspicious' : 'no_match',
+      provider: 'virustotal' as const,
+      status: 'ok' as const,
+      verdict: (malicious > 0 ? 'malicious' : suspicious > 0 ? 'suspicious' : 'no_match') as 'malicious' | 'suspicious' | 'no_match',
       malicious,
       suspicious,
       totalScans,
@@ -42,7 +42,7 @@ export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch) {
 
 export async function lookupGoogleSafeBrowsingUrl(url, apiKey, fetchImpl = fetch) {
   const key = String(apiKey || '').trim();
-  if (!key) return { provider: 'google_safe_browsing', status: 'not_configured' };
+  if (!key) return { provider: 'google_safe_browsing' as const, status: 'not_configured' as const };
   try {
     const endpoint = new URL('https://safebrowsing.googleapis.com/v4/threatMatches:find');
     endpoint.searchParams.set('key', key);
@@ -60,13 +60,13 @@ export async function lookupGoogleSafeBrowsingUrl(url, apiKey, fetchImpl = fetch
       }),
       signal: AbortSignal.timeout(7000),
     });
-    if (!response.ok) return { provider: 'google_safe_browsing', status: 'error', message: response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE' };
+    if (!response.ok) return { provider: 'google_safe_browsing' as const, status: 'error' as const, message: response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE' };
     const payload = await response.json().catch(() => ({}));
     const matches = Array.isArray(payload?.matches) ? payload.matches : [];
     return {
-      provider: 'google_safe_browsing',
-      status: 'ok',
-      verdict: matches.length ? 'malicious' : 'no_match',
+      provider: 'google_safe_browsing' as const,
+      status: 'ok' as const,
+      verdict: (matches.length ? 'malicious' : 'no_match') as 'malicious' | 'no_match',
       malicious: matches.length,
       suspicious: 0,
       totalScans: matches.length,
