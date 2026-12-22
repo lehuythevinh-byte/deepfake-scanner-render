@@ -3576,6 +3576,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
         sourceUrls: provenance.sourceUrls,
         sourceName: item.sourceName,
         publishedAt: item.publishedAt,
+        intelCategory: 'digital_scam',
         summary: item.summary,
         exampleMessage: '',
         signs: [],
