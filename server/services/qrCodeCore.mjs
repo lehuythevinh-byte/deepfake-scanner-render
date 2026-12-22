@@ -142,14 +142,11 @@ function buildMatrix(codewords) {
     setFunction(6, i, i % 2 === 0);
   }
 
-  // Version 6 has three non-overlapping alignment patterns. Two sit on
-  // the timing row/column and must overwrite those timing modules.
-  const alignmentCenters = [[6, QR_SIZE - 7], [QR_SIZE - 7, 6], [QR_SIZE - 7, QR_SIZE - 7]];
-  for (const [centerX, centerY] of alignmentCenters) {
-    for (let dy = -2; dy <= 2; dy += 1) {
-      for (let dx = -2; dx <= 2; dx += 1) {
-        setFunction(centerX + dx, centerY + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
-      }
+  // Version 6 has one alignment pattern that does not overlap a finder zone.
+  const alignmentCenter = QR_SIZE - 7;
+  for (let dy = -2; dy <= 2; dy += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
+      setFunction(alignmentCenter + dx, alignmentCenter + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
     }
   }
 
@@ -187,7 +184,7 @@ function buildMatrix(codewords) {
       }
     }
   }
-  if (streamIndex < stream.length) throw new Error("QR_DATA_PLACEMENT_INCOMPLETE:" + streamIndex + "/" + stream.length);
+  if (streamIndex < stream.length) throw new Error("QR_DATA_PLACEMENT_INCOMPLETE");
   return matrix;
 }
 
