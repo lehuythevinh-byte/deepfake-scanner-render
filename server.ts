@@ -3069,6 +3069,32 @@ app.get('/api/admin/community-threat-reports', async (req, res) => {
   }
 });
 
+app.get('/api/admin/community-threat-reports/:id/events', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    if (!/^\\d{1,18}$/.test(id)) return res.status(400).json({ error: 'INVALID_ID', message: 'Mã báo cáo không hợp lệ.' });
+    const result = await dbPool!.query(
+      `SELECT e.id, e.from_status, e.to_status, e.note, e.created_at, u.display_name AS actor_name
+       FROM community_threat_report_events e
+       LEFT JOIN app_users u ON u.id = e.actor_user_id
+       WHERE e.report_id = $1 ORDER BY e.created_at DESC LIMIT 50`,
+      [id],
+    );
+    return res.json({ success: true, events: result.rows.map((row: any) => ({
+      id: String(row.id), fromStatus: row.from_status,
+      toStatus: row.to_status, note: row.note || '',
+      actorName: row.actor_name || 'Tài khoản hệ thống đã ẩn',
+      createdAt: new Date(row.created_at).toISOString(),
+    })) });
+  } catch (error: any) {
+    console.warn('[CommunityReports] Audit history unavailable:', String(error?.message || error).slice(0, 120));
+    return res.status(503).json({ error: 'COMMUNITY_AUDIT_UNAVAILABLE', message: 'Không tải được lịch sử kiểm duyệt.' });
+  }
+});
+
 app.patch('/api/admin/community-threat-reports/:id', sameOriginOnly, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   const allowedStatuses = new Set(['under_review','published','rejected','taken_down']);
