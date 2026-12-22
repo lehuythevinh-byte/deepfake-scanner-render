@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 
+type ModerationDraft = { status: 'pending' | 'under_review' | 'published' | 'rejected' | 'taken_down'; publicTitle: string; publicSummary: string; sourceUrl: string; reviewerNote: string };
 type CommunityReport = {
   id: string;
   reportKind: string;
@@ -29,7 +30,7 @@ const kindLabels: Record<string, string> = {
 export const CommunityThreatModerationPanel: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('pending');
   const [reports, setReports] = useState<CommunityReport[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, { status: CommunityReport['status']; publicTitle: string; publicSummary: string; sourceUrl: string; reviewerNote: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, ModerationDraft>>({});
   const [loading, setLoading] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -57,8 +58,8 @@ export const CommunityThreatModerationPanel: React.FC = () => {
 
   useEffect(() => { void load(); }, [load]);
 
-  const update = (id: string, field: keyof (typeof drafts)[string], value: string) => {
-    setDrafts((current) => ({ ...current, [id]: { ...current[id], [field]: value } }));
+  const update = (id: string, field: keyof ModerationDraft, value: string) => {
+    setDrafts((current) => ({ ...current, [id]: { ...current[id], [field]: value } as ModerationDraft }));
   };
 
   const save = async (report: CommunityReport) => {
