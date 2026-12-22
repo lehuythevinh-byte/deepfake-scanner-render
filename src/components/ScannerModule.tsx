@@ -830,10 +830,10 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         </div>
       )}
       <p className="text-xs text-slate-300 leading-relaxed">{scenario.summary}</p>
-      {scenario.intelCategory === 'exploited_vulnerability' && Array.isArray(scenario.safetySteps) && scenario.safetySteps[0] && (
+      {scenario.intelCategory === 'exploited_vulnerability' && scenario.requiredAction && (
         <div className="rounded-xl border border-rose-500/20 bg-black/10 p-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-rose-200 mb-1">Khuyến nghị khắc phục từ CISA</p>
-          <p className="text-xs leading-relaxed text-slate-200">{scenario.safetySteps[0]}</p>
+          <p className="text-xs leading-relaxed text-slate-200">{scenario.requiredAction}</p>
         </div>
       )}
       {scenario.sourceName && <p className="text-[10px] text-emerald-200">{scenario.sourceName}{scenario.publishedAt && scenario.intelCategory !== 'exploited_vulnerability' ? ' · Đăng ngày ' + new Date(scenario.publishedAt).toLocaleDateString('vi-VN') : ''}{scenario.catalogVersion ? ' · Catalog ' + scenario.catalogVersion : ''}</p>}
