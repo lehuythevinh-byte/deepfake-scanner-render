@@ -808,6 +808,41 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
     || (threatResult?.scanMode === 'video_frame' ? 'Video được kiểm tra' : threatResult?.scanMode === 'message_scam' ? 'Nội dung tin nhắn' : 'Nội dung hình ảnh');
   // The JSX below is rendered only in the non-null threatResult branch.
   const currentResult = threatResult as ThreatScanResult;
+  const cisaKevScenarios = dynamicScenarios.filter((scenario: any) => scenario.intelCategory === 'exploited_vulnerability');
+  const digitalSafetyScenarios = dynamicScenarios.filter((scenario: any) => scenario.intelCategory !== 'exploited_vulnerability');
+  const renderDynamicScenarioCard = (scenario: any) => (
+    <article key={scenario.id} className={`p-4 rounded-2xl border space-y-2 ${scenario.intelCategory === 'exploited_vulnerability' ? 'bg-[#261b24]/80 border-rose-500/25' : 'bg-[#172941]/70 border-[#1f3554]'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-sm font-bold text-white">{scenario.title}</h4>
+        <span className={`text-[9px] rounded-full px-2 py-1 border whitespace-nowrap ${scenario.intelCategory === 'exploited_vulnerability' ? 'border-rose-400/40 text-rose-200' : scenario.sourceName ? 'border-emerald-500/30 text-emerald-200' : scenario.evidenceType === 'reported_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-emerald-500/30 text-emerald-200' : scenario.evidenceType === 'emerging_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-sky-500/30 text-sky-200' : 'border-amber-500/30 text-amber-200'}`}>
+          {scenario.intelCategory === 'exploited_vulnerability' ? 'CISA KEV · CVE' : scenario.sourceName ? 'Nguồn chính thức' : scenario.evidenceType === 'reported_pattern' && scenario.sourceUrls?.length ? 'Có nguồn ghi nhận' : scenario.evidenceType === 'emerging_pattern' && scenario.sourceUrls?.length ? 'Xu hướng mới nổi' : 'Giả định phòng ngừa'}
+        </span>
+      </div>
+      {scenario.intelCategory === 'exploited_vulnerability' && (
+        <div className="flex flex-wrap gap-2 text-[10px] text-slate-300">
+          {scenario.cveId && <span className="rounded-md bg-rose-500/15 px-2 py-1 font-mono text-rose-200">{scenario.cveId}</span>}
+          {scenario.vendorProject && <span className="rounded-md bg-white/5 px-2 py-1">Nhà cung cấp: {scenario.vendorProject}</span>}
+          {scenario.product && <span className="rounded-md bg-white/5 px-2 py-1">Sản phẩm: {scenario.product}</span>}
+          {scenario.publishedAt && <span className="rounded-md bg-white/5 px-2 py-1">CISA thêm vào: {new Date(scenario.publishedAt).toLocaleDateString('vi-VN')}</span>}
+          {scenario.dueDate && <span className="rounded-md bg-white/5 px-2 py-1">Hạn CISA: {new Date(scenario.dueDate + 'T00:00:00.000Z').toLocaleDateString('vi-VN')}</span>}
+          {scenario.knownRansomwareCampaignUse === 'Known' && <span className="rounded-md bg-rose-500/15 px-2 py-1 text-rose-200">Có ghi nhận liên quan ransomware</span>}
+          {scenario.forensicTriage === 'Yes' && <span className="rounded-md bg-amber-500/15 px-2 py-1 text-amber-200">CISA yêu cầu forensic triage</span>}
+        </div>
+      )}
+      <p className="text-xs text-slate-300 leading-relaxed">{scenario.summary}</p>
+      {scenario.intelCategory === 'exploited_vulnerability' && Array.isArray(scenario.safetySteps) && scenario.safetySteps[0] && (
+        <div className="rounded-xl border border-rose-500/20 bg-black/10 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-rose-200 mb-1">Khuyến nghị khắc phục từ CISA</p>
+          <p className="text-xs leading-relaxed text-slate-200">{scenario.safetySteps[0]}</p>
+        </div>
+      )}
+      {scenario.sourceName && <p className="text-[10px] text-emerald-200">{scenario.sourceName}{scenario.publishedAt && scenario.intelCategory !== 'exploited_vulnerability' ? ' · Đăng ngày ' + new Date(scenario.publishedAt).toLocaleDateString('vi-VN') : ''}{scenario.catalogVersion ? ' · Catalog ' + scenario.catalogVersion : ''}</p>}
+      {Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length > 0 && <div className="flex flex-wrap gap-2">{scenario.sourceUrls.slice(0, 4).map((sourceUrl: string, index: number) => <a key={sourceUrl} href={sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#a9d8f0] hover:underline">{index === 0 ? 'Nguồn CISA / cơ quan' : 'Feed dữ liệu gốc'} ↗</a>)}</div>}
+      {scenario.advisoryUrl && scenario.cveId && <a href={scenario.advisoryUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-[10px] text-cyan-200 hover:underline">Tra cứu hồ sơ CVE tại NVD ↗</a>}
+      {Array.isArray(scenario.signs) && scenario.signs.length > 0 && <ul className="space-y-1 text-xs text-slate-400">{scenario.signs.slice(0, 4).map((sign: string, i: number) => <li key={`${scenario.id}-${i}`}>• {sign}</li>)}</ul>}
+      {scenario.exampleMessage && <button onClick={() => { setShowScenariosModal(false); setMessageText(scenario.exampleMessage); setScanMode('message_scam'); setMessagePrivacyConsent(false); }} className="text-[10px] text-[#55DDF2] font-semibold hover:underline">Dùng ví dụ này để phân tích →</button>}
+    </article>
+  );
 
   return (
     <div className="df-scanner-page df-scanner-workspace max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -2153,18 +2188,21 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             {dynamicScenarioError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100">{dynamicScenarioError}</div>}
             {dynamicScenarioLoading && !dynamicScenarios.length ? <div className="py-10 text-center text-sm text-slate-400">Đang tổng hợp và chuẩn hóa tình huống…</div> : null}
             {!dynamicScenarioLoading && !dynamicScenarios.length && !dynamicScenarioError && <p className="py-8 text-center text-xs text-slate-400">Chưa có danh sách tình huống. Hãy cấu hình ít nhất một API key AI trên Render.</p>}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {dynamicScenarios.map((scenario: any) => (
-                <article key={scenario.id} className="p-4 rounded-2xl bg-[#172941]/70 border border-[#1f3554] space-y-2">
-                  <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-bold text-white">{scenario.title}</h4><span className={`text-[9px] rounded-full px-2 py-1 border whitespace-nowrap ${scenario.sourceName ? 'border-emerald-500/30 text-emerald-200' : scenario.evidenceType === 'reported_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-emerald-500/30 text-emerald-200' : scenario.evidenceType === 'emerging_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-sky-500/30 text-sky-200' : 'border-amber-500/30 text-amber-200'}`}>{scenario.sourceName ? 'Nguồn chính thức' : scenario.evidenceType === 'reported_pattern' && scenario.sourceUrls?.length ? 'Có nguồn ghi nhận' : scenario.evidenceType === 'emerging_pattern' && scenario.sourceUrls?.length ? 'Xu hướng mới nổi' : 'Giả định phòng ngừa'}</span></div>
-                  <p className="text-xs text-slate-300 leading-relaxed">{scenario.summary}</p>
-                  {scenario.sourceName && <p className="text-[10px] text-emerald-200">{scenario.sourceName}{scenario.publishedAt ? ' · Đăng ngày ' + new Date(scenario.publishedAt).toLocaleDateString('vi-VN') : ''}</p>}
-                  {Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length > 0 && <div className="flex flex-wrap gap-2">{scenario.sourceUrls.slice(0, 4).map((sourceUrl: string) => <a key={sourceUrl} href={sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#a9d8f0] hover:underline">Mở nguồn ↗</a>)}</div>}
-                  {Array.isArray(scenario.signs) && <ul className="space-y-1 text-xs text-slate-400">{scenario.signs.slice(0, 4).map((sign: string, i: number) => <li key={`${scenario.id}-${i}`}>• {sign}</li>)}</ul>}
-                  {scenario.exampleMessage && <button onClick={() => { setShowScenariosModal(false); setMessageText(scenario.exampleMessage); setScanMode('message_scam'); setMessagePrivacyConsent(false); }} className="text-[10px] text-[#55DDF2] font-semibold hover:underline">Dùng ví dụ này để phân tích →</button>}
-                </article>
-              ))}
-            </div>
+            {digitalSafetyScenarios.length > 0 && (
+              <section className="space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-200">Cảnh báo lừa đảo và nguy cơ an toàn số</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{digitalSafetyScenarios.map(renderDynamicScenarioCard)}</div>
+              </section>
+            )}
+            {cisaKevScenarios.length > 0 && (
+              <section className="space-y-3 border-t border-rose-500/20 pt-4">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-rose-200">Lỗ hổng phần mềm đang bị khai thác · CISA KEV</h4>
+                  <p className="mt-1 text-[10px] leading-relaxed text-slate-400">Các CVE dưới đây được CISA ghi nhận có bằng chứng bị khai thác ngoài thực tế. Điều đó không tự động có nghĩa thiết bị của bạn bị ảnh hưởng; cần đối chiếu phiên bản sản phẩm và khuyến nghị của nhà cung cấp.</p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{cisaKevScenarios.map(renderDynamicScenarioCard)}</div>
+              </section>
+            )}
             {dynamicSources.length > 0 && <div className="border-t border-white/5 pt-4"><h4 className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Nguồn web</h4><div className="flex flex-wrap gap-x-4 gap-y-2">{dynamicSources.slice(0, 8).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#a9d8f0] hover:underline">{source.title || source.url} ↗</a>)}</div></div>}
             <p className="text-[10px] leading-relaxed text-slate-500">Nội dung từ nguồn chính thức giữ nguyên tiêu đề, tóm tắt và ngày đăng của cơ quan phát hành. Kịch bản do AI đề xuất là nội dung phòng ngừa, cần kiểm chứng và không phải bằng chứng một vụ việc đã xảy ra.</p>
             <div className="pt-2 flex justify-end"><button onClick={() => setShowScenariosModal(false)} className="px-5 py-2.5 rounded-xl bg-[#55DDF2] text-[#101C32] font-bold text-xs hover:brightness-110 transition-all">Đóng</button></div>
