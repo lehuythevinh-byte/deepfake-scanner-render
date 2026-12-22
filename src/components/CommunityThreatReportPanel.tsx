@@ -26,6 +26,11 @@ const statusLabel: Record<MyReport['status'], string> = {
   taken_down: 'Đã gỡ khỏi cảnh báo công khai',
 };
 
+type PublicThreatAlert = {
+  id: string; title: string; summary: string; sourceUrl: string;
+  publishedAt: string | null; lastCheckedAt: string | null; reviewStatus: 'published';
+};
+
 interface CommunityThreatReportPanelProps { onTabChange: (tab: ActiveTab) => void; }
 export const CommunityThreatReportPanel: React.FC<CommunityThreatReportPanelProps> = ({ onTabChange }) => {
   const [reportKind, setReportKind] = useState<string>('phishing_url');
@@ -37,6 +42,7 @@ export const CommunityThreatReportPanel: React.FC<CommunityThreatReportPanelProp
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [reports, setReports] = useState<MyReport[]>([]);
+  const [publicAlerts, setPublicAlerts] = useState<PublicThreatAlert[]>([]);
 
   const loadMine = async () => {
     setListLoading(true);
@@ -49,7 +55,13 @@ export const CommunityThreatReportPanel: React.FC<CommunityThreatReportPanelProp
     finally { setListLoading(false); }
   };
 
-  useEffect(() => { void loadMine(); }, []);
+  useEffect(() => {
+    void loadMine();
+    fetch('/api/threat-intelligence/community', { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => setPublicAlerts(Array.isArray(data?.alerts) ? data.alerts : []))
+      .catch(() => setPublicAlerts([]));
+  }, []);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -121,6 +133,24 @@ export const CommunityThreatReportPanel: React.FC<CommunityThreatReportPanelProp
 
       {message && <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200"><CheckCircle2 className="w-4 h-4 shrink-0" />{message}</div>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"><AlertCircle className="w-4 h-4 shrink-0" />{error}</div>}
+
+      <div className="border-t border-slate-700 pt-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div><h3 className="text-sm font-bold text-white">Cảnh báo cộng đồng đã được duyệt</h3><p className="mt-1 text-[10px] text-slate-500">Chỉ hiển thị báo cáo được quản trị viên biên tập, xác minh nguồn và công bố.</p></div>
+          <span className="text-[10px] text-slate-400">{publicAlerts.length} cảnh báo</span>
+        </div>
+        {publicAlerts.length === 0 ? <p className="text-xs text-slate-500">Chưa có cảnh báo cộng đồng nào đủ điều kiện công bố.</p> : publicAlerts.map((alert) => (
+          <article key={alert.id} className="rounded-xl border border-emerald-500/25 bg-[#091426] p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-bold text-white">{alert.title}</h4><span className="text-[10px] text-emerald-200">Đã duyệt · đã công bố</span></div>
+            <p className="text-xs leading-relaxed text-slate-300">{alert.summary}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
+              {alert.publishedAt && <span>Công bố: {new Date(alert.publishedAt).toLocaleString('vi-VN')}</span>}
+              {alert.lastCheckedAt && <span>Kiểm tra gần nhất: {new Date(alert.lastCheckedAt).toLocaleString('vi-VN')}</span>}
+              <a href={alert.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-200 hover:underline">Nguồn tham chiếu HTTPS ↗</a>
+            </div>
+          </article>
+        ))}
+      </div>
 
       <div className="border-t border-slate-700 pt-4 space-y-3">
         <div className="flex items-center justify-between gap-3">
