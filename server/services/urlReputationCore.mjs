@@ -17,7 +17,7 @@ export function normalizeUrlTarget(input) {
   if (!ipVersion && (!hostname.includes('.') || hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local'))) {
     throw Object.assign(new Error('NON_PUBLIC_HOSTNAME'), { code: 'NON_PUBLIC_HOSTNAME' });
   }
-  if (parsed.port && !['80', '443'].includes(parsed.port)) throw Object.assign(new Error('NON_STANDARD_PORT'), { code: 'NON_STANDARD_PORT' });
+  if (parsed.port && parsed.port !== (parsed.protocol === 'https:' ? '443' : '80')) throw Object.assign(new Error('NON_STANDARD_PORT'), { code: 'NON_STANDARD_PORT' });
   parsed.hash = '';
   return { normalizedUrl: parsed.toString(), hostname, protocol: parsed.protocol, ipVersion, hasQuery: Boolean(parsed.search) };
 }
@@ -115,6 +115,7 @@ export function combineUrlReputationSignals(inspection, providerResults = []) {
   const successful = providerResults.filter((provider) => provider.status === 'ok');
   if (providerResults.some((provider) => provider.verdict === 'malicious')) return 'malicious';
   if (providerResults.some((provider) => provider.verdict === 'suspicious') || inspection.localSignals.some((signal) => signal.severity === 'high')) return 'suspicious';
+  if (inspection.localSignals.some((signal) => signal.severity === 'medium')) return 'needs_review';
   if (successful.length) return 'no_known_threats';
   if (inspection.localSignals.length) return 'needs_review';
   return 'inconclusive';
