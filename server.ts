@@ -22,6 +22,7 @@ import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads }
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
+import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -2840,75 +2841,6 @@ function emptyUrlProvider(provider: UrlProviderResult['provider'], status: UrlPr
   return { provider, status, ...(message ? { message } : {}) };
 }
 
-async function lookupVirusTotalUrl(url: string): Promise<UrlProviderResult> {
-  const apiKey = String(process.env.VIRUSTOTAL_API_KEY || '').trim();
-  if (!apiKey) return emptyUrlProvider('virustotal', 'not_configured');
-  try {
-    // VirusTotal accepts an unpadded URL-safe Base64 URL identifier. This is a
-    // lookup only; the scanner never submits the URL for a new scan.
-    const identifier = Buffer.from(url, 'utf8').toString('base64url');
-    const response = await fetch('https://www.virustotal.com/api/v3/urls/' + identifier, {
-      method: 'GET',
-      headers: { 'x-apikey': apiKey, 'accept': 'application/json' },
-      signal: AbortSignal.timeout(7000),
-    });
-    if (response.status === 404) return emptyUrlProvider('virustotal', 'not_found');
-    if (!response.ok) return emptyUrlProvider('virustotal', 'error', response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE');
-    const payload: any = await response.json().catch(() => null);
-    const stats = payload?.data?.attributes?.last_analysis_stats;
-    if (!stats || typeof stats !== 'object') return emptyUrlProvider('virustotal', 'error', 'INVALID_PROVIDER_RESPONSE');
-    const malicious = Math.max(0, Number(stats.malicious) || 0);
-    const suspicious = Math.max(0, Number(stats.suspicious) || 0);
-    const totalScans = Object.values(stats).reduce((sum: number, value: any) => sum + (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0), 0);
-    return {
-      provider: 'virustotal',
-      status: 'ok',
-      verdict: malicious > 0 ? 'malicious' : suspicious > 0 ? 'suspicious' : 'no_match',
-      malicious,
-      suspicious,
-      totalScans,
-    };
-  } catch (error: any) {
-    return emptyUrlProvider('virustotal', 'error', error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR');
-  }
-}
-
-async function lookupGoogleSafeBrowsingUrl(url: string): Promise<UrlProviderResult> {
-  const apiKey = String(process.env.GOOGLE_SAFE_BROWSING_API_KEY || '').trim();
-  if (!apiKey) return emptyUrlProvider('google_safe_browsing', 'not_configured');
-  try {
-    const endpoint = new URL('https://safebrowsing.googleapis.com/v4/threatMatches:find');
-    endpoint.searchParams.set('key', apiKey);
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'accept': 'application/json' },
-      body: JSON.stringify({
-        client: { clientId: 'deepfake-scanner', clientVersion: '5.0.0' },
-        threatInfo: {
-          threatTypes: ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE', 'POTENTIALLY_HARMFUL_APPLICATION'],
-          platformTypes: ['ANY'],
-          threatEntryTypes: ['URL'],
-          threatEntries: [{ url }],
-        },
-      }),
-      signal: AbortSignal.timeout(7000),
-    });
-    if (!response.ok) return emptyUrlProvider('google_safe_browsing', 'error', response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE');
-    const payload: any = await response.json().catch(() => ({}));
-    const matches = Array.isArray(payload?.matches) ? payload.matches : [];
-    return {
-      provider: 'google_safe_browsing',
-      status: 'ok',
-      verdict: matches.length ? 'malicious' : 'no_match',
-      malicious: matches.length,
-      suspicious: 0,
-      totalScans: matches.length,
-    };
-  } catch (error: any) {
-    return emptyUrlProvider('google_safe_browsing', 'error', error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR');
-  }
-}
-
 app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -2936,8 +2868,8 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       ];
     } else {
       providers = await Promise.all([
-        lookupVirusTotalUrl(inspection.normalizedUrl),
-        lookupGoogleSafeBrowsingUrl(inspection.normalizedUrl),
+        lookupVirusTotalUrl(inspection.normalizedUrl, process.env.VIRUSTOTAL_API_KEY || ''),
+        lookupGoogleSafeBrowsingUrl(inspection.normalizedUrl, process.env.GOOGLE_SAFE_BROWSING_API_KEY || ''),
       ]);
     }
     const status = combineUrlReputationSignals(inspection, providers);
