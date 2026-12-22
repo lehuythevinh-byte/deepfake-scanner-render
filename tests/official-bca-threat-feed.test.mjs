@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BCA_THREAT_CATEGORY_URL, parseBcaThreatCategoryHtml, fetchOfficialBcaThreatFeed } from '../server/services/officialBcaThreatFeed.mjs';
+import { BCA_THREAT_CATEGORY_URL, parseBcaThreatCategoryHtml, fetchOfficialBcaThreatFeed, hasOfficialBcaSource } from '../server/services/officialBcaThreatFeed.mjs';
 
 const now = Date.parse('2026-12-22T12:00:00.000Z');
 const card = (href, title, summary, date) => '<article><a href="' + href + '"><h2>' + title + '</h2></a><p>' + summary + '</p><span>' + date + '</span></article>';
@@ -65,4 +65,13 @@ test('fetch adapter only follows back to the official BCA host and validates res
   });
   assert.equal(redirected.status, 'unavailable');
   assert.equal(redirected.items.length, 0);
+});
+
+test('requests a bootstrap refresh unless a persisted source is a BCA article URL', () => {
+  assert.equal(hasOfficialBcaSource([{ title: 'Official', url: 'https://bocongan.gov.vn/bai-viet/alert-1797843586' }]), true);
+  assert.equal(hasOfficialBcaSource([{ title: 'Spoofed', url: 'https://bocongan.gov.vn.evil.test/bai-viet/alert-1797843586' }]), false);
+  assert.equal(hasOfficialBcaSource([{ title: 'Wrong path', url: 'https://bocongan.gov.vn/chuyen-muc/canh-bao-toi-pham' }]), false);
+  assert.equal(hasOfficialBcaSource([{ title: 'Wrong scheme', url: 'http://bocongan.gov.vn/bai-viet/alert-1797843586' }]), false);
+  assert.equal(hasOfficialBcaSource([]), false);
+  assert.equal(hasOfficialBcaSource(null), false);
 });
