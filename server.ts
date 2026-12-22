@@ -2985,8 +2985,8 @@ app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportL
     }
   } catch (error: any) {
     const code = String(error?.code || error?.message || '');
-    const urlCodes = new Set(['INVALID_URL','UNSUPPORTED_PROTOCOL','URL_CREDENTIALS_OR_HOST_INVALID','NON_PUBLIC_HOSTNAME','NON_STANDARD_PORT']);
-    if (urlCodes.has(code)) return res.status(400).json({ error: code, message: 'URL không hợp lệ hoặc là địa chỉ nội bộ. Chỉ hỗ trợ HTTP/HTTPS và cổng mặc định.' });
+    const urlCodes = new Set(['INVALID_URL','UNSUPPORTED_PROTOCOL','URL_CREDENTIALS_OR_HOST_INVALID','URL_PATH_MAY_CONTAIN_SECRET','NON_PUBLIC_HOSTNAME','NON_STANDARD_PORT']);
+    if (urlCodes.has(code)) return res.status(400).json({ error: code, message: code === 'URL_PATH_MAY_CONTAIN_SECRET' ? 'Đường dẫn có thể chứa token hoặc mã đăng nhập; hãy bỏ chọn lưu path để chỉ ghi nhận tên miền.' : 'URL không hợp lệ hoặc là địa chỉ nội bộ. Chỉ hỗ trợ HTTP/HTTPS và cổng mặc định.' });
     console.error('[CommunityReports] Submission failed:', code.slice(0, 140));
     return res.status(503).json({ error: 'COMMUNITY_REPORT_UNAVAILABLE', message: 'Chưa gửi được báo cáo. Vui lòng thử lại sau.' });
   }
