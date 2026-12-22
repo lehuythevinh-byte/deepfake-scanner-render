@@ -114,7 +114,7 @@ try {
     // targets are excluded, and no page content/redirect is fetched.
     const eligibleSamples = [];
     let dnsExcluded = 0;
-    for (const sample of eligibleSamples) {
+    for (const sample of samples) {
       const inspection = await inspectUrlTarget(sample.url, { allowDnsLookup: true, timeoutMs: 2500 });
       if (inspection.blocked || inspection.dnsStatus !== 'public') {
         dnsExcluded += 1;
@@ -123,13 +123,20 @@ try {
       eligibleSamples.push(sample);
     }
     if (!eligibleSamples.length) throw new Error('Không có URL nào vượt qua kiểm tra DNS công khai; chưa gửi URL cho provider.');
+    const eligibleLabelCounts = {
+      malicious: eligibleSamples.filter((item) => item.expected).length,
+      benign: eligibleSamples.filter((item) => !item.expected).length,
+    };
+    if (!eligibleLabelCounts.malicious || !eligibleLabelCounts.benign) {
+      throw new Error('Sau kiểm tra DNS, tập mẫu không còn đủ cả hai lớp malicious và benign; chưa gửi URL cho provider.');
+    }
 
     const observations = Object.fromEntries(providers.map((provider) => [provider.id, []]));
     const combined = [];
     const providerFailures = Object.fromEntries(providers.map((provider) => [provider.id, 0]));
     const providerExcluded = Object.fromEntries(providers.map((provider) => [provider.id, 0]));
 
-    for (const sample of samples) {
+    for (const sample of eligibleSamples) {
       const results = await Promise.all(providers.map(async (provider) => ({
         id: provider.id,
         result: await provider.lookup(sample.url),
@@ -178,6 +185,7 @@ try {
       dnsExcluded,
       providerCheckedCount: eligibleSamples.length,
       labelCounts: classCounts,
+      eligibleLabelCounts,
       providers: providerMetrics,
       combined: {
         metrics: presentMetrics(calculateBinaryMetrics(combined), eligibleSamples.length),
@@ -186,7 +194,7 @@ try {
       groundTruthRequirement: 'Nhãn cần có nguồn xác minh độc lập, thời điểm ghi nhận và quy trình rà soát; URL sạch không khớp ở provider không tự động là ground truth benign.',
     };
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-    if (samples.length < 100 || classCounts.malicious < 50 || classCounts.benign < 50) {
+    if (eligibleSamples.length < 100 || eligibleLabelCounts.malicious < 50 || eligibleLabelCounts.benign < 50) {
       process.stderr.write('Cảnh báo: mẫu nhỏ hoặc mất cân bằng; không dùng các tỷ lệ này để tuyên bố chất lượng triển khai. Khuyến nghị tối thiểu 100 mẫu mỗi lớp và theo dõi confidence interval.\n');
     }
   }
