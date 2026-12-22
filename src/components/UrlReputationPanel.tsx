@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, ExternalLink, Globe2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 type ProviderResult = {
   provider: string;
@@ -78,7 +78,7 @@ export const UrlReputationPanel: React.FC = () => {
       <div className="space-y-2">
         <label htmlFor="url-reputation-input" className="block text-xs font-bold text-slate-200">Đường liên kết cần kiểm tra</label>
         <input id="url-reputation-input" type="url" maxLength={2048} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/..." className="w-full rounded-xl border border-slate-600 bg-[#091426] px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#55DDF2]" />
-        <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân.</p>
+        <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân. Khi bật đối chiếu ngoài, URL đầy đủ sẽ được gửi cho provider; VirusTotal lưu ý indicator được truy vấn có thể được thêm vào dataset cộng đồng của họ.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -88,7 +88,7 @@ export const UrlReputationPanel: React.FC = () => {
         </label>
         <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
           <input type="checkbox" checked={allowExternalLookup} onChange={(event) => setAllowExternalLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
-          <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key cấu hình, URL sẽ được gửi tới nhà cung cấp reputation. Có thể bỏ chọn để chỉ phân tích cục bộ.</span></span>
+          <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key cấu hình, URL sẽ được gửi tới nhà cung cấp reputation. VirusTotal có thể thêm URL đã truy vấn vào dataset của họ; không dùng với URL riêng tư/token. Bỏ chọn để chỉ phân tích cục bộ.</span></span>
         </label>
       </div>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -113,7 +113,7 @@ export const UrlReputationPanel: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Kiểm tra DNS</p><p className="text-xs font-bold text-white mt-1">{result.dnsStatus === 'public' ? 'Chỉ nhận địa chỉ IP công khai' : result.dnsStatus === 'private_or_reserved' ? 'Phát hiện IP riêng / dành riêng' : result.dnsStatus === 'unresolved' ? 'Không phân giải được DNS' : 'Chưa yêu cầu DNS'}</p><p className="text-[10px] text-slate-500 mt-1">Số địa chỉ: {result.resolvedAddressCount}</p></div>
-            <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Thời điểm kiểm tra</p><p className="text-xs font-bold text-white mt-1">{new Date(result.checkedAt).toLocaleString('vi-VN')}</p><p className="text-[10px] text-slate-500 mt-1">Không lưu URL: {result.stored ? 'Có' : 'Đúng'}</p></div>
+            <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Thời điểm kiểm tra</p><p className="text-xs font-bold text-white mt-1">{new Date(result.checkedAt).toLocaleString('vi-VN')}</p><p className="text-[10px] text-slate-500 mt-1">URL được lưu phía máy chủ: {result.stored ? 'Có' : 'Không'}</p></div>
           </div>
 
           {result.localSignals.length > 0 && <div className="space-y-2"><p className="text-xs font-bold text-white">Tín hiệu cấu trúc (không phải bằng chứng độc hại)</p>{result.localSignals.map((signal) => <div key={signal.code} className="flex gap-2 text-xs text-slate-300"><span className={signal.severity === 'medium' || signal.severity === 'high' ? 'text-amber-300' : 'text-slate-500'}>•</span><span>{signal.message}</span></div>)}</div>}
