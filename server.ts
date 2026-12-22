@@ -23,7 +23,7 @@ import { normalizeThreatScanResult } from './server/services/scanResultNormalize
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
-import { fetchOfficialBcaThreatFeed, hasOfficialBcaSource } from './server/services/officialBcaThreatFeed.mjs';
+import { fetchOfficialBcaThreatFeed, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from './server/services/officialBcaThreatFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -3202,6 +3202,7 @@ type ThreatIntelligenceFeed = {
   nextRefreshAt: string;
   sourceStatus: 'web_grounded' | 'ai_only';
   model: string;
+  officialSourceVersion: number;
 };
 const THREAT_INTELLIGENCE_TTL_HOURS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TTL_HOURS, 48, 6, 168);
 const THREAT_INTELLIGENCE_TTL_MS = THREAT_INTELLIGENCE_TTL_HOURS * 60 * 60 * 1000;
@@ -3435,19 +3436,22 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     if (!scenarios.length) return;
     const updatedAt = new Date(row.updated_at || payload.updatedAt || Date.now()).toISOString();
     const storedNextRefreshAt = new Date(row.next_refresh_at || payload.nextRefreshAt || 0).toISOString();
-    // A cache produced before the BCA connector must not suppress its first
-    // fetch for the remainder of the old 48-hour interval.
-    const hasBcaSource = hasOfficialBcaSource(sources);
-    const nextRefreshAt = hasBcaSource ? storedNextRefreshAt : new Date(0).toISOString();
+    // Force refresh when either the source is absent or the official-feed
+    // parser changed. This prevents older, broader filters from surviving a deploy.
+    const hasCurrentBcaCache = hasCurrentOfficialBcaSourceCache(sources, payload.officialSourceVersion);
+    const nextRefreshAt = hasCurrentBcaCache ? storedNextRefreshAt : new Date(0).toISOString();
     threatIntelligenceCache = {
       scenarios, sources, updatedAt, nextRefreshAt,
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
       model: String(payload.model || 'system:restored').slice(0, 120),
+      officialSourceVersion: Number(payload.officialSourceVersion) || 0,
     };
     console.info('[ThreatIntel] Restored persisted cache', JSON.stringify({
       scenarios: scenarios.length, sources: sources.length,
       sourceStatus: threatIntelligenceCache.sourceStatus, nextRefreshAt,
-      bootstrapRequired: !hasBcaSource,
+      bootstrapRequired: !hasCurrentBcaCache,
+      cachedOfficialSourceVersion: Number(payload.officialSourceVersion) || 0,
+      requiredOfficialSourceVersion: OFFICIAL_BCA_SOURCE_VERSION,
     }));
   } catch (error: any) {
     console.warn('[ThreatIntel] Cache restore unavailable:', String(error?.message || error).slice(0, 160));
@@ -3586,6 +3590,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
       nextRefreshAt: new Date(now + THREAT_INTELLIGENCE_TTL_MS).toISOString(),
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
       model: response ? `${response.provider}:${response.model}${officialFeed.items.length ? '+BCA-official' : ''}` : 'official:bocongan.gov.vn',
+      officialSourceVersion: OFFICIAL_BCA_SOURCE_VERSION,
     };
     threatIntelligenceCache = feed;
     await persistThreatIntelligenceCache(feed);
