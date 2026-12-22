@@ -3200,6 +3200,7 @@ type DynamicThreatScenario = {
   forensicTriage?: 'Yes' | 'No' | 'Unknown';
   advisoryUrl?: string;
   catalogVersion?: string;
+  requiredAction?: string;
   summary: string;
   exampleMessage: string;
   signs: string[];
@@ -3605,6 +3606,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
         forensicTriage: item.forensicTriage,
         advisoryUrl: item.advisoryUrl,
         catalogVersion: item.catalogVersion,
+        requiredAction: item.requiredAction,
         summary: item.summary,
         exampleMessage: '',
         signs: [
@@ -3612,7 +3614,7 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
           ...(item.knownRansomwareCampaignUse === 'Known' ? ['CISA ghi nhận có liên quan chiến dịch ransomware.'] : []),
           ...(item.cwes.length ? ['Phân loại: ' + item.cwes.join(', ')] : []),
         ].slice(0, 5),
-        safetySteps: [item.requiredAction],
+        safetySteps: [],
       });
     }
 
