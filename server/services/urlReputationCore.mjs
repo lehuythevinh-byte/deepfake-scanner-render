@@ -89,11 +89,11 @@ export function collectLocalUrlSignals(target) {
 export async function inspectUrlTarget(input, options = {}) {
   const target = normalizeUrlTarget(input);
   const localSignals = collectLocalUrlSignals(target);
-  if (!options.allowDnsLookup) return { ...target, localSignals, dnsStatus:'not_checked', resolvedAddressCount:0, blocked:false };
   if (target.ipVersion) {
     const isPublic = isPublicIpAddress(target.hostname);
     return { ...target, localSignals, dnsStatus:isPublic ? 'public' : 'private_or_reserved', resolvedAddressCount:1, blocked:!isPublic };
   }
+  if (!options.allowDnsLookup) return { ...target, localSignals, dnsStatus:'not_checked', resolvedAddressCount:0, blocked:false };
   const resolver = options.lookup || dnsLookup;
   const timeoutMs = Math.max(500, Math.min(5000, Number(options.timeoutMs) || 2500));
   let timer;
