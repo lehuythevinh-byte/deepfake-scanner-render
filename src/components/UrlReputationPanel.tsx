@@ -118,7 +118,36 @@ export const UrlReputationPanel: React.FC = () => {
 
           {result.localSignals.length > 0 && <div className="space-y-2"><p className="text-xs font-bold text-white">Tín hiệu cấu trúc (không phải bằng chứng độc hại)</p>{result.localSignals.map((signal) => <div key={signal.code} className="flex gap-2 text-xs text-slate-300"><span className={signal.severity === 'medium' || signal.severity === 'high' ? 'text-amber-300' : 'text-slate-500'}>•</span><span>{signal.message}</span></div>)}</div>}
 
-          <div className="space-y-2"><p className="text-xs font-bold text-white">Nguồn reputation</p>{result.providers.map((provider) => <div key={provider.provider} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs"><span className="text-slate-200">{providerName[provider.provider] || provider.provider}</span><span className="text-slate-400">{provider.status === 'ok' ? (provider.verdict === 'malicious' ? 'Có phát hiện độc hại' : provider.verdict === 'suspicious' ? 'Có tín hiệu đáng ngờ' : 'Không có kết quả khớp') : provider.status === 'not_found' ? 'Chưa có trong cơ sở dữ liệu' : provider.status === 'not_configured' ? 'Chưa cấu hình API key' : provider.status === 'not_requested' ? 'Chưa được cho phép truy vấn' : 'Không thể truy vấn'}</span>{typeof provider.malicious === 'number' && <span className="w-full text-[10px] text-slate-500">{provider.malicious} độc hại / {provider.suspicious || 0} đáng ngờ trong {provider.totalScans || 0} lượt phân tích</span>}</div>)}</div>}
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-white">Nguồn reputation</p>
+            {result.providers.map((provider) => {
+              let providerStatus = 'Không thể truy vấn';
+              if (provider.status === 'ok') {
+                providerStatus = provider.verdict === 'malicious'
+                  ? 'Có phát hiện độc hại'
+                  : provider.verdict === 'suspicious'
+                    ? 'Có tín hiệu đáng ngờ'
+                    : 'Không có kết quả khớp';
+              } else if (provider.status === 'not_found') {
+                providerStatus = 'Chưa có trong cơ sở dữ liệu';
+              } else if (provider.status === 'not_configured') {
+                providerStatus = 'Chưa cấu hình API key';
+              } else if (provider.status === 'not_requested') {
+                providerStatus = 'Chưa được cho phép truy vấn';
+              }
+              return (
+                <div key={provider.provider} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs">
+                  <span className="text-slate-200">{providerName[provider.provider] || provider.provider}</span>
+                  <span className="text-slate-400">{providerStatus}</span>
+                  {typeof provider.malicious === 'number' && (
+                    <span className="w-full text-[10px] text-slate-500">
+                      {provider.malicious} độc hại / {provider.suspicious || 0} đáng ngờ trong {provider.totalScans || 0} lượt phân tích
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           {result.limitations.map((limitation, index) => <p key={index} className="text-[11px] text-slate-400 leading-relaxed">• {limitation}</p>)}
           <p className="text-[10px] text-slate-500 border-t border-slate-800 pt-3">Không có thao tác mở URL hoặc truy xuất nội dung trang đích. Đối với liên kết rút gọn, kết quả chưa đánh giá được trang cuối sau chuyển hướng.</p>
