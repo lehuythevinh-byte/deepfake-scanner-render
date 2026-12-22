@@ -17,6 +17,7 @@ type CommunityReport = {
   createdAt: string;
   reviewedAt: string | null;
   lastCheckedAt: string | null;
+  expiresAt: string | null;
   submitterName: string;
 };
 const labels: Record<CommunityReport['status'], string> = {
@@ -124,6 +125,7 @@ export const CommunityThreatModerationPanel: React.FC = () => {
               </div>
               {report.domain && <p className="break-all text-xs text-cyan-200">Tên miền: {report.domain}</p>}
               {report.url && <p className="break-all text-[11px] text-slate-400">URL đã lưu (query đã loại bỏ): {report.url}</p>}
+              {report.expiresAt && <p className="text-[10px] text-amber-200">Hạn công khai hiện tại: {new Date(report.expiresAt).toLocaleString('vi-VN')} (công bố lại sẽ gia hạn 30 ngày).</p>}
               <p className="whitespace-pre-wrap rounded-xl border border-slate-700 bg-[#0e1a2d] p-3 text-xs leading-relaxed text-slate-200">{report.summary}</p>
               <button type="button" onClick={() => void toggleEvents(report.id)} className="inline-flex items-center gap-2 text-[11px] text-cyan-200 hover:underline">
                 <History className="h-3.5 w-3.5" /> {expandedEventsId === report.id ? 'Ẩn lịch sử kiểm duyệt' : 'Xem lịch sử kiểm duyệt'}
