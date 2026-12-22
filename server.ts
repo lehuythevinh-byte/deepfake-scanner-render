@@ -3414,7 +3414,7 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     if (!payload || !Array.isArray(payload.scenarios) || !Array.isArray(payload.sources)) return;
     const sources = payload.sources
       .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
-      .slice(0, 8)
+      .slice(0, 20)
       .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
     const scenarios: DynamicThreatScenario[] = payload.scenarios.slice(0, 15).map((item: any) => {
       const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
@@ -3424,6 +3424,8 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
         title,
         evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
         sourceUrls: provenance.sourceUrls,
+        sourceName: typeof item?.sourceName === 'string' ? item.sourceName.slice(0, 120) : undefined,
+        publishedAt: typeof item?.publishedAt === 'string' && Number.isFinite(Date.parse(item.publishedAt)) ? new Date(item.publishedAt).toISOString() : undefined,
         summary: String(item?.summary || '').slice(0, 1200),
         exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
         signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
@@ -3483,7 +3485,6 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
     let rawScenarios: any[] = [];
     let providerSourceCandidates: any[] = [];
     if (getConfiguredAiProviders().length > 0) {
-      try {
       const currentDate = new Date().toISOString().slice(0, 10);
       const schema = threatScenarioResponseSchema;
       const prompt = `Ngày hiện tại: ${currentDate}. Hãy cập nhật bản đồ tình huống lừa đảo, mạo danh, Deepfake và thao túng xã hội có thể ảnh hưởng người dùng Internet tại Việt Nam, ưu tiên học sinh THCS và gia đình. Nếu nhà cung cấp hỗ trợ tìm kiếm web, hãy dùng công cụ tìm kiếm để thu thập thông tin công khai gần đây, ưu tiên 30 ngày gần nhất và nguồn có thể kiểm chứng như cơ quan an toàn thông tin, tổ chức an ninh mạng, cơ quan báo chí uy tín hoặc thông báo nền tảng.
@@ -3503,7 +3504,8 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
         task: 'threat_intelligence',
         maxOutputTokens: 7000,
         reasoningEffort: 'medium',
-        timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,        });
+        timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,
+          });
         const parsed = parseAiJson(response?.text);
         rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
         providerSourceCandidates = Array.isArray(response?.sources) ? response.sources : [];
