@@ -12,3 +12,10 @@ test('blocks mixed public/private DNS answers',async()=>{const r=await inspectUr
 test('DNS failure remains inconclusive, never clean',async()=>{const r=await inspectUrlTarget('https://example.com',{allowDnsLookup:true,lookup:async()=>{throw Object.assign(new Error('not found'),{code:'ENOTFOUND'});}});assert.equal(r.dnsStatus,'unresolved');assert.equal(r.blocked,false);assert.equal(combineUrlReputationSignals(r,[]),'inconclusive');});
 test('flags shorteners, IDN and HTTP without labeling them malicious',()=>{const target=normalizeUrlTarget('http://xn--e1afmkfd.xn--p1ai/a');const signals=collectLocalUrlSignals(target);assert.ok(signals.some(s=>s.code==='HTTP_NOT_HTTPS'));assert.ok(signals.some(s=>s.code==='IDN_PUNYCODE'));assert.notEqual(combineUrlReputationSignals({...target,localSignals:signals,blocked:false},[]),'malicious');assert.ok(collectLocalUrlSignals(normalizeUrlTarget('https://bit.ly/abc')).some(s=>s.code==='URL_SHORTENER'));});
 test('provider matches dominate; no matches are not proof of safety',()=>{const input={blocked:false,localSignals:[]};assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'malicious'}]),'malicious');assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'}]),'no_known_threats');assert.equal(combineUrlReputationSignals(input,[{status:'error'}]),'inconclusive');});
+
+test('partial provider coverage never becomes a clean-looking no-known-threats result',()=>{
+  const input={blocked:false,localSignals:[]};
+  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'not_configured'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'error'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'ok',verdict:'no_match'}]),'no_known_threats');
+});
