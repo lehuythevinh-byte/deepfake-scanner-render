@@ -28,7 +28,8 @@ Body:
 - DNS lookup chỉ lấy bản ghi địa chỉ; ứng dụng KHÔNG mở URL đích, không follow redirect, không tải HTML/JavaScript/tệp và không render trang ngoài.
 - VirusTotal và Google Safe Browsing chỉ được truy vấn khi người dùng bật cả DNS lookup và consent gửi URL ra ngoài, và API key tương ứng đã cấu hình.
 - VirusTotal dùng GET URL report với URL-safe Base64 không padding; không gọi endpoint POST để submit/scan URL. Lưu ý tài liệu VirusTotal nói IoC được query có thể được thêm vào dataset của họ; tuyệt đối không dùng với URL riêng tư, reset-password hoặc chứa token/PII.
-- Google Safe Browsing Lookup nhận URL trong request body. Khi bật tra cứu bên ngoài, người dùng đồng ý tiết lộ URL cho nhà cung cấp được cấu hình.
+- Google Safe Browsing v5 dùng `GET https://safebrowsing.googleapis.com/v5/urls:search` với tham số `urls`; khi bật tra cứu ngoài, URL thô được gửi cho Google.
+- Safe Browsing API của Google chỉ dành cho mục đích phi thương mại. Nếu Deepfake Scanner được dùng cho hoạt động tạo doanh thu, thay adapter này bằng Google Web Risk API trước khi bật provider; không tái sử dụng Safe Browsing key cho mục đích thương mại.
 - Không lưu URL, query string, kết quả gắn với tài khoản hay địa chỉ IP. Chỉ giữ kết quả trong phản hồi HTTP và bộ đếm rate-limit trong bộ nhớ.
 - `no_known_threats` nghĩa là nguồn đã truy vấn không trả về match, không có nghĩa URL an toàn. `inconclusive` nghĩa là thiếu dữ liệu/nguồn; không chuyển thành clean.
 
@@ -63,4 +64,6 @@ Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS �
 
 - VirusTotal URL report: https://docs.virustotal.com/reference/url-info
 - VirusTotal URL identifiers: https://docs.virustotal.com/reference/url
-- Google Safe Browsing threatMatches.find: https://developers.google.com/safe-browsing/reference/rest/v4/threatMatches/find
+- Google Safe Browsing urls.search: https://developers.google.com/safe-browsing/reference/rest/v5/urls/search
+- Google Safe Browsing v4 migration and non-commercial restriction: https://developers.google.com/safe-browsing/reference/Migration.From.V4
+- Google Web Risk Lookup API (commercial alternative): https://docs.cloud.google.com/web-risk/docs/lookup-api
