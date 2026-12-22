@@ -1918,6 +1918,7 @@ async function findOwnedScanReport(userId: string, reportId: string) {
 }
 
 app.get('/api/reports/:reportId/print', authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const user = (req as any).authUser;
     const reportId = String(req.params.reportId || '').trim();
@@ -2021,6 +2022,7 @@ app.post('/api/reports/:reportId/shares', sameOriginOnly, reportShareCreateLimit
 });
 
 app.delete('/api/reports/shares/:shareId', sameOriginOnly, authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const user = (req as any).authUser;
     const shareId = String(req.params.shareId || '');
