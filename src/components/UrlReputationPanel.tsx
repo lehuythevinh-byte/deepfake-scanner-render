@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Globe2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe2, Loader2, Search, ShieldAlert } from 'lucide-react';
 
 type ProviderResult = {
   provider: string;
