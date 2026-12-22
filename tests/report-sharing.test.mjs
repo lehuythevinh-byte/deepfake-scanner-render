@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createQrCodeSvg, QR_CODE_INFO } from "../server/services/qrCodeCore.mjs";
+import {
+  buildPublicReportSnapshot,
+  canonicalJson,
+  calculateReportDigest,
+  validateReportExpiryDays,
+  isShareTokenFormatValid,
+  renderPrintableReportHtml,
+} from "../server/services/reportSharingCore.mjs";
+
+test("public projection is allowlisted and excludes names, OCR, raw content and model prose", () => {
+  const report = buildPublicReportSnapshot({
+    overallStatus: "suspicious",
+    evidenceCoverage: "two_engine_review",
+    detectorScores: { aiGenerated: 0.82, deepfake: 1.2 },
+    providers: [{ provider: "Sightengine", status: "completed", scoreCoverage: "complete", sampledFrameCount: 14, model: "private-model" }],
+    findingTypes: [{ type: "face_swap_or_deepfake", status: "suspected", evidenceSource: "claude_visual_review", observation: "PRIVATE NARRATIVE", rawText: "secret@example.test" }],
+    evidenceAgreement: [{ key: "deepfake", relation: "both_signal", detector: { maxScore: 0.78, band: "review" }, claude: { observationCount: 2 } }],
+    videoEvidence: { durationSeconds: 60, sightengineFrames: [{ frameIndex: 0, timestampSeconds: 1.5, aiGeneratedScore: 0.2, deepfakeScore: 0.7 }] },
+  }, { reportId: "DFSCAN-123456", scanMode: "image", createdAt: "2026-12-21T10:00:00.000Z", fileName: "secret.jpg" });
+  const serialized = JSON.stringify(report);
+  assert.equal(report.detectorScores.aiGenerated, 0.82);
+  assert.equal(report.detectorScores.deepfake, null);
+  assert.equal(report.findings[0].source, "claude_visual_review");
+  assert.equal(serialized.includes("PRIVATE NARRATIVE"), false);
+  assert.equal(serialized.includes("secret@example.test"), false);
+  assert.equal(serialized.includes("secret.jpg"), false);
+  assert.equal(serialized.includes("private-model"), false);
+});
+
+test("canonical digest is deterministic and detects changes", () => {
+  assert.equal(canonicalJson({ b: 2, a: { y: 1, x: 0 } }), '{"a":{"x":0,"y":1},"b":2}');
+  assert.equal(calculateReportDigest({ b: 2, a: 1 }), calculateReportDigest({ a: 1, b: 2 }));
+  assert.notEqual(calculateReportDigest({ a: 1 }), calculateReportDigest({ a: 2 }));
+});
+
+test("share expiry and bearer token validation are strict", () => {
+  assert.equal(validateReportExpiryDays(1), 1);
+  assert.equal(validateReportExpiryDays(7), 7);
+  assert.equal(validateReportExpiryDays(30), 30);
+  assert.equal(validateReportExpiryDays(365), null);
+  assert.equal(isShareTokenFormatValid("a".repeat(43)), true);
+  assert.equal(isShareTokenFormatValid("short"), false);
+});
+
+test("QR SVG is self-contained and rejects payloads beyond version 6-L capacity", () => {
+  const svg = createQrCodeSvg("https://deepfake-scanner-safety-center.onrender.com/r/" + "a".repeat(43));
+  assert.match(svg, /viewBox="0 0 49 49"/);
+  assert.match(svg, /Mã QR xác minh báo cáo/);
+  // Version 6 has one non-overlapping alignment pattern in the lower-right.
+  assert.ok(svg.includes('<rect x="38" y="38" width="1" height="1"/>'));
+  assert.equal(QR_CODE_INFO.byteCapacity, 134);
+  assert.throws(() => createQrCodeSvg("x".repeat(QR_CODE_INFO.byteCapacity + 1)), /QR_PAYLOAD_TOO_LONG/);
+});
+
+test("printable report HTML escapes untrusted text and includes only server-generated QR markup", () => {
+  const snapshot = buildPublicReportSnapshot({ overallStatus: "inconclusive" }, { reportId: "<script>alert(1)</script>" });
+  const html = renderPrintableReportHtml(snapshot, { digest: "a".repeat(64), qrSvg: createQrCodeSvg("https://example.com/r/" + "a".repeat(43)), verifyUrl: "https://example.com/verify" });
+  assert.equal(html.includes("<script>alert(1)</script>"), false);
+  assert.match(html, /Mã QR xác minh báo cáo/);
+  assert.match(html, /window.print\(\)/);
+  assert.match(html, /SHA-256/);
+  assert.match(html, /noindex,nofollow,noarchive/);
+});

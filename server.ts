@@ -15,6 +15,8 @@ import { buildMediaForensicsReport } from './server/services/mediaForensics.mjs'
 import { buildEvidenceAgreement } from './server/services/evidenceAgreementCore.mjs';
 import { buildSampledVideoDetectorResult } from './server/services/sampledVideoDetector.mjs';
 import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot, buildSafeBotReportContext } from './server/services/mediaPrivacyCore.mjs';
+import { buildPublicReportSnapshot, calculateReportDigest, validateReportExpiryDays, isShareTokenFormatValid, renderPrintableReportHtml } from './server/services/reportSharingCore.mjs';
+import { createQrCodeSvg } from './server/services/qrCodeCore.mjs';
 import { requestWithAnthropicTruncationRetry } from './server/services/anthropicOutputRetry.mjs';
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
@@ -1056,6 +1058,19 @@ async function ensureDatabase(): Promise<void> {
       `);
       await dbPool.query('CREATE INDEX IF NOT EXISTS scan_audit_created_at_idx ON scan_audit(created_at DESC)');
       await dbPool.query('CREATE INDEX IF NOT EXISTS scan_audit_user_id_idx ON scan_audit(user_id)');
+      // Migrations run before the legacy scan_audit bootstrap on a fresh database.
+      // Attach the FK once the table exists; removing a source report also removes its share tokens.
+      await dbPool.query(`
+        DO $$
+        BEGIN
+          IF to_regclass('public.scan_report_shares') IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'scan_report_shares_scan_audit_fk') THEN
+            ALTER TABLE scan_report_shares
+              ADD CONSTRAINT scan_report_shares_scan_audit_fk
+              FOREIGN KEY (scan_audit_id) REFERENCES scan_audit(id) ON DELETE CASCADE;
+          END IF;
+        END $$;
+      `);
 
       // Per-result feedback (safe, idempotent addition; stores no uploaded media).
       await dbPool.query(`
@@ -1830,6 +1845,256 @@ app.get('/api/auth/scans', async (req, res) => {
   } catch (error: any) {
     console.error('[Auth] Scan history query failed:', String(error?.message || error).slice(0, 160));
     return res.status(503).json({ error: 'HISTORY_UNAVAILABLE', message: 'Không tải được lịch sử quét lúc này.' });
+  }
+});
+
+
+// Stage 4 — private print exports and secure public report lifecycle.
+const reportShareCreateLimiter = createRateLimiter(12, 60 * 60 * 1000, 'report-share-create');
+const reportPublicReadLimiter = createRateLimiter(40, 60 * 1000, 'report-public-read');
+
+function reportBaseUrl(): string {
+  const configured = String(process.env.APP_BASE_URL || 'https://deepfake-scanner-safety-center.onrender.com').trim();
+  try {
+    const url = new URL(configured);
+    if (url.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) throw new Error('HTTPS_REQUIRED');
+    return url.origin;
+  } catch {
+    console.warn('[Reports] APP_BASE_URL invalid; using canonical production origin.');
+    return 'https://deepfake-scanner-safety-center.onrender.com';
+  }
+}
+
+function setReportHtmlHeaders(res: express.Response): void {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+}
+
+function unavailableReportHtml(title: string, message: string): string {
+  const escapeHtml = (value: string) => String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] || character);
+  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><title>'
+    + escapeHtml(title) + ' · Deepfake Scanner</title><style>body{font:16px/1.6 Arial,sans-serif;background:#f3f6fa;color:#17253a;margin:0;padding:8vh 6vw}.card{max-width:640px;margin:auto;background:white;border:1px solid #dce5ef;border-radius:18px;padding:28px;box-shadow:0 10px 30px #17304a12}h1{font-size:24px}p{color:#52647a}</style></head><body><main class="card"><h1>'
+    + escapeHtml(title) + '</h1><p>' + escapeHtml(message) + '</p><p>Deepfake Scanner · Trung tâm An toàn số</p></main></body></html>';
+}
+
+function parseStoredReportSnapshot(value: any): Record<string, any> {
+  if (typeof value === 'string') {
+    try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; }
+    catch { return {}; }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function buildReportSnapshotFromScan(row: any) {
+  return buildPublicReportSnapshot(parseStoredReportSnapshot(row.forensics_json), {
+    reportId: String(row.report_id || ''),
+    scanMode: String(row.scan_mode || 'image'),
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+    fileName: String(row.file_name || ''),
+  });
+}
+
+function storedShareDigestMatches(snapshot: any, expected: string): boolean {
+  if (!snapshot || typeof snapshot !== 'object' || !/^[a-f0-9]{64}$/i.test(String(expected || ''))) return false;
+  try {
+    const actual = Buffer.from(calculateReportDigest(snapshot), 'hex');
+    const stored = Buffer.from(String(expected), 'hex');
+    return actual.length === stored.length && timingSafeEqual(actual, stored);
+  } catch { return false; }
+}
+
+async function findOwnedScanReport(userId: string, reportId: string) {
+  const result = await dbPool!.query(
+    'SELECT id, report_id, scan_mode, created_at, file_name, forensics_json FROM scan_audit WHERE user_id = $1 AND report_id = $2 AND forensics_json IS NOT NULL ORDER BY created_at DESC LIMIT 1',
+    [userId, reportId],
+  );
+  return result.rows[0] || null;
+}
+
+app.get('/api/reports/:reportId/print', authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = (req as any).authUser;
+    const reportId = String(req.params.reportId || '').trim();
+    if (!/^[A-Z0-9_-]{6,80}$/i.test(reportId)) return res.status(400).json({ error: 'REPORT_ID_INVALID', message: 'Mã báo cáo không hợp lệ.' });
+    const row = await findOwnedScanReport(user.id, reportId);
+    if (!row) return res.status(404).json({ error: 'REPORT_NOT_FOUND', message: 'Không tìm thấy báo cáo trong tài khoản của bạn.' });
+    const snapshot = buildReportSnapshotFromScan(row);
+    const html = renderPrintableReportHtml(snapshot, { digest: calculateReportDigest(snapshot), isPublic: false });
+    setReportHtmlHeaders(res);
+    return res.status(200).send(html);
+  } catch (error: any) {
+    console.error('[Reports] Private print export failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'REPORT_EXPORT_UNAVAILABLE', message: 'Chưa thể tạo bản in báo cáo lúc này.' });
+  }
+});
+
+app.get('/api/reports/:reportId/shares', authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = (req as any).authUser;
+    const reportId = String(req.params.reportId || '').trim();
+    if (!/^[A-Z0-9_-]{6,80}$/i.test(reportId)) return res.status(400).json({ error: 'REPORT_ID_INVALID', message: 'Mã báo cáo không hợp lệ.' });
+    const row = await findOwnedScanReport(user.id, reportId);
+    if (!row) return res.status(404).json({ error: 'REPORT_NOT_FOUND', message: 'Không tìm thấy báo cáo trong tài khoản của bạn.' });
+    const result = await dbPool!.query(
+      'SELECT id, report_digest, expires_at, revoked_at, created_at, last_accessed_at, access_count FROM scan_report_shares WHERE owner_user_id = $1 AND scan_audit_id = $2 ORDER BY created_at DESC LIMIT 20',
+      [user.id, row.id],
+    );
+    return res.json({ success: true, shares: result.rows.map((item: any) => ({
+      id: String(item.id), digest: String(item.report_digest),
+      createdAt: new Date(item.created_at).toISOString(), expiresAt: new Date(item.expires_at).toISOString(),
+      revokedAt: item.revoked_at ? new Date(item.revoked_at).toISOString() : null,
+      lastAccessedAt: item.last_accessed_at ? new Date(item.last_accessed_at).toISOString() : null,
+      accessCount: Math.max(0, Number(item.access_count || 0)),
+      status: item.revoked_at ? 'revoked' : new Date(item.expires_at).getTime() <= Date.now() ? 'expired' : 'active',
+    })) });
+  } catch (error: any) {
+    console.warn('[Reports] Share list failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'REPORT_SHARES_UNAVAILABLE', message: 'Chưa tải được danh sách liên kết chia sẻ.' });
+  }
+});
+
+app.post('/api/reports/:reportId/shares', sameOriginOnly, reportShareCreateLimiter, authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  let client: any;
+  try {
+    const user = (req as any).authUser;
+    const reportId = String(req.params.reportId || '').trim();
+    const expiryDays = typeof req.body?.expiresInDays === 'number' ? validateReportExpiryDays(req.body.expiresInDays) : null;
+    if (!/^[A-Z0-9_-]{6,80}$/i.test(reportId)) return res.status(400).json({ error: 'REPORT_ID_INVALID', message: 'Mã báo cáo không hợp lệ.' });
+    if (!expiryDays) return res.status(400).json({ error: 'SHARE_EXPIRY_INVALID', message: 'Chọn thời hạn 1, 7 hoặc 30 ngày.' });
+
+    client = await dbPool!.connect();
+    await client.query('BEGIN');
+    const source = await client.query(
+      'SELECT id, report_id, scan_mode, created_at, file_name, forensics_json FROM scan_audit WHERE user_id = $1 AND report_id = $2 AND forensics_json IS NOT NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+      [user.id, reportId],
+    );
+    const row = source.rows[0];
+    if (!row) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'REPORT_NOT_FOUND', message: 'Không tìm thấy báo cáo trong tài khoản của bạn.' });
+    }
+    const active = await client.query(
+      'SELECT COUNT(*)::int AS count FROM scan_report_shares WHERE owner_user_id = $1 AND scan_audit_id = $2 AND revoked_at IS NULL AND expires_at > NOW()',
+      [user.id, row.id],
+    );
+    if (Number(active.rows[0]?.count || 0) >= 5) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'ACTIVE_SHARE_LIMIT', message: 'Báo cáo này đã có 5 liên kết còn hiệu lực. Hãy thu hồi một liên kết trước.' });
+    }
+
+    const snapshot = buildReportSnapshotFromScan(row);
+    const digest = calculateReportDigest(snapshot);
+    const token = randomBytes(32).toString('base64url');
+    if (!isShareTokenFormatValid(token)) throw new Error('SHARE_TOKEN_GENERATION_FAILED');
+    const expiresAt = new Date(Date.now() + expiryDays * 86400000);
+    const inserted = await client.query(
+      'INSERT INTO scan_report_shares(owner_user_id, scan_audit_id, token_hash, report_digest, public_snapshot, expires_at) VALUES($1, $2, $3, $4, $5::jsonb, $6) RETURNING id, created_at, expires_at',
+      [user.id, row.id, hashToken(token), digest, JSON.stringify(snapshot), expiresAt],
+    );
+    const share = inserted.rows[0];
+    await client.query("INSERT INTO scan_report_share_access(share_id, action) VALUES($1, 'created')", [share.id]);
+    await client.query('COMMIT');
+
+    const shareUrl = reportBaseUrl() + '/r/' + token;
+    const qrSvg = createQrCodeSvg(shareUrl);
+    console.info('[Reports] Share link issued', JSON.stringify({ shareId: String(share.id), ownerId: String(user.id), reportId, expiryDays }));
+    return res.status(201).json({ success: true, share: {
+      id: String(share.id), shareUrl, qrSvg, digest,
+      createdAt: new Date(share.created_at).toISOString(), expiresAt: new Date(share.expires_at).toISOString(),
+      expiryDays, tokenDisplayPolicy: 'shown_once',
+    } });
+  } catch (error: any) {
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
+    console.error('[Reports] Share creation failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'REPORT_SHARE_CREATE_FAILED', message: 'Không tạo được liên kết chia sẻ lúc này. Báo cáo gốc vẫn an toàn.' });
+  } finally {
+    client?.release();
+  }
+});
+
+app.delete('/api/reports/shares/:shareId', sameOriginOnly, authRequired, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = (req as any).authUser;
+    const shareId = String(req.params.shareId || '');
+    if (!/^\d{1,18}$/.test(shareId)) return res.status(400).json({ error: 'SHARE_ID_INVALID', message: 'Mã liên kết không hợp lệ.' });
+    const result = await dbPool!.query(
+      'UPDATE scan_report_shares SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1 AND owner_user_id = $2 RETURNING id, revoked_at',
+      [shareId, user.id],
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'SHARE_NOT_FOUND', message: 'Không tìm thấy liên kết trong tài khoản của bạn.' });
+    await dbPool!.query("INSERT INTO scan_report_share_access(share_id, action) VALUES($1, 'revoked')", [shareId]);
+    res.setHeader('Cache-Control', 'no-store, private');
+    return res.json({ success: true, shareId, revokedAt: new Date(result.rows[0].revoked_at).toISOString() });
+  } catch (error: any) {
+    console.warn('[Reports] Share revoke failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'REPORT_SHARE_REVOKE_FAILED', message: 'Chưa thể thu hồi liên kết lúc này.' });
+  }
+});
+
+app.get('/api/reports/verify/:token', reportPublicReadLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const token = String(req.params.token || '');
+  if (!isShareTokenFormatValid(token)) return res.status(404).json({ status: 'not_found', verified: false });
+  try {
+    const result = await dbPool!.query(
+      'SELECT id, report_digest, public_snapshot, expires_at, revoked_at FROM scan_report_shares WHERE token_hash = $1 LIMIT 1',
+      [hashToken(token)],
+    );
+    const share = result.rows[0];
+    if (!share) return res.status(404).json({ status: 'not_found', verified: false });
+    if (share.revoked_at) return res.status(200).json({ status: 'revoked', verified: false, revokedAt: new Date(share.revoked_at).toISOString() });
+    if (new Date(share.expires_at).getTime() <= Date.now()) return res.status(200).json({ status: 'expired', verified: false, expiresAt: new Date(share.expires_at).toISOString() });
+    const snapshot = parseStoredReportSnapshot(share.public_snapshot);
+    const valid = storedShareDigestMatches(snapshot, String(share.report_digest));
+    await dbPool!.query('UPDATE scan_report_shares SET access_count = access_count + 1, last_accessed_at = NOW() WHERE id = $1', [share.id]);
+    await dbPool!.query("INSERT INTO scan_report_share_access(share_id, action) VALUES($1, 'verify')", [share.id]);
+    if (!valid) return res.status(409).json({ status: 'integrity_mismatch', verified: false });
+    return res.json({
+      status: 'valid', verified: true, reportId: String(snapshot.reportId), issuedAt: String(snapshot.issuedAt),
+      expiresAt: new Date(share.expires_at).toISOString(), digest: String(share.report_digest),
+      integrity: 'sha256_match',
+      note: 'Đã đối chiếu tính toàn vẹn của snapshot báo cáo đã phát hành; không xác thực nội dung tệp gốc.',
+    });
+  } catch (error: any) {
+    console.warn('[Reports] Verification failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ status: 'unavailable', verified: false, message: 'Dịch vụ xác minh tạm thời không khả dụng.' });
+  }
+});
+
+app.get('/r/:token', reportPublicReadLimiter, async (req, res) => {
+  const token = String(req.params.token || '');
+  setReportHtmlHeaders(res);
+  if (!isShareTokenFormatValid(token)) return res.status(404).send(unavailableReportHtml('Không tìm thấy báo cáo', 'Liên kết xác minh không hợp lệ hoặc không còn tồn tại.'));
+  try {
+    const result = await dbPool!.query(
+      'SELECT id, report_digest, public_snapshot, expires_at, revoked_at FROM scan_report_shares WHERE token_hash = $1 LIMIT 1',
+      [hashToken(token)],
+    );
+    const share = result.rows[0];
+    if (!share) return res.status(404).send(unavailableReportHtml('Không tìm thấy báo cáo', 'Liên kết xác minh không hợp lệ hoặc không còn tồn tại.'));
+    if (share.revoked_at) return res.status(410).send(unavailableReportHtml('Liên kết đã bị thu hồi', 'Chủ sở hữu đã thu hồi quyền truy cập báo cáo này. Hãy liên hệ người chia sẻ để nhận liên kết mới.'));
+    if (new Date(share.expires_at).getTime() <= Date.now()) return res.status(410).send(unavailableReportHtml('Liên kết đã hết hạn', 'Thời hạn truy cập báo cáo đã kết thúc. Hãy yêu cầu chủ sở hữu tạo liên kết mới.'));
+    const snapshot = parseStoredReportSnapshot(share.public_snapshot);
+    const digest = String(share.report_digest || '');
+    if (!storedShareDigestMatches(snapshot, digest)) return res.status(409).send(unavailableReportHtml('Không thể xác minh tính toàn vẹn', 'Dữ liệu báo cáo không khớp mã SHA-256 đã phát hành. Nội dung được ẩn để tránh hiển thị dữ liệu không đáng tin cậy.'));
+    await dbPool!.query('UPDATE scan_report_shares SET access_count = access_count + 1, last_accessed_at = NOW() WHERE id = $1', [share.id]);
+    await dbPool!.query("INSERT INTO scan_report_share_access(share_id, action) VALUES($1, 'view')", [share.id]);
+    const shareUrl = reportBaseUrl() + '/r/' + token;
+    const html = renderPrintableReportHtml(snapshot, { isPublic: true, digest, qrSvg: createQrCodeSvg(shareUrl), verifyUrl: shareUrl });
+    return res.status(200).send(html);
+  } catch (error: any) {
+    console.error('[Reports] Public report render failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).send(unavailableReportHtml('Không thể mở báo cáo', 'Dịch vụ báo cáo tạm thời không khả dụng. Vui lòng thử lại sau.'));
   }
 });
 
