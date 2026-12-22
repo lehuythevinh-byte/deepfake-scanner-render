@@ -3441,14 +3441,14 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
         sourceName: typeof item?.sourceName === 'string' ? item.sourceName.slice(0, 120) : undefined,
         publishedAt: typeof item?.publishedAt === 'string' && Number.isFinite(Date.parse(item.publishedAt)) ? new Date(item.publishedAt).toISOString() : undefined,
         intelCategory: ['digital_scam', 'exploited_vulnerability', 'prevention'].includes(item?.intelCategory) ? item.intelCategory : undefined,
-        cveId: /^CVE-\\d{4}-\\d{4,}$/.test(String(item?.cveId || '')) ? String(item.cveId).toUpperCase() : undefined,
+        cveId: /^CVE-\d{4}-\d{4,}$/.test(String(item?.cveId || '')) ? String(item.cveId).toUpperCase() : undefined;
         vendorProject: typeof item?.vendorProject === 'string' ? item.vendorProject.slice(0, 100) : undefined,
         product: typeof item?.product === 'string' ? item.product.slice(0, 140) : undefined,
-        dueDate: typeof item?.dueDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate) ? item.dueDate : undefined,
+        dueDate: typeof item?.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate) ? item.dueDate : undefined;
         knownRansomwareCampaignUse: item?.knownRansomwareCampaignUse === 'Known' ? 'Known' : item?.knownRansomwareCampaignUse === 'Unknown' ? 'Unknown' : undefined,
         forensicTriage: ['Yes', 'No', 'Unknown'].includes(item?.forensicTriage) ? item.forensicTriage : undefined,
         advisoryUrl: isValidCisaAdvisoryUrl(item?.advisoryUrl, item?.cveId) ? item.advisoryUrl : undefined,
-        catalogVersion: typeof item?.catalogVersion === 'string' && /^\\d{4}\\.\\d{2}\\.\\d{2}$/.test(item.catalogVersion) ? item.catalogVersion : undefined,
+        catalogVersion: typeof item?.catalogVersion === 'string' && /^\d{4}\.\d{2}\.\d{2}$/.test(item.catalogVersion) ? item.catalogVersion : undefined;
         summary: String(item?.summary || '').slice(0, 1200),
         exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
         signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
