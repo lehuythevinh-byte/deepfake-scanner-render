@@ -2910,6 +2910,236 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
   }
 });
 
+const communityThreatReportLimiter = createRateLimiter(5, 60 * 60 * 1000, 'community-threat-report');
+
+function normalizeCommunityReportUrl(raw: unknown, keepPath: boolean): { url: string | null; domain: string | null } {
+  if (raw === undefined || raw === null || raw === '') return { url: null, domain: null };
+  const inspected = normalizeUrlTarget(String(raw));
+  const parsed = new URL(inspected.normalizedUrl);
+  parsed.search = '';
+  parsed.hash = '';
+  if (!keepPath) parsed.pathname = '/';
+  return { url: parsed.toString(), domain: inspected.hostname };
+}
+
+function hasSensitiveCommunityText(value: string): boolean {
+  const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+  const phone = /(?:\+?84|0)(?:[ .-]?\d){8,10}\b/;
+  const longNumber = /\b\d{12,19}\b/;
+  return email.test(value) || phone.test(value) || longNumber.test(value);
+}
+
+app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const reportKind = String(req.body?.reportKind || '');
+    const allowedKinds = new Set(['phishing_url','impersonation','deepfake_abuse','scam_message','other']);
+    const summary = typeof req.body?.summary === 'string' ? req.body.summary.trim() : '';
+    const storePath = req.body?.storePath === true;
+    if (!allowedKinds.has(reportKind) || summary.length < 20 || summary.length > 800 ||
+        hasSensitiveCommunityText(summary)) {
+      return res.status(400).json({
+        error: 'INVALID_COMMUNITY_REPORT',
+        message: 'Hãy chọn đúng loại báo cáo, viết mô tả 20–800 ký tự và không nhập email, số điện thoại, số tài khoản hoặc dữ liệu cá nhân.',
+      });
+    }
+    const submitted = normalizeCommunityReportUrl(req.body?.url, storePath);
+    const recent = await dbPool!.query(
+      "SELECT COUNT(*)::int AS count FROM community_threat_reports WHERE submitted_by = $1 AND created_at >= NOW() - INTERVAL '24 hours'",
+      [user.id],
+    );
+    if (Number(recent.rows[0]?.count || 0) >= 5) {
+      return res.status(429).json({ error: 'REPORT_DAILY_LIMIT', message: 'Tài khoản đã gửi đủ 5 báo cáo trong 24 giờ. Hãy chờ trước khi gửi tiếp.' });
+    }
+    const client = await dbPool!.connect();
+    try {
+      await client.query('BEGIN');
+      const inserted = await client.query(
+        `INSERT INTO community_threat_reports(report_kind, submitted_by, submitted_url, submitted_domain, summary)
+         VALUES($1, $2, $3, $4, $5)
+         RETURNING id, report_kind, status, created_at`,
+        [reportKind, user.id, submitted.url, submitted.domain, summary],
+      );
+      const report = inserted.rows[0];
+      await client.query(
+        "INSERT INTO community_threat_report_events(report_id, actor_user_id, from_status, to_status, note) VALUES($1, $2, NULL, 'pending', 'Người dùng gửi báo cáo mới')",
+        [report.id, user.id],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({
+        success: true,
+        report: { id: String(report.id), reportKind: report.report_kind, status: report.status, createdAt: new Date(report.created_at).toISOString() },
+        privacy: { queryParametersRemoved: true, pathStored: storePath, urlStored: Boolean(submitted.url) },
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    const code = String(error?.code || error?.message || '');
+    const urlCodes = new Set(['INVALID_URL','UNSUPPORTED_PROTOCOL','URL_CREDENTIALS_OR_HOST_INVALID','NON_PUBLIC_HOSTNAME','NON_STANDARD_PORT']);
+    if (urlCodes.has(code)) return res.status(400).json({ error: code, message: 'URL không hợp lệ hoặc là địa chỉ nội bộ. Chỉ hỗ trợ HTTP/HTTPS và cổng mặc định.' });
+    console.error('[CommunityReports] Submission failed:', code.slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_REPORT_UNAVAILABLE', message: 'Chưa gửi được báo cáo. Vui lòng thử lại sau.' });
+  }
+});
+
+app.get('/api/community-threat-reports/mine', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const result = await dbPool!.query(
+      `SELECT id, report_kind, status, created_at, reviewed_at, last_checked_at, reviewer_note
+       FROM community_threat_reports WHERE submitted_by = $1 ORDER BY created_at DESC LIMIT 30`,
+      [user.id],
+    );
+    return res.json({ success: true, reports: result.rows.map((row: any) => ({
+      id: String(row.id), reportKind: row.report_kind, status: row.status,
+      createdAt: new Date(row.created_at).toISOString(),
+      reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      reviewerNote: row.reviewer_note || '',
+    })) });
+  } catch {
+    return res.status(503).json({ error: 'COMMUNITY_REPORTS_UNAVAILABLE', message: 'Không tải được báo cáo của bạn.' });
+  }
+});
+
+app.get('/api/threat-intelligence/community', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  try {
+    const result = await dbPool?.query(
+      `SELECT id, public_title, public_summary, source_url, published_at, last_checked_at
+       FROM community_threat_reports WHERE status = 'published'
+       ORDER BY published_at DESC LIMIT 50`,
+    );
+    return res.json({ success: true, alerts: (result?.rows || []).map((row: any) => ({
+      id: String(row.id), title: row.public_title, summary: row.public_summary,
+      sourceUrl: row.source_url,
+      publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      reviewStatus: 'published',
+    })) });
+  } catch (error: any) {
+    console.warn('[CommunityReports] Public feed unavailable:', String(error?.message || error).slice(0, 120));
+    return res.status(503).json({ error: 'COMMUNITY_FEED_UNAVAILABLE', message: 'Chưa tải được cảnh báo cộng đồng.' });
+  }
+});
+
+app.get('/api/admin/community-threat-reports', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const requestedStatus = String(req.query.status || 'pending');
+    const allowedStatuses = new Set(['pending','under_review','published','rejected','taken_down','all']);
+    if (!allowedStatuses.has(requestedStatus)) return res.status(400).json({ error: 'INVALID_STATUS', message: 'Bộ lọc trạng thái không hợp lệ.' });
+    const params: any[] = [];
+    const filter = requestedStatus === 'all' ? '' : (params.push(requestedStatus), 'WHERE r.status = $1');
+    const result = await dbPool!.query(
+      `SELECT r.id, r.report_kind, r.submitted_url, r.submitted_domain, r.summary, r.status,
+              r.public_title, r.public_summary, r.source_url, r.reviewer_note,
+              r.created_at, r.reviewed_at, r.last_checked_at, u.display_name AS submitter_name
+       FROM community_threat_reports r LEFT JOIN app_users u ON u.id = r.submitted_by
+       ${filter} ORDER BY r.created_at DESC LIMIT 100`,
+      params,
+    );
+    return res.json({ success: true, reports: result.rows.map((row: any) => ({
+      id: String(row.id), reportKind: row.report_kind, url: row.submitted_url,
+      domain: row.submitted_domain, summary: row.summary, status: row.status,
+      publicTitle: row.public_title, publicSummary: row.public_summary,
+      sourceUrl: row.source_url, reviewerNote: row.reviewer_note || '',
+      createdAt: new Date(row.created_at).toISOString(),
+      reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      submitterName: row.submitter_name || 'Người dùng đã ẩn tên',
+    })) });
+  } catch (error: any) {
+    console.error('[CommunityReports] Admin list failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_ADMIN_UNAVAILABLE', message: 'Không tải được hàng đợi kiểm duyệt.' });
+  }
+});
+
+app.patch('/api/admin/community-threat-reports/:id', sameOriginOnly, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const allowedStatuses = new Set(['under_review','published','rejected','taken_down']);
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    const nextStatus = String(req.body?.status || '');
+    const reviewerNote = typeof req.body?.reviewerNote === 'string' ? req.body.reviewerNote.trim() : '';
+    const publicTitle = typeof req.body?.publicTitle === 'string' ? req.body.publicTitle.trim() : '';
+    const publicSummary = typeof req.body?.publicSummary === 'string' ? req.body.publicSummary.trim() : '';
+    const sourceUrl = typeof req.body?.sourceUrl === 'string' ? req.body.sourceUrl.trim() : '';
+    if (!/^\d{1,18}$/.test(id) || !allowedStatuses.has(nextStatus) || reviewerNote.length > 1000 ||
+        (['rejected','taken_down'].includes(nextStatus) && reviewerNote.length < 8)) {
+      return res.status(400).json({ error: 'INVALID_MODERATION', message: 'Thông tin kiểm duyệt không hợp lệ; từ chối/gỡ cần ghi lý do tối thiểu 8 ký tự.' });
+    }
+    let safeSourceUrl: string | null = null;
+    if (nextStatus === 'published') {
+      let parsed: URL;
+      try { parsed = new URL(sourceUrl); } catch { return res.status(400).json({ error: 'SOURCE_REQUIRED', message: 'Cần một URL nguồn HTTPS có thể kiểm chứng trước khi công bố.' }); }
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname ||
+          publicTitle.length < 8 || publicTitle.length > 160 || publicSummary.length < 40 || publicSummary.length > 1200 ||
+          reviewerNote.length < 8) {
+        return res.status(400).json({ error: 'PUBLIC_FIELDS_INVALID', message: 'Cần tiêu đề 8–160 ký tự, tóm tắt 40–1.200 ký tự, ghi chú duyệt và nguồn HTTPS.' });
+      }
+      safeSourceUrl = parsed.toString().slice(0, 2048);
+    }
+    const client = await dbPool!.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query('SELECT id, status FROM community_threat_reports WHERE id = $1 FOR UPDATE', [id]);
+      if (!existing.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'REPORT_NOT_FOUND', message: 'Không tìm thấy báo cáo cộng đồng.' });
+      }
+      const previousStatus = String(existing.rows[0].status);
+      if (previousStatus === 'taken_down' && nextStatus !== 'under_review') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'TAKEDOWN_LOCKED', message: 'Báo cáo đã gỡ khỏi công khai; chỉ có thể mở lại kiểm duyệt thủ công.' });
+      }
+      const updated = await client.query(
+        `UPDATE community_threat_reports
+         SET status = $1,
+             public_title = CASE WHEN $1 = 'published' THEN $2 ELSE public_title END,
+             public_summary = CASE WHEN $1 = 'published' THEN $3 ELSE public_summary END,
+             source_url = CASE WHEN $1 = 'published' THEN $4 ELSE source_url END,
+             reviewer_note = $5,
+             reviewed_by = $6,
+             reviewed_at = NOW(),
+             last_checked_at = CASE WHEN $1 IN ('published','taken_down') THEN NOW() ELSE last_checked_at END,
+             published_at = CASE WHEN $1 = 'published' THEN COALESCE(published_at, NOW()) ELSE published_at END,
+             updated_at = NOW()
+         WHERE id = $7
+         RETURNING id, status, reviewed_at, last_checked_at`,
+        [nextStatus, publicTitle || null, publicSummary || null, safeSourceUrl, reviewerNote, admin.id, id],
+      );
+      await client.query(
+        `INSERT INTO community_threat_report_events(report_id, actor_user_id, from_status, to_status, note)
+         VALUES($1, $2, $3, $4, $5)`,
+        [id, admin.id, previousStatus, nextStatus, reviewerNote],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, report: { id, status: updated.rows[0].status, reviewedAt: new Date(updated.rows[0].reviewed_at).toISOString(), lastCheckedAt: updated.rows[0].last_checked_at ? new Date(updated.rows[0].last_checked_at).toISOString() : null } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('[CommunityReports] Moderation failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_MODERATION_FAILED', message: 'Không lưu được quyết định kiểm duyệt.' });
+  }
+});
+
 // AI-driven threat intelligence. Scenarios are refreshed from recent web sources, not from a fixed scenario list.
 type DynamicThreatScenario = {
   id: string;
