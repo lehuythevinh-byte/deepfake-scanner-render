@@ -57,7 +57,27 @@ Body:
 
 Thiếu key Web Risk và/hoặc VirusTotal tier hợp lệ thì provider tương ứng sẽ hiện trạng thái chưa cấu hình/chưa có license. Chưa có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng không được hiển thị như kết quả reputation đã xác minh.
 
-## 5. Báo cáo cộng đồng và moderation
+## 5. Benchmark false positive / false negative
+
+Có runner live tại `npm run benchmark:url-reputation -- --input ./url-reputation-benchmark.jsonl`.
+
+JSONL mỗi dòng:
+```json
+{"id":"case-001","url":"https://example.org/path","expected":"malicious"}
+{"id":"case-002","url":"https://example.com/","expected":"benign"}
+```
+
+- Dataset phải có cả hai lớp; nhãn cần được xác minh độc lập và ghi nhận thời điểm/nguồn trong quy trình quản lý dataset (không cần đưa nguồn riêng tư vào JSONL).
+- Trước khi gọi provider, runner tra DNS và loại URL private/reserved/không phân giải được. Không mở URL, không follow redirect, không tải nội dung.
+- Bắt buộc đặt `URL_REPUTATION_BENCHMARK_CONSENT=true` để xác nhận chấp thuận gửi URL test cho provider đã cấu hình. Không dùng URL chứa token, đăng nhập, reset password, PII hoặc dữ liệu khách hàng.
+- Cần `GOOGLE_WEB_RISK_API_KEY` và/hoặc VirusTotal key kèm `VIRUSTOTAL_API_TIER` hợp lệ. Public VT được chạy chậm mặc định 15 giây/mẫu để tránh vượt ngưỡng 4 request/phút.
+- Báo cáo tính TP/FP/TN/FN, precision, recall, false-positive rate, false-negative rate, accuracy và coverage theo từng provider. Kết quả kết hợp chỉ được chấm khi mọi provider đã cấu hình trả verdict hợp lệ; lỗi, 404/not-found, quota hoặc thiếu license làm giảm coverage chứ không biến thành dự đoán benign.
+- URL và API key không được ghi ra báo cáo. Dữ liệu provider chỉ dùng trong lượt benchmark; người vận hành vẫn phải tuân thủ điều khoản và chính sách retention của từng nguồn.
+- Runner cảnh báo khi tổng mẫu dưới 100 hoặc một lớp dưới 50. Để báo cáo có giá trị hơn, khuyến nghị tối thiểu 100 mẫu benign và 100 mẫu malicious, chia theo nhóm phishing, malware, redirectors, IDN/homoglyph, shorteners, compromised legitimate sites và domain/URL benign phổ biến; công bố confidence interval trước khi so sánh chất lượng phiên bản.
+
+Benchmark cần bộ dữ liệu gán nhãn đúng và đủ; vài URL demo hoặc một lần provider trả no-match không đủ để ước lượng FPR/FNR cho Internet nói chung.
+
+## 6. Báo cáo cộng đồng và moderation
 
 - Chỉ tài khoản đã đăng nhập mới gửi báo cáo; giới hạn 5 báo cáo/tài khoản/24 giờ và 5 request/IP/giờ. Không lưu IP hoặc email của người báo cáo trong bảng này.
 - Mô tả giới hạn 20–800 ký tự; chặn nội dung trông giống email, số điện thoại hoặc số tài khoản dài. Không nhận file đính kèm.
@@ -67,14 +87,14 @@ Thiếu key Web Risk và/hoặc VirusTotal tier hợp lệ thì provider tương
 - Public feed chỉ trả về `published`, kèm `reviewStatus`, `publishedAt`, `lastCheckedAt` và nguồn tham chiếu HTTPS. `taken_down` biến mất khỏi feed nhưng hồ sơ kiểm duyệt được giữ lại.
 - Người gửi chỉ xem ID, trạng thái, timestamps và ghi chú moderator của báo cáo do chính họ gửi.
 
-## 6. Phần còn lại của Stage 5
+## 7. Phần còn lại của Stage 5
 
 - Cần tiếp tục mở rộng nguồn độc lập khác (ví dụ Cục An toàn thông tin/CERT và thông báo an toàn nền tảng) sau khi kiểm định format, điều khoản và tính mới của từng feed. Hai nguồn hiện tại chưa phải bao phủ toàn bộ OSINT.
 - Thử nghiệm end-to-end trên production với API key thực, bao gồm mixed/private DNS, provider quota, query privacy và false-positive benchmark.
 - Kiểm tra hai tài khoản thật để xác nhận submitter không đọc được báo cáo của người khác và chỉ admin có thể publish/takedown.
 - Bổ sung quy trình appeal / phản đối công bố, retention/deletion policy và chống spam ở cấp nhiều instance (rate limit hiện tại là process-local).
 
-## 7. API nguồn chính thức
+## 8. API nguồn chính thức
 
 - CISA KEV JSON: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
 - CISA KEV catalog: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
