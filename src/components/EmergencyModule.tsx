@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActiveTab } from '../types';
 import { EMERGENCY_GUIDES } from '../data/emergencyGuideData';
 import { UrlReputationPanel } from './UrlReputationPanel';
+import { CommunityThreatReportPanel } from './CommunityThreatReportPanel';
 import { 
   AlertTriangle, 
   PhoneCall, 
@@ -57,6 +58,7 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
       </div>
 
       <UrlReputationPanel />
+      <CommunityThreatReportPanel onTabChange={onTabChange} />
 
       {/* Scenario Selector Navigation Tabs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
