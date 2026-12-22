@@ -393,7 +393,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
           )}
 
           {adminSection === 'threat-reports' && <CommunityThreatModerationPanel />}
-          {adminSection === 'analytics' && <AnalyticsAdminPanel />
+          {adminSection === 'analytics' && <AnalyticsAdminPanel />}
           {adminSection === 'learning' && <LearningAdminPanel />}
 
           {adminSection === 'accounts' && (
