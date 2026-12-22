@@ -166,3 +166,19 @@ export async function fetchOfficialBcaThreatFeed(options = {}) {
     };
   }
 }
+
+/** Return true only when the persisted source metadata includes a real BCA article URL. */
+export function hasOfficialBcaSource(sources) {
+  if (!Array.isArray(sources)) return false;
+  return sources.some((source) => {
+    if (typeof source?.url !== 'string') return false;
+    try {
+      const parsed = new URL(source.url);
+      return parsed.protocol === 'https:' &&
+        parsed.hostname.toLowerCase() === 'bocongan.gov.vn' &&
+        parsed.pathname.startsWith('/bai-viet/');
+    } catch {
+      return false;
+    }
+  });
+}
