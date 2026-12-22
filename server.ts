@@ -3018,8 +3018,8 @@ app.get('/api/threat-intelligence/community', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
   try {
     const result = await dbPool?.query(
-      `SELECT id, public_title, public_summary, source_url, published_at, last_checked_at
-       FROM community_threat_reports WHERE status = 'published'
+      `SELECT id, public_title, public_summary, source_url, published_at, last_checked_at, expires_at
+       FROM community_threat_reports WHERE status = 'published' AND expires_at > NOW()
        ORDER BY published_at DESC LIMIT 50`,
     );
     return res.json({ success: true, alerts: (result?.rows || []).map((row: any) => ({
@@ -3027,6 +3027,7 @@ app.get('/api/threat-intelligence/community', async (_req, res) => {
       sourceUrl: row.source_url,
       publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
       lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
       reviewStatus: 'published',
     })) });
   } catch (error: any) {
@@ -3047,7 +3048,7 @@ app.get('/api/admin/community-threat-reports', async (req, res) => {
     const filter = requestedStatus === 'all' ? '' : (params.push(requestedStatus), 'WHERE r.status = $1');
     const result = await dbPool!.query(
       `SELECT r.id, r.report_kind, r.submitted_url, r.submitted_domain, r.summary, r.status,
-              r.public_title, r.public_summary, r.source_url, r.reviewer_note,
+              r.public_title, r.public_summary, r.source_url, r.reviewer_note, r.expires_at,
               r.created_at, r.reviewed_at, r.last_checked_at, u.display_name AS submitter_name
        FROM community_threat_reports r LEFT JOIN app_users u ON u.id = r.submitted_by
        ${filter} ORDER BY r.created_at DESC LIMIT 100`,
@@ -3061,6 +3062,7 @@ app.get('/api/admin/community-threat-reports', async (req, res) => {
       createdAt: new Date(row.created_at).toISOString(),
       reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
       lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
       submitterName: row.submitter_name || 'Người dùng đã ẩn tên',
     })) });
   } catch (error: any) {
@@ -3154,6 +3156,7 @@ app.patch('/api/admin/community-threat-reports/:id', sameOriginOnly, async (req,
              reviewed_at = NOW(),
              last_checked_at = CASE WHEN $1 IN ('published','taken_down') THEN NOW() ELSE last_checked_at END,
              published_at = CASE WHEN $1 = 'published' THEN COALESCE(published_at, NOW()) ELSE published_at END,
+             expires_at = CASE WHEN $1 = 'published' THEN NOW() + INTERVAL '30 days' ELSE expires_at END,
              updated_at = NOW()
          WHERE id = $7
          RETURNING id, status, reviewed_at, last_checked_at`,
