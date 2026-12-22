@@ -23,7 +23,7 @@ import { normalizeThreatScanResult } from './server/services/scanResultNormalize
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
-import { fetchOfficialBcaThreatFeed } from './server/services/officialBcaThreatFeed.mjs';
+import { fetchOfficialBcaThreatFeed, hasOfficialBcaSource } from './server/services/officialBcaThreatFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -3434,7 +3434,11 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     }).filter((scenario: DynamicThreatScenario) => scenario.summary);
     if (!scenarios.length) return;
     const updatedAt = new Date(row.updated_at || payload.updatedAt || Date.now()).toISOString();
-    const nextRefreshAt = new Date(row.next_refresh_at || payload.nextRefreshAt || 0).toISOString();
+    const storedNextRefreshAt = new Date(row.next_refresh_at || payload.nextRefreshAt || 0).toISOString();
+    // A cache produced before the BCA connector must not suppress its first
+    // fetch for the remainder of the old 48-hour interval.
+    const hasBcaSource = hasOfficialBcaSource(sources);
+    const nextRefreshAt = hasBcaSource ? storedNextRefreshAt : new Date(0).toISOString();
     threatIntelligenceCache = {
       scenarios, sources, updatedAt, nextRefreshAt,
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
@@ -3443,6 +3447,7 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     console.info('[ThreatIntel] Restored persisted cache', JSON.stringify({
       scenarios: scenarios.length, sources: sources.length,
       sourceStatus: threatIntelligenceCache.sourceStatus, nextRefreshAt,
+      bootstrapRequired: !hasBcaSource,
     }));
   } catch (error: any) {
     console.warn('[ThreatIntel] Cache restore unavailable:', String(error?.message || error).slice(0, 160));

@@ -18,3 +18,5 @@ export interface OfficialBcaThreatFeed {
 export const BCA_THREAT_CATEGORY_URL: string;
 export function parseBcaThreatCategoryHtml(html: string, options?: { now?: number; maxAgeDays?: number; maxItems?: number }): OfficialBcaThreatItem[];
 export function fetchOfficialBcaThreatFeed(options?: { now?: number; maxAgeDays?: number; maxItems?: number; timeoutMs?: number; fetchImpl?: typeof fetch }): Promise<OfficialBcaThreatFeed>;
+
+export function hasOfficialBcaSource(sources: Array<{ title?: string; url?: string }> | unknown): boolean;
