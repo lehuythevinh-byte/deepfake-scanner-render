@@ -8,7 +8,8 @@
 - Cache được khôi phục sau khi database khởi tạo và vẫn phục vụ được khi Render restart. Nếu database chưa cấu hình, cache chỉ tồn tại trong bộ nhớ của tiến trình.
 - Bộ hẹn giờ nền chạy theo chu kỳ mặc định 48 giờ. Trên Render Free, tiến trình có thể ngủ khi không có truy cập; lần khởi động tiếp theo sẽ kiểm tra cache đã quá hạn và cập nhật khi có thể. Đây không phải lịch cron được bảo đảm chạy khi service đang ngủ.
 - Scenario chỉ mang nhãn `reported_pattern` hoặc `emerging_pattern` khi có URL HTTPS cụ thể được metadata nguồn của nhà cung cấp trả về và URL đó khớp chính xác với nguồn đã trích dẫn cho scenario. Scenario mẫu/AI không có nguồn cụ thể luôn là `proactive_scenario`.
-- Môi trường Claude-only hiện tại không bật Web Search. Vì vậy feed có thể có `sourceStatus=ai_only`; AI-only không phải tin tình báo mới và không được trình bày như dữ liệu đã xác minh.
+- Môi trường Claude-only hiện tại không có Web Search trực tiếp trong cấu hình provider. Feed vì vậy dùng nguồn chính thống riêng: chuyên mục “Cảnh báo tội phạm” trên Cổng Thông tin điện tử Bộ Công an (`https://bocongan.gov.vn/chuyen-muc/canh-bao-toi-pham-1750063351`). Connector chỉ chấp nhận các thẻ bài viết trên đúng hostname `bocongan.gov.vn`, URL `/bai-viet/`, có tiêu đề, tóm tắt và ngày đăng hợp lệ; giữ nguyên ngày xuất bản và nguồn gốc. Chỉ các mục có từ khóa lừa đảo/giả mạo/mạo danh/chiếm đoạt/mã độc/Deepfake hoặc chủ đề liên quan mới được đưa vào feed.
+- Connector chỉ lấy trang chuyên mục cố định, không follow URL từ người dùng, giới hạn phản hồi 2 MB, timeout 8 giây, tối đa 6 cảnh báo không quá 45 ngày. Không tải ảnh/tệp và không chạy nội dung bài viết. Khi nguồn chính thống không sẵn sàng, feed có thể vẫn hiển thị kịch bản AI-only; trạng thái đó phải được thể hiện riêng, không gắn nhãn sự cố đã xác minh.
 
 ## 2. URL Reputation API
 
@@ -55,7 +56,7 @@ Không có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS �
 
 ## 5. Phần còn lại của Stage 5
 
-- Kết nối feed tình báo nguồn chính thống có Web Search/OSINT độc lập với model và có kiểm duyệt thủ công; Claude hiện không tự truy cập web.
+- Mở rộng nguồn độc lập tiếp theo ngoài Bộ Công an (ví dụ Cục An toàn thông tin/đơn vị CERT, CISA KEV, thông báo an toàn nền tảng) sau khi kiểm định format, điều khoản và tính mới của từng feed. Hiện tranche này có một nguồn Việt Nam chính thống, không nên gọi là bao phủ toàn bộ OSINT.
 - Thử nghiệm end-to-end trên production với API key thực, bao gồm mixed/private DNS, provider quota, query privacy và false-positive benchmark.
 - Kiểm tra hai tài khoản thật để xác nhận submitter không đọc được báo cáo của người khác và chỉ admin có thể publish/takedown.
 - Bổ sung quy trình appeal / phản đối công bố, retention/deletion policy và chống spam ở cấp nhiều instance (rate limit hiện tại là process-local).

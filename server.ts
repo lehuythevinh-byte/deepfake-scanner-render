@@ -23,6 +23,7 @@ import { normalizeThreatScanResult } from './server/services/scanResultNormalize
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
+import { fetchOfficialBcaThreatFeed } from './server/services/officialBcaThreatFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -3187,6 +3188,8 @@ type DynamicThreatScenario = {
   title: string;
   evidenceType: 'reported_pattern' | 'emerging_pattern' | 'proactive_scenario';
   sourceUrls?: string[];
+  sourceName?: string;
+  publishedAt?: string;
   summary: string;
   exampleMessage: string;
   signs: string[];
@@ -3411,7 +3414,7 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     if (!payload || !Array.isArray(payload.scenarios) || !Array.isArray(payload.sources)) return;
     const sources = payload.sources
       .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
-      .slice(0, 8)
+      .slice(0, 20)
       .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
     const scenarios: DynamicThreatScenario[] = payload.scenarios.slice(0, 15).map((item: any) => {
       const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
@@ -3421,6 +3424,8 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
         title,
         evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
         sourceUrls: provenance.sourceUrls,
+        sourceName: typeof item?.sourceName === 'string' ? item.sourceName.slice(0, 120) : undefined,
+        publishedAt: typeof item?.publishedAt === 'string' && Number.isFinite(Date.parse(item.publishedAt)) ? new Date(item.publishedAt).toISOString() : undefined,
         summary: String(item?.summary || '').slice(0, 1200),
         exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
         signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
@@ -3475,37 +3480,70 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
   if (threatIntelligenceRefreshInFlight) return threatIntelligenceRefreshInFlight;
 
   threatIntelligenceRefreshInFlight = (async () => {
-    if (!getConfiguredAiProviders().length) throw new Error('AI_NOT_CONFIGURED');
-    const currentDate = new Date().toISOString().slice(0, 10);
-    const schema = threatScenarioResponseSchema;
-    const prompt = `Ngày hiện tại: ${currentDate}. Hãy cập nhật bản đồ tình huống lừa đảo, mạo danh, Deepfake và thao túng xã hội có thể ảnh hưởng người dùng Internet tại Việt Nam, ưu tiên học sinh THCS và gia đình. Nếu nhà cung cấp hỗ trợ tìm kiếm web, hãy dùng công cụ tìm kiếm để thu thập thông tin công khai gần đây, ưu tiên 30 ngày gần nhất và nguồn có thể kiểm chứng như cơ quan an toàn thông tin, tổ chức an ninh mạng, cơ quan báo chí uy tín hoặc thông báo nền tảng.
-
-Tạo 12–15 tình huống KHÁC NHAU, đặc biệt tìm thủ thuật mới, thủ thuật kết hợp nhiều bước, cách thức né nhận diện từ khóa và các kịch bản tinh vi hơn; không được chỉ lặp lại danh sách phổ biến như xin OTP, trúng thưởng, chuyển tiền gấp. Hãy phân tích cơ chế thao túng và dấu hiệu quan sát được, không tạo hướng dẫn thực hiện lừa đảo.
-
-Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Nếu kết quả tìm kiếm chưa đủ nguồn cho một thủ thuật mới, ghi rõ đó là proactive_scenario. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
-
-Trả về JSON theo schema. Không trả lời bằng markdown, không tạo link nguồn trong trường văn bản; nguồn thực tế sẽ được lấy từ metadata trích dẫn của nhà cung cấp. Nếu không có tìm kiếm web hoặc không thu được nguồn, tuyệt đối không gắn nhãn reported_pattern hay emerging_pattern; chỉ tạo proactive_scenario và nói rõ đây là nội dung AI đề xuất để phòng ngừa, chưa được xác minh bằng nguồn mới.`;
-    const generated = await generateAiWithFailover({
-      systemPrompt: 'Bạn là chuyên gia phân tích tình báo an toàn số. Phân biệt dữ liệu được nguồn xác nhận và tình huống giả định. Không bịa nguồn hoặc sự kiện.',
-      messages: [{ role: 'user', content: prompt }],
-      jsonMode: true,
-      responseSchema: schema,
-      webSearch: true,
-      task: 'threat_intelligence',
-      maxOutputTokens: 7000,
-      reasoningEffort: 'medium',
-      timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,
-    });
-    const response = generated;
-    const parsed = parseAiJson(response?.text);
-    const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
-    const sources = (Array.isArray(response.sources) ? response.sources : [])
+    const officialFeedPromise = fetchOfficialBcaThreatFeed({ maxAgeDays: 45, maxItems: 6, timeoutMs: 8000 });
+    let response: any = null;
+    let rawScenarios: any[] = [];
+    let providerSourceCandidates: any[] = [];
+    if (getConfiguredAiProviders().length > 0) {
+      const currentDate = new Date().toISOString().slice(0, 10);
+      const schema = threatScenarioResponseSchema;
+      const prompt = `Ngày hiện tại: ${currentDate}. Hãy cập nhật bản đồ tình huống lừa đảo, mạo danh, Deepfake và thao túng xã hội có thể ảnh hưởng người dùng Internet tại Việt Nam, ưu tiên học sinh THCS và gia đình. Nếu nhà cung cấp hỗ trợ tìm kiếm web, hãy dùng công cụ tìm kiếm để thu thập thông tin công khai gần đây, ưu tiên 30 ngày gần nhất và nguồn có thể kiểm chứng như cơ quan an toàn thông tin, tổ chức an ninh mạng, cơ quan báo chí uy tín hoặc thông báo nền tảng.
+  
+  Tạo 12–15 tình huống KHÁC NHAU, đặc biệt tìm thủ thuật mới, thủ thuật kết hợp nhiều bước, cách thức né nhận diện từ khóa và các kịch bản tinh vi hơn; không được chỉ lặp lại danh sách phổ biến như xin OTP, trúng thưởng, chuyển tiền gấp. Hãy phân tích cơ chế thao túng và dấu hiệu quan sát được, không tạo hướng dẫn thực hiện lừa đảo.
+  
+  Mỗi tình huống gồm: title ngắn; evidenceType chỉ chọn reported_pattern (có nguồn ghi nhận), emerging_pattern (xu hướng mới nổi có tín hiệu nguồn), hoặc proactive_scenario (tình huống dự báo/chủ động phòng ngừa, chưa khẳng định đã xảy ra); summary; exampleMessage là ví dụ giả lập an toàn không có URL hoạt động, không chứa thông tin cá nhân; signs gồm 2–4 dấu hiệu; safetySteps gồm 2–3 cách ứng phó dành cho người dùng phổ thông. Không bịa sự kiện, số liệu, ngày xảy ra hay khẳng định một tình huống dự báo là sự việc đã xác minh. Nếu kết quả tìm kiếm chưa đủ nguồn cho một thủ thuật mới, ghi rõ đó là proactive_scenario. Tránh tạo nhiều tình huống chỉ khác cách diễn đạt.
+  
+  Trả về JSON theo schema. Không trả lời bằng markdown, không tạo link nguồn trong trường văn bản; nguồn thực tế sẽ được lấy từ metadata trích dẫn của nhà cung cấp. Nếu không có tìm kiếm web hoặc không thu được nguồn, tuyệt đối không gắn nhãn reported_pattern hay emerging_pattern; chỉ tạo proactive_scenario và nói rõ đây là nội dung AI đề xuất để phòng ngừa, chưa được xác minh bằng nguồn mới.`;
+        try {
+          response = await generateAiWithFailover({
+        systemPrompt: 'Bạn là chuyên gia phân tích tình báo an toàn số. Phân biệt dữ liệu được nguồn xác nhận và tình huống giả định. Không bịa nguồn hoặc sự kiện.',
+        messages: [{ role: 'user', content: prompt }],
+        jsonMode: true,
+        responseSchema: schema,
+        webSearch: true,
+        task: 'threat_intelligence',
+        maxOutputTokens: 7000,
+        reasoningEffort: 'medium',
+        timeoutMs: THREAT_INTELLIGENCE_TIMEOUT_MS,
+          });
+        const parsed = parseAiJson(response?.text);
+        rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
+        providerSourceCandidates = Array.isArray(response?.sources) ? response.sources : [];
+      } catch (error: any) {
+        console.warn('[ThreatIntel] AI synthesis unavailable; checking official source fallback:', shortAiError(error));
+      }
+    }
+    const officialFeed = await officialFeedPromise;
+    const officialSources = officialFeed.items.map((item) => ({ title: item.title, url: item.sourceUrl }));
+    const providerSources = providerSourceCandidates
       .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
-      .slice(0, 8)
+      .slice(0, 12)
       .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
+    const sources = [...new Map([...officialSources, ...providerSources].map((source) => [source.url, source])).values()].slice(0, 20);
+    if (!sources.length && !response) throw new Error('AI_NOT_CONFIGURED');
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
+    for (const item of officialFeed.items) {
+      const provenance = normalizeScenarioProvenance('reported_pattern', [item.sourceUrl], sources);
+      const titleKey = item.title.toLocaleLowerCase('vi-VN');
+      if (!provenance.sourceUrls.length || titles.has(titleKey)) continue;
+      titles.add(titleKey);
+      normalizedScenarios.push({
+        id: 'bca-' + createHash('sha256').update(item.sourceUrl).digest('hex').slice(0, 12),
+        title: item.title,
+        evidenceType: 'reported_pattern',
+        sourceUrls: provenance.sourceUrls,
+        sourceName: item.sourceName,
+        publishedAt: item.publishedAt,
+        summary: item.summary,
+        exampleMessage: '',
+        signs: [],
+        safetySteps: [],
+      });
+    }
+
     for (const item of rawScenarios) {
+      if (normalizedScenarios.length >= 15) break;
       const title = String(item?.title || '').trim().slice(0, 180);
       const summary = String(item?.summary || '').trim().slice(0, 1200);
       if (!title || !summary || titles.has(title.toLocaleLowerCase('vi-VN'))) continue;
@@ -3542,11 +3580,11 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       updatedAt: new Date(now).toISOString(),
       nextRefreshAt: new Date(now + THREAT_INTELLIGENCE_TTL_MS).toISOString(),
       sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
-      model: `${response.provider}:${response.model}`,
+      model: response ? `${response.provider}:${response.model}${officialFeed.items.length ? '+BCA-official' : ''}` : 'official:bocongan.gov.vn',
     };
     threatIntelligenceCache = feed;
     await persistThreatIntelligenceCache(feed);
-    console.info(`[ThreatIntel] Refreshed ${normalizedScenarios.length} AI scenarios; provider=${response.provider}; groundedSources=${sources.length}`);
+    console.info('[ThreatIntel] Refreshed', JSON.stringify({ scenarios: normalizedScenarios.length, aiProvider: response?.provider || 'none', officialBcaAlerts: officialFeed.items.length, sourceStatus: feed.sourceStatus, groundedSources: sources.length, officialSourceStatus: officialFeed.status }));
     return feed;
   })();
 
