@@ -2861,12 +2861,12 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
     } else if (!allowExternalLookup) {
       providers = [
         emptyUrlProvider('virustotal', 'not_requested'),
-        emptyUrlProvider('google_safe_browsing', 'not_requested'),
+        emptyUrlProvider('google_web_risk', 'not_requested'),
       ];
     } else if (!allowDnsLookup || !dnsIsPublic) {
       providers = [
         emptyUrlProvider('virustotal', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
-        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+        emptyUrlProvider('google_web_risk', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
       ];
     } else {
       providers = await Promise.all([
