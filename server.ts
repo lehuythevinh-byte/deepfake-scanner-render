@@ -3327,6 +3327,7 @@ let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
   nextRefreshAt: new Date(0).toISOString(),
   sourceStatus: 'ai_only',
   model: 'system:seed',
+  officialSourceVersion: 0,
 };
 let threatIntelligenceRefreshInFlight: Promise<ThreatIntelligenceFeed> | null = null;
 const threatScenarioReadLimiter = createRateLimiter(40, 60 * 60 * 1000, 'threat-scenario-read');
