@@ -43,26 +43,27 @@ test('VirusTotal 404 is not found and rate limit is explicit', async () => {
   assert.equal((await lookupVirusTotalUrl('https://example.com', 'key', async () => response(429, {}))).message, 'RATE_LIMITED');
 });
 
-test('Google Safe Browsing calls Lookup API with explicit URL and recognized threat types', async () => {
+test('Google Safe Browsing v5 calls urls.search with GET and the exact URL query parameter', async () => {
   let call;
-  const result = await lookupGoogleSafeBrowsingUrl('https://example.com/path', 'google-key', async (...args) => {
+  const result = await lookupGoogleSafeBrowsingUrl('https://example.com/path?q=1', 'google-key', async (...args) => {
     call = args;
-    return response(200, { matches: [{ threatType: 'SOCIAL_ENGINEERING' }] });
+    return response(200, { threats: [{ url: 'https://example.com/path?q=1', threatTypes: ['SOCIAL_ENGINEERING'] }] });
   });
   const endpoint = new URL(call[0]);
-  const body = JSON.parse(call[1].body);
   assert.equal(endpoint.origin, 'https://safebrowsing.googleapis.com');
-  assert.equal(endpoint.pathname, '/v4/threatMatches:find');
+  assert.equal(endpoint.pathname, '/v5/urls:search');
   assert.equal(endpoint.searchParams.get('key'), 'google-key');
-  assert.equal(call[1].method, 'POST');
-  assert.deepEqual(body.threatInfo.threatEntries, [{ url: 'https://example.com/path' }]);
-  assert.ok(body.threatInfo.threatTypes.includes('SOCIAL_ENGINEERING'));
+  assert.deepEqual(endpoint.searchParams.getAll('urls'), ['https://example.com/path?q=1']);
+  assert.equal(call[1].method, 'GET');
+  assert.equal(call[1].headers['user-agent'], 'DeepfakeScanner/5.0.0');
   assert.equal(result.verdict, 'malicious');
+  assert.equal(result.malicious, 1);
 });
-
-test('Google Safe Browsing empty matches are no-match, and errors are not clean', async () => {
-  const clean = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(200, {}));
+test('Google Safe Browsing v5 empty threats are no-match, and errors are not clean', async () => {
+  const clean = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(200, { threats: [] }));
   const unavailable = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(503, {}));
+  const malformed = await lookupGoogleSafeBrowsingUrl('https://example.com', 'key', async () => response(200, { threats: 'invalid' }));
   assert.equal(clean.verdict, 'no_match');
   assert.equal(unavailable.status, 'error');
+  assert.equal(malformed.message, 'INVALID_PROVIDER_RESPONSE');
 });
