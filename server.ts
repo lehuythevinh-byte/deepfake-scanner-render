@@ -2947,7 +2947,7 @@ app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportL
         hasSensitiveCommunityText(summary)) {
       return res.status(400).json({
         error: 'INVALID_COMMUNITY_REPORT',
-        message: 'Hãy chọn đúng loại báo cáo, viết mô tả 20–800 ký tự và không nhập email, số điện thoại, số tài khoản hoặc dữ liệu cá nhân.',
+        message: 'Hãy chọn đúng loại báo cáo, viết mô tả 20–800 ký tự và không nhập URL (dùng trường URL riêng), email, số điện thoại, OTP, số tài khoản hoặc dữ liệu cá nhân.',
       });
     }
     const submitted = normalizeCommunityReportUrl(req.body?.url, storePath);
@@ -3088,12 +3088,20 @@ app.patch('/api/admin/community-threat-reports/:id', sameOriginOnly, async (req,
     let safeSourceUrl: string | null = null;
     if (nextStatus === 'published') {
       let parsed: URL;
-      try { parsed = new URL(sourceUrl); } catch { return res.status(400).json({ error: 'SOURCE_REQUIRED', message: 'Cần một URL nguồn HTTPS có thể kiểm chứng trước khi công bố.' }); }
-      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !parsed.hostname ||
+      try {
+        const normalizedSource = normalizeUrlTarget(sourceUrl);
+        parsed = new URL(normalizedSource.normalizedUrl);
+      } catch {
+        return res.status(400).json({ error: 'SOURCE_REQUIRED', message: 'Cần một URL nguồn HTTPS công khai, hợp lệ và không chứa thông tin đăng nhập.' });
+      }
+      if (parsed.protocol !== 'https:' || /(?:token|reset|verify|auth|session|password|login)/i.test(parsed.pathname) ||
+          parsed.pathname.split('/').some((segment) => /^[A-Za-z0-9_-]{24,}$/.test(segment)) ||
           publicTitle.length < 8 || publicTitle.length > 160 || publicSummary.length < 40 || publicSummary.length > 1200 ||
           reviewerNote.length < 8) {
-        return res.status(400).json({ error: 'PUBLIC_FIELDS_INVALID', message: 'Cần tiêu đề 8–160 ký tự, tóm tắt 40–1.200 ký tự, ghi chú duyệt và nguồn HTTPS.' });
+        return res.status(400).json({ error: 'PUBLIC_FIELDS_INVALID', message: 'Cần tiêu đề 8–160 ký tự, tóm tắt 40–1.200 ký tự, ghi chú duyệt và nguồn HTTPS công khai không chứa token.' });
       }
+      parsed.search = '';
+      parsed.hash = '';
       safeSourceUrl = parsed.toString().slice(0, 2048);
     }
     const client = await dbPool!.connect();
