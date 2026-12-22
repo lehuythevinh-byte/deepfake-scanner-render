@@ -21,6 +21,7 @@ import { requestWithAnthropicTruncationRetry } from './server/services/anthropic
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
+import { inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -2823,6 +2824,160 @@ app.get('/api/admin/result-feedback', async (req, res) => {
   }
 });
 
+const urlReputationLimiter = createRateLimiter(12, 15 * 60 * 1000, 'url-reputation');
+
+type UrlProviderResult = {
+  provider: 'virustotal' | 'google_safe_browsing';
+  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'error';
+  verdict?: 'malicious' | 'suspicious' | 'no_match' | 'not_seen';
+  malicious?: number;
+  suspicious?: number;
+  totalScans?: number;
+  message?: string;
+};
+
+function emptyUrlProvider(provider: UrlProviderResult['provider'], status: UrlProviderResult['status'], message?: string): UrlProviderResult {
+  return { provider, status, ...(message ? { message } : {}) };
+}
+
+async function lookupVirusTotalUrl(url: string): Promise<UrlProviderResult> {
+  const apiKey = String(process.env.VIRUSTOTAL_API_KEY || '').trim();
+  if (!apiKey) return emptyUrlProvider('virustotal', 'not_configured');
+  try {
+    // VirusTotal accepts an unpadded URL-safe Base64 URL identifier. This is a
+    // lookup only; the scanner never submits the URL for a new scan.
+    const identifier = Buffer.from(url, 'utf8').toString('base64url');
+    const response = await fetch('https://www.virustotal.com/api/v3/urls/' + identifier, {
+      method: 'GET',
+      headers: { 'x-apikey': apiKey, 'accept': 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (response.status === 404) return emptyUrlProvider('virustotal', 'not_found');
+    if (!response.ok) return emptyUrlProvider('virustotal', 'error', response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE');
+    const payload: any = await response.json().catch(() => null);
+    const stats = payload?.data?.attributes?.last_analysis_stats;
+    if (!stats || typeof stats !== 'object') return emptyUrlProvider('virustotal', 'error', 'INVALID_PROVIDER_RESPONSE');
+    const malicious = Math.max(0, Number(stats.malicious) || 0);
+    const suspicious = Math.max(0, Number(stats.suspicious) || 0);
+    const totalScans = Object.values(stats).reduce((sum: number, value: any) => sum + (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0), 0);
+    return {
+      provider: 'virustotal',
+      status: 'ok',
+      verdict: malicious > 0 ? 'malicious' : suspicious > 0 ? 'suspicious' : 'no_match',
+      malicious,
+      suspicious,
+      totalScans,
+    };
+  } catch (error: any) {
+    return emptyUrlProvider('virustotal', 'error', error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR');
+  }
+}
+
+async function lookupGoogleSafeBrowsingUrl(url: string): Promise<UrlProviderResult> {
+  const apiKey = String(process.env.GOOGLE_SAFE_BROWSING_API_KEY || '').trim();
+  if (!apiKey) return emptyUrlProvider('google_safe_browsing', 'not_configured');
+  try {
+    const endpoint = new URL('https://safebrowsing.googleapis.com/v4/threatMatches:find');
+    endpoint.searchParams.set('key', apiKey);
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'accept': 'application/json' },
+      body: JSON.stringify({
+        client: { clientId: 'deepfake-scanner', clientVersion: '5.0.0' },
+        threatInfo: {
+          threatTypes: ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE', 'POTENTIALLY_HARMFUL_APPLICATION'],
+          platformTypes: ['ANY'],
+          threatEntryTypes: ['URL'],
+          threatEntries: [{ url }],
+        },
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!response.ok) return emptyUrlProvider('google_safe_browsing', 'error', response.status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE');
+    const payload: any = await response.json().catch(() => ({}));
+    const matches = Array.isArray(payload?.matches) ? payload.matches : [];
+    return {
+      provider: 'google_safe_browsing',
+      status: 'ok',
+      verdict: matches.length ? 'malicious' : 'no_match',
+      malicious: matches.length,
+      suspicious: 0,
+      totalScans: matches.length,
+    };
+  } catch (error: any) {
+    return emptyUrlProvider('google_safe_browsing', 'error', error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR');
+  }
+}
+
+app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  const inputUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+  const allowDnsLookup = req.body?.allowDnsLookup === true;
+  const allowExternalLookup = req.body?.allowExternalLookup === true;
+  try {
+    const inspection = await inspectUrlTarget(inputUrl, { allowDnsLookup, timeoutMs: 2500 });
+    let providers: UrlProviderResult[];
+    const dnsIsPublic = inspection.dnsStatus === 'public';
+    if (inspection.blocked) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
+      ];
+    } else if (!allowExternalLookup) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested'),
+      ];
+    } else if (!allowDnsLookup || !dnsIsPublic) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+      ];
+    } else {
+      providers = await Promise.all([
+        lookupVirusTotalUrl(inspection.normalizedUrl),
+        lookupGoogleSafeBrowsingUrl(inspection.normalizedUrl),
+      ]);
+    }
+    const status = combineUrlReputationSignals(inspection, providers);
+    const limitations = [
+      'Đây là phép đối chiếu tại thời điểm kiểm tra; URL mới, nội dung thay đổi hoặc kỹ thuật né tránh có thể chưa xuất hiện trong cơ sở dữ liệu.',
+      'Không có kết quả khớp không chứng minh trang web an toàn, hợp pháp hoặc thuộc về người tự nhận.',
+      'Máy chủ không mở URL, không theo redirect, không tải HTML, JavaScript hay tệp từ trang đích.',
+    ];
+    if (inspection.hasQuery) limitations.push('URL có tham số truy vấn; nếu cho phép đối chiếu bên ngoài, toàn bộ URL (bao gồm query) được gửi tới các nhà cung cấp đã cấu hình.');
+    if (inspection.localSignals.some((signal: any) => signal.code === 'URL_SHORTENER')) limitations.push('Liên kết rút gọn chưa được mở rộng; trang đích cuối cùng chưa được kiểm tra.');
+    if (allowExternalLookup && providers.every((provider) => provider.status === 'not_configured')) limitations.push('Chưa cấu hình API key cho VirusTotal hoặc Google Safe Browsing; không có đối chiếu reputation bên ngoài.');
+    if (inspection.dnsStatus === 'unresolved') limitations.push('Không phân giải được DNS; các đối chiếu bên ngoài đã bị bỏ qua.');
+    if (!allowDnsLookup) limitations.push('Bạn chưa cho phép tra cứu DNS nên kiểm tra IP đích chưa được thực hiện.');
+    if (!allowExternalLookup) limitations.push('Bạn chưa cho phép gửi URL tới nhà cung cấp reputation; chỉ có phân tích cấu trúc cục bộ.');
+    return res.json({
+      hostname: inspection.hostname,
+      protocol: inspection.protocol,
+      checkedAt: new Date().toISOString(),
+      status,
+      dnsStatus: inspection.dnsStatus,
+      resolvedAddressCount: inspection.resolvedAddressCount,
+      localSignals: inspection.localSignals,
+      providers,
+      limitations,
+      targetFetched: false,
+      stored: false,
+    });
+  } catch (error: any) {
+    const code = String(error?.code || 'INVALID_URL');
+    const messages: Record<string, string> = {
+      INVALID_URL: 'Đường liên kết không hợp lệ hoặc vượt quá giới hạn 2.048 ký tự.',
+      UNSUPPORTED_PROTOCOL: 'Chỉ chấp nhận liên kết HTTP hoặc HTTPS.',
+      URL_CREDENTIALS_OR_HOST_INVALID: 'Không chấp nhận URL chứa tên người dùng hoặc mật khẩu.',
+      NON_PUBLIC_HOSTNAME: 'Không chấp nhận hostname nội bộ hoặc localhost.',
+      NON_STANDARD_PORT: 'Chỉ chấp nhận cổng mặc định HTTP/HTTPS.',
+    };
+    return res.status(400).json({ error: code, message: messages[code] || 'Không thể phân tích URL này.' });
+  }
+});
+
 // AI-driven threat intelligence. Scenarios are refreshed from recent web sources, not from a fixed scenario list.
 type DynamicThreatScenario = {
   id: string;
@@ -2842,7 +2997,8 @@ type ThreatIntelligenceFeed = {
   sourceStatus: 'web_grounded' | 'ai_only';
   model: string;
 };
-const THREAT_INTELLIGENCE_TTL_MS = 24 * 60 * 60 * 1000;
+const THREAT_INTELLIGENCE_TTL_HOURS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TTL_HOURS, 48, 6, 168);
+const THREAT_INTELLIGENCE_TTL_MS = THREAT_INTELLIGENCE_TTL_HOURS * 60 * 60 * 1000;
 const THREAT_INTELLIGENCE_TIMEOUT_MS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TIMEOUT_MS, 80000, 10000, 90000);
 const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
   {
@@ -2956,7 +3112,7 @@ const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
 ];
 
 let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
-  scenarios: SEED_THREAT_SCENARIOS,
+  scenarios: SEED_THREAT_SCENARIOS.map((scenario) => ({ ...scenario, evidenceType: 'proactive_scenario' as const, sourceUrls: [] })),
   sources: [],
   updatedAt: new Date().toISOString(),
   // Mark the seed cache as due so the first request attempts a real AI refresh.
@@ -3062,7 +3218,10 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const response = generated;
     const parsed = parseAiJson(response?.text);
     const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
-    const sources = Array.isArray(response.sources) ? response.sources : [];
+    const sources = (Array.isArray(response.sources) ? response.sources : [])
+      .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
+      .slice(0, 8)
+      .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
     for (const item of rawScenarios) {
@@ -3090,7 +3249,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       for (const seed of SEED_THREAT_SCENARIOS) {
         if (!titles.has(seed.title.toLocaleLowerCase('vi-VN'))) {
           titles.add(seed.title.toLocaleLowerCase('vi-VN'));
-          normalizedScenarios.push(seed);
+          normalizedScenarios.push({ ...seed, evidenceType: 'proactive_scenario', sourceUrls: [] });
           if (normalizedScenarios.length >= 12) break;
         }
       }
@@ -3105,6 +3264,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       model: `${response.provider}:${response.model}`,
     };
     threatIntelligenceCache = feed;
+    await persistThreatIntelligenceCache(feed);
     console.info(`[ThreatIntel] Refreshed ${normalizedScenarios.length} AI scenarios; provider=${response.provider}; groundedSources=${sources.length}`);
     return feed;
   })();
