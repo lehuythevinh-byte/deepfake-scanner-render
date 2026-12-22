@@ -21,6 +21,8 @@ import { requestWithAnthropicTruncationRetry } from './server/services/anthropic
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
+import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
+import { lookupVirusTotalUrl, lookupGoogleSafeBrowsingUrl } from './server/services/urlReputationProviders.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
 import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
@@ -1231,7 +1233,7 @@ function authRateLimit(req: express.Request, res: express.Response, next: expres
 const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
 function createRateLimiter(maxRequests: number, windowMs: number, name: string) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const rawIp = String(req.ip || req.socket.remoteAddress || 'unknown');
     const key = `${name}:${rawIp}`;
     const now = Date.now();
     const record = apiRateBuckets.get(key);
@@ -2823,6 +2825,362 @@ app.get('/api/admin/result-feedback', async (req, res) => {
   }
 });
 
+const urlReputationLimiter = createRateLimiter(12, 15 * 60 * 1000, 'url-reputation');
+
+type UrlProviderResult = {
+  provider: 'virustotal' | 'google_safe_browsing';
+  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'error';
+  verdict?: 'malicious' | 'suspicious' | 'no_match' | 'not_seen';
+  malicious?: number;
+  suspicious?: number;
+  totalScans?: number;
+  message?: string;
+};
+
+function emptyUrlProvider(provider: UrlProviderResult['provider'], status: UrlProviderResult['status'], message?: string): UrlProviderResult {
+  return { provider, status, ...(message ? { message } : {}) };
+}
+
+app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  const inputUrl = typeof req.body?.url === 'string' ? req.body.url : '';
+  const allowDnsLookup = req.body?.allowDnsLookup === true;
+  const allowExternalLookup = req.body?.allowExternalLookup === true;
+  try {
+    const inspection = await inspectUrlTarget(inputUrl, { allowDnsLookup, timeoutMs: 2500 });
+    let providers: UrlProviderResult[];
+    const dnsIsPublic = inspection.dnsStatus === 'public';
+    if (inspection.blocked) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
+      ];
+    } else if (!allowExternalLookup) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested'),
+      ];
+    } else if (!allowDnsLookup || !dnsIsPublic) {
+      providers = [
+        emptyUrlProvider('virustotal', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+        emptyUrlProvider('google_safe_browsing', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+      ];
+    } else {
+      providers = await Promise.all([
+        lookupVirusTotalUrl(inspection.normalizedUrl, process.env.VIRUSTOTAL_API_KEY || ''),
+        lookupGoogleSafeBrowsingUrl(inspection.normalizedUrl, process.env.GOOGLE_SAFE_BROWSING_API_KEY || ''),
+      ]);
+    }
+    const status = combineUrlReputationSignals(inspection, providers);
+    const limitations = [
+      'Đây là phép đối chiếu tại thời điểm kiểm tra; URL mới, nội dung thay đổi hoặc kỹ thuật né tránh có thể chưa xuất hiện trong cơ sở dữ liệu.',
+      'Không có kết quả khớp không chứng minh trang web an toàn, hợp pháp hoặc thuộc về người tự nhận.',
+      'Máy chủ không mở URL, không theo redirect, không tải HTML, JavaScript hay tệp từ trang đích.',
+    ];
+    if (inspection.hasQuery) limitations.push('URL có tham số truy vấn; nếu cho phép đối chiếu bên ngoài, toàn bộ URL (bao gồm query) được gửi tới các nhà cung cấp đã cấu hình.');
+    if (inspection.localSignals.some((signal: any) => signal.code === 'URL_SHORTENER')) limitations.push('Liên kết rút gọn chưa được mở rộng; trang đích cuối cùng chưa được kiểm tra.');
+    if (allowExternalLookup && providers.every((provider) => provider.status === 'not_configured')) limitations.push('Chưa cấu hình API key cho VirusTotal hoặc Google Safe Browsing; không có đối chiếu reputation bên ngoài.');
+    if (inspection.dnsStatus === 'unresolved') limitations.push('Không phân giải được DNS; các đối chiếu bên ngoài đã bị bỏ qua.');
+    if (!allowDnsLookup) limitations.push('Bạn chưa cho phép tra cứu DNS nên kiểm tra IP đích chưa được thực hiện.');
+    if (!allowExternalLookup) limitations.push('Bạn chưa cho phép gửi URL tới nhà cung cấp reputation; chỉ có phân tích cấu trúc cục bộ.');
+    return res.json({
+      hostname: inspection.hostname,
+      protocol: inspection.protocol,
+      checkedAt: new Date().toISOString(),
+      status,
+      dnsStatus: inspection.dnsStatus,
+      resolvedAddressCount: inspection.resolvedAddressCount,
+      localSignals: inspection.localSignals,
+      providers,
+      limitations,
+      targetFetched: false,
+      stored: false,
+    });
+  } catch (error: any) {
+    const code = String(error?.code || 'INVALID_URL');
+    const messages: Record<string, string> = {
+      INVALID_URL: 'Đường liên kết không hợp lệ hoặc vượt quá giới hạn 2.048 ký tự.',
+      UNSUPPORTED_PROTOCOL: 'Chỉ chấp nhận liên kết HTTP hoặc HTTPS.',
+      URL_CREDENTIALS_OR_HOST_INVALID: 'Không chấp nhận URL chứa tên người dùng hoặc mật khẩu.',
+      NON_PUBLIC_HOSTNAME: 'Không chấp nhận hostname nội bộ hoặc localhost.',
+      NON_STANDARD_PORT: 'Chỉ chấp nhận cổng mặc định HTTP/HTTPS.',
+    };
+    return res.status(400).json({ error: code, message: messages[code] || 'Không thể phân tích URL này.' });
+  }
+});
+
+const communityThreatReportLimiter = createRateLimiter(5, 60 * 60 * 1000, 'community-threat-report');
+
+function normalizeCommunityReportUrl(raw: unknown, keepPath: boolean): { url: string | null; domain: string | null } {
+  if (raw === undefined || raw === null || raw === '') return { url: null, domain: null };
+  const inspected = normalizeUrlTarget(String(raw));
+  const parsed = new URL(inspected.normalizedUrl);
+  parsed.search = '';
+  parsed.hash = '';
+  if (keepPath && (/(?:token|reset|verify|auth|session|password|login)/i.test(parsed.pathname) || parsed.pathname.split('/').some((segment) => /^[A-Za-z0-9_-]{24,}$/.test(segment)))) {
+    throw Object.assign(new Error('URL_PATH_MAY_CONTAIN_SECRET'), { code: 'URL_PATH_MAY_CONTAIN_SECRET' });
+  }
+  if (!keepPath) parsed.pathname = '/';
+  return { url: parsed.toString(), domain: inspected.hostname };
+}
+
+function hasSensitiveCommunityText(value: string): boolean {
+  const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+  const phone = /(?:\+?84|0)(?:[ .-]?\d){8,10}\b/;
+  const longNumber = /\b\d{12,19}\b/;
+  const secretCode = /(?:otp|mã xác thực|mã đăng nhập)\s*[:#-]?\s*\d{4,8}/i;
+  const embeddedUrl = /https?:\/\/\S+/i;
+  return email.test(value) || phone.test(value) || longNumber.test(value) || secretCode.test(value) || embeddedUrl.test(value);
+}
+
+app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const reportKind = String(req.body?.reportKind || '');
+    const allowedKinds = new Set(['phishing_url','impersonation','deepfake_abuse','scam_message','other']);
+    const summary = typeof req.body?.summary === 'string' ? req.body.summary.trim() : '';
+    const storePath = req.body?.storePath === true;
+    if (!allowedKinds.has(reportKind) || summary.length < 20 || summary.length > 800 ||
+        hasSensitiveCommunityText(summary)) {
+      return res.status(400).json({
+        error: 'INVALID_COMMUNITY_REPORT',
+        message: 'Hãy chọn đúng loại báo cáo, viết mô tả 20–800 ký tự và không nhập URL (dùng trường URL riêng), email, số điện thoại, OTP, số tài khoản hoặc dữ liệu cá nhân.',
+      });
+    }
+    const submitted = normalizeCommunityReportUrl(req.body?.url, storePath);
+    const client = await dbPool!.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('community-threat-report:' || $1)::bigint)", [user.id]);
+      const recent = await client.query("SELECT COUNT(*)::int AS count FROM community_threat_reports WHERE submitted_by = $1 AND created_at >= NOW() - INTERVAL '24 hours'", [user.id]);
+      if (Number(recent.rows[0]?.count || 0) >= 5) {
+        await client.query('ROLLBACK');
+        return res.status(429).json({ error: 'REPORT_DAILY_LIMIT', message: 'Tài khoản đã gửi đủ 5 báo cáo trong 24 giờ. Hãy chờ trước khi gửi tiếp.' });
+      }
+      const inserted = await client.query(
+        `INSERT INTO community_threat_reports(report_kind, submitted_by, submitted_url, submitted_domain, summary)
+         VALUES($1, $2, $3, $4, $5)
+         RETURNING id, report_kind, status, created_at`,
+        [reportKind, user.id, submitted.url, submitted.domain, summary],
+      );
+      const report = inserted.rows[0];
+      await client.query(
+        "INSERT INTO community_threat_report_events(report_id, actor_user_id, from_status, to_status, note) VALUES($1, $2, NULL, 'pending', 'Người dùng gửi báo cáo mới')",
+        [report.id, user.id],
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({
+        success: true,
+        report: { id: String(report.id), reportKind: report.report_kind, status: report.status, createdAt: new Date(report.created_at).toISOString() },
+        privacy: { queryParametersRemoved: true, pathStored: storePath, urlStored: Boolean(submitted.url) },
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    const code = String(error?.code || error?.message || '');
+    const urlCodes = new Set(['INVALID_URL','UNSUPPORTED_PROTOCOL','URL_CREDENTIALS_OR_HOST_INVALID','URL_PATH_MAY_CONTAIN_SECRET','NON_PUBLIC_HOSTNAME','NON_STANDARD_PORT']);
+    if (urlCodes.has(code)) return res.status(400).json({ error: code, message: code === 'URL_PATH_MAY_CONTAIN_SECRET' ? 'Đường dẫn có thể chứa token hoặc mã đăng nhập; hãy bỏ chọn lưu path để chỉ ghi nhận tên miền.' : 'URL không hợp lệ hoặc là địa chỉ nội bộ. Chỉ hỗ trợ HTTP/HTTPS và cổng mặc định.' });
+    console.error('[CommunityReports] Submission failed:', code.slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_REPORT_UNAVAILABLE', message: 'Chưa gửi được báo cáo. Vui lòng thử lại sau.' });
+  }
+});
+
+app.get('/api/community-threat-reports/mine', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const result = await dbPool!.query(
+      `SELECT id, report_kind, status, created_at, reviewed_at, last_checked_at, reviewer_note
+       FROM community_threat_reports WHERE submitted_by = $1 ORDER BY created_at DESC LIMIT 30`,
+      [user.id],
+    );
+    return res.json({ success: true, reports: result.rows.map((row: any) => ({
+      id: String(row.id), reportKind: row.report_kind, status: row.status,
+      createdAt: new Date(row.created_at).toISOString(),
+      reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      reviewerNote: row.reviewer_note || '',
+    })) });
+  } catch {
+    return res.status(503).json({ error: 'COMMUNITY_REPORTS_UNAVAILABLE', message: 'Không tải được báo cáo của bạn.' });
+  }
+});
+
+app.get('/api/threat-intelligence/community', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  try {
+    const result = await dbPool?.query(
+      `SELECT id, public_title, public_summary, source_url, published_at, last_checked_at, expires_at
+       FROM community_threat_reports WHERE status = 'published' AND expires_at > NOW()
+       ORDER BY published_at DESC LIMIT 50`,
+    );
+    return res.json({ success: true, alerts: (result?.rows || []).map((row: any) => ({
+      id: String(row.id), title: row.public_title, summary: row.public_summary,
+      sourceUrl: row.source_url,
+      publishedAt: row.published_at ? new Date(row.published_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+      reviewStatus: 'published',
+    })) });
+  } catch (error: any) {
+    console.warn('[CommunityReports] Public feed unavailable:', String(error?.message || error).slice(0, 120));
+    return res.status(503).json({ error: 'COMMUNITY_FEED_UNAVAILABLE', message: 'Chưa tải được cảnh báo cộng đồng.' });
+  }
+});
+
+app.get('/api/admin/community-threat-reports', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const requestedStatus = String(req.query.status || 'pending');
+    const allowedStatuses = new Set(['pending','under_review','published','rejected','taken_down','all']);
+    if (!allowedStatuses.has(requestedStatus)) return res.status(400).json({ error: 'INVALID_STATUS', message: 'Bộ lọc trạng thái không hợp lệ.' });
+    const params: any[] = [];
+    const filter = requestedStatus === 'all' ? '' : (params.push(requestedStatus), 'WHERE r.status = $1');
+    const result = await dbPool!.query(
+      `SELECT r.id, r.report_kind, r.submitted_url, r.submitted_domain, r.summary, r.status,
+              r.public_title, r.public_summary, r.source_url, r.reviewer_note, r.expires_at,
+              r.created_at, r.reviewed_at, r.last_checked_at, u.display_name AS submitter_name
+       FROM community_threat_reports r LEFT JOIN app_users u ON u.id = r.submitted_by
+       ${filter} ORDER BY r.created_at DESC LIMIT 100`,
+      params,
+    );
+    return res.json({ success: true, reports: result.rows.map((row: any) => ({
+      id: String(row.id), reportKind: row.report_kind, url: row.submitted_url,
+      domain: row.submitted_domain, summary: row.summary, status: row.status,
+      publicTitle: row.public_title, publicSummary: row.public_summary,
+      sourceUrl: row.source_url, reviewerNote: row.reviewer_note || '',
+      createdAt: new Date(row.created_at).toISOString(),
+      reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : null,
+      lastCheckedAt: row.last_checked_at ? new Date(row.last_checked_at).toISOString() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+      submitterName: row.submitter_name || 'Người dùng đã ẩn tên',
+    })) });
+  } catch (error: any) {
+    console.error('[CommunityReports] Admin list failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_ADMIN_UNAVAILABLE', message: 'Không tải được hàng đợi kiểm duyệt.' });
+  }
+});
+
+app.get('/api/admin/community-threat-reports/:id/events', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    if (!/^\\d{1,18}$/.test(id)) return res.status(400).json({ error: 'INVALID_ID', message: 'Mã báo cáo không hợp lệ.' });
+    const result = await dbPool!.query(
+      `SELECT e.id, e.from_status, e.to_status, e.note, e.created_at, u.display_name AS actor_name
+       FROM community_threat_report_events e
+       LEFT JOIN app_users u ON u.id = e.actor_user_id
+       WHERE e.report_id = $1 ORDER BY e.created_at DESC LIMIT 50`,
+      [id],
+    );
+    return res.json({ success: true, events: result.rows.map((row: any) => ({
+      id: String(row.id), fromStatus: row.from_status,
+      toStatus: row.to_status, note: row.note || '',
+      actorName: row.actor_name || 'Tài khoản hệ thống đã ẩn',
+      createdAt: new Date(row.created_at).toISOString(),
+    })) });
+  } catch (error: any) {
+    console.warn('[CommunityReports] Audit history unavailable:', String(error?.message || error).slice(0, 120));
+    return res.status(503).json({ error: 'COMMUNITY_AUDIT_UNAVAILABLE', message: 'Không tải được lịch sử kiểm duyệt.' });
+  }
+});
+
+app.patch('/api/admin/community-threat-reports/:id', sameOriginOnly, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const allowedStatuses = new Set(['under_review','published','rejected','taken_down']);
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    const nextStatus = String(req.body?.status || '');
+    const reviewerNote = typeof req.body?.reviewerNote === 'string' ? req.body.reviewerNote.trim() : '';
+    const publicTitle = typeof req.body?.publicTitle === 'string' ? req.body.publicTitle.trim() : '';
+    const publicSummary = typeof req.body?.publicSummary === 'string' ? req.body.publicSummary.trim() : '';
+    const sourceUrl = typeof req.body?.sourceUrl === 'string' ? req.body.sourceUrl.trim() : '';
+    if (!/^\d{1,18}$/.test(id) || !allowedStatuses.has(nextStatus) || reviewerNote.length > 1000 ||
+        (['rejected','taken_down'].includes(nextStatus) && reviewerNote.length < 8)) {
+      return res.status(400).json({ error: 'INVALID_MODERATION', message: 'Thông tin kiểm duyệt không hợp lệ; từ chối/gỡ cần ghi lý do tối thiểu 8 ký tự.' });
+    }
+    let safeSourceUrl: string | null = null;
+    if (nextStatus === 'published') {
+      let parsed: URL;
+      try {
+        const normalizedSource = normalizeUrlTarget(sourceUrl);
+        parsed = new URL(normalizedSource.normalizedUrl);
+      } catch {
+        return res.status(400).json({ error: 'SOURCE_REQUIRED', message: 'Cần một URL nguồn HTTPS công khai, hợp lệ và không chứa thông tin đăng nhập.' });
+      }
+      if (parsed.protocol !== 'https:' || /(?:token|reset|verify|auth|session|password|login)/i.test(parsed.pathname) ||
+          parsed.pathname.split('/').some((segment) => /^[A-Za-z0-9_-]{24,}$/.test(segment)) ||
+          publicTitle.length < 8 || publicTitle.length > 160 || publicSummary.length < 40 || publicSummary.length > 1200 ||
+          reviewerNote.length < 8) {
+        return res.status(400).json({ error: 'PUBLIC_FIELDS_INVALID', message: 'Cần tiêu đề 8–160 ký tự, tóm tắt 40–1.200 ký tự, ghi chú duyệt và nguồn HTTPS công khai không chứa token.' });
+      }
+      parsed.search = '';
+      parsed.hash = '';
+      safeSourceUrl = parsed.toString().slice(0, 2048);
+    }
+    const client = await dbPool!.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query('SELECT id, status FROM community_threat_reports WHERE id = $1 FOR UPDATE', [id]);
+      if (!existing.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'REPORT_NOT_FOUND', message: 'Không tìm thấy báo cáo cộng đồng.' });
+      }
+      const previousStatus = String(existing.rows[0].status);
+      if (previousStatus === 'taken_down' && nextStatus !== 'under_review') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'TAKEDOWN_LOCKED', message: 'Báo cáo đã gỡ khỏi công khai; chỉ có thể mở lại kiểm duyệt thủ công.' });
+      }
+      const updated = await client.query(
+        `UPDATE community_threat_reports
+         SET status = $1,
+             public_title = CASE WHEN $1 = 'published' THEN $2 ELSE public_title END,
+             public_summary = CASE WHEN $1 = 'published' THEN $3 ELSE public_summary END,
+             source_url = CASE WHEN $1 = 'published' THEN $4 ELSE source_url END,
+             reviewer_note = $5,
+             reviewed_by = $6,
+             reviewed_at = NOW(),
+             last_checked_at = CASE WHEN $1 IN ('published','taken_down') THEN NOW() ELSE last_checked_at END,
+             published_at = CASE WHEN $1 = 'published' THEN COALESCE(published_at, NOW()) ELSE published_at END,
+             expires_at = CASE WHEN $1 = 'published' THEN NOW() + INTERVAL '30 days' ELSE expires_at END,
+             updated_at = NOW()
+         WHERE id = $7
+         RETURNING id, status, reviewed_at, last_checked_at`,
+        [nextStatus, publicTitle || null, publicSummary || null, safeSourceUrl, reviewerNote, admin.id, id],
+      );
+      await client.query(
+        `INSERT INTO community_threat_report_events(report_id, actor_user_id, from_status, to_status, note)
+         VALUES($1, $2, $3, $4, $5)`,
+        [id, admin.id, previousStatus, nextStatus, reviewerNote],
+      );
+      await client.query('COMMIT');
+      return res.json({ success: true, report: { id, status: updated.rows[0].status, reviewedAt: new Date(updated.rows[0].reviewed_at).toISOString(), lastCheckedAt: updated.rows[0].last_checked_at ? new Date(updated.rows[0].last_checked_at).toISOString() : null } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error: any) {
+    console.error('[CommunityReports] Moderation failed:', String(error?.message || error).slice(0, 140));
+    return res.status(503).json({ error: 'COMMUNITY_MODERATION_FAILED', message: 'Không lưu được quyết định kiểm duyệt.' });
+  }
+});
+
 // AI-driven threat intelligence. Scenarios are refreshed from recent web sources, not from a fixed scenario list.
 type DynamicThreatScenario = {
   id: string;
@@ -2842,7 +3200,8 @@ type ThreatIntelligenceFeed = {
   sourceStatus: 'web_grounded' | 'ai_only';
   model: string;
 };
-const THREAT_INTELLIGENCE_TTL_MS = 24 * 60 * 60 * 1000;
+const THREAT_INTELLIGENCE_TTL_HOURS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TTL_HOURS, 48, 6, 168);
+const THREAT_INTELLIGENCE_TTL_MS = THREAT_INTELLIGENCE_TTL_HOURS * 60 * 60 * 1000;
 const THREAT_INTELLIGENCE_TIMEOUT_MS = parseBoundedTimeout(process.env.THREAT_INTELLIGENCE_TIMEOUT_MS, 80000, 10000, 90000);
 const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
   {
@@ -2956,7 +3315,7 @@ const SEED_THREAT_SCENARIOS: DynamicThreatScenario[] = [
 ];
 
 let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
-  scenarios: SEED_THREAT_SCENARIOS,
+  scenarios: SEED_THREAT_SCENARIOS.map((scenario) => ({ ...scenario, evidenceType: 'proactive_scenario' as const, sourceUrls: [] })),
   sources: [],
   updatedAt: new Date().toISOString(),
   // Mark the seed cache as due so the first request attempts a real AI refresh.
@@ -3031,6 +3390,84 @@ function parseAiJson(rawText: unknown): any {
   return JSON.parse(clean);
 }
 
+async function persistThreatIntelligenceCache(feed: ThreatIntelligenceFeed): Promise<void> {
+  if (!dbPool) return;
+  try {
+    await dbPool.query(
+      "INSERT INTO threat_intelligence_cache(id, payload, source_status, model, updated_at, next_refresh_at) VALUES(1, $1::jsonb, $2, $3, $4::timestamptz, $5::timestamptz) ON CONFLICT(id) DO UPDATE SET payload = EXCLUDED.payload, source_status = EXCLUDED.source_status, model = EXCLUDED.model, updated_at = EXCLUDED.updated_at, next_refresh_at = EXCLUDED.next_refresh_at",
+      [JSON.stringify(feed), feed.sourceStatus, feed.model, feed.updatedAt, feed.nextRefreshAt],
+    );
+  } catch (error: any) {
+    console.warn('[ThreatIntel] Cache persistence failed:', String(error?.message || error).slice(0, 160));
+  }
+}
+
+async function restoreThreatIntelligenceCache(): Promise<void> {
+  if (!dbPool) return;
+  try {
+    const result = await dbPool.query('SELECT payload, updated_at, next_refresh_at FROM threat_intelligence_cache WHERE id = 1 LIMIT 1');
+    const row = result.rows[0];
+    const payload = row?.payload;
+    if (!payload || !Array.isArray(payload.scenarios) || !Array.isArray(payload.sources)) return;
+    const sources = payload.sources
+      .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
+      .slice(0, 8)
+      .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
+    const scenarios: DynamicThreatScenario[] = payload.scenarios.slice(0, 15).map((item: any) => {
+      const provenance = normalizeScenarioProvenance(item?.evidenceType, item?.sourceUrls, sources);
+      const title = String(item?.title || 'Tình huống cần cảnh giác').slice(0, 180);
+      return {
+        id: /^[a-f0-9]{12}$/i.test(String(item?.id || '')) ? String(item.id) : createHash('sha256').update(title).digest('hex').slice(0, 12),
+        title,
+        evidenceType: provenance.evidenceType as DynamicThreatScenario['evidenceType'],
+        sourceUrls: provenance.sourceUrls,
+        summary: String(item?.summary || '').slice(0, 1200),
+        exampleMessage: String(item?.exampleMessage || '').slice(0, 1000),
+        signs: (Array.isArray(item?.signs) ? item.signs : []).filter((value: any) => typeof value === 'string').slice(0, 5).map((value: string) => value.slice(0, 300)),
+        safetySteps: (Array.isArray(item?.safetySteps) ? item.safetySteps : []).filter((value: any) => typeof value === 'string').slice(0, 4).map((value: string) => value.slice(0, 300)),
+      };
+    }).filter((scenario: DynamicThreatScenario) => scenario.summary);
+    if (!scenarios.length) return;
+    const updatedAt = new Date(row.updated_at || payload.updatedAt || Date.now()).toISOString();
+    const nextRefreshAt = new Date(row.next_refresh_at || payload.nextRefreshAt || 0).toISOString();
+    threatIntelligenceCache = {
+      scenarios, sources, updatedAt, nextRefreshAt,
+      sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
+      model: String(payload.model || 'system:restored').slice(0, 120),
+    };
+    console.info('[ThreatIntel] Restored persisted cache', JSON.stringify({
+      scenarios: scenarios.length, sources: sources.length,
+      sourceStatus: threatIntelligenceCache.sourceStatus, nextRefreshAt,
+    }));
+  } catch (error: any) {
+    console.warn('[ThreatIntel] Cache restore unavailable:', String(error?.message || error).slice(0, 160));
+  }
+}
+
+let threatIntelligenceSchedulerTimer: NodeJS.Timeout | null = null;
+function startThreatIntelligenceScheduler(): void {
+  if (threatIntelligenceSchedulerTimer) return;
+  const runRefresh = async () => {
+    try {
+      const feed = await refreshThreatIntelligence(false);
+      console.info('[ThreatIntel] Scheduled refresh cycle completed', JSON.stringify({
+        updatedAt: feed.updatedAt, nextRefreshAt: feed.nextRefreshAt, sourceStatus: feed.sourceStatus,
+      }));
+    } catch (error: any) {
+      console.warn('[ThreatIntel] Scheduled refresh failed; will retry next cycle:', shortAiError(error));
+    }
+    threatIntelligenceSchedulerTimer = setTimeout(runRefresh, THREAT_INTELLIGENCE_TTL_MS);
+    threatIntelligenceSchedulerTimer.unref?.();
+  };
+  const dueAt = Date.parse(threatIntelligenceCache?.nextRefreshAt || '');
+  const initialDelay = Number.isFinite(dueAt) && dueAt > Date.now()
+    ? Math.min(THREAT_INTELLIGENCE_TTL_MS, dueAt - Date.now())
+    : 10000;
+  threatIntelligenceSchedulerTimer = setTimeout(runRefresh, Math.max(5000, initialDelay));
+  threatIntelligenceSchedulerTimer.unref?.();
+  console.info('[ThreatIntel] Background refresh scheduler enabled; interval=' + THREAT_INTELLIGENCE_TTL_HOURS + 'h');
+}
+
 async function refreshThreatIntelligence(force = false): Promise<ThreatIntelligenceFeed> {
   if (!force && threatIntelligenceCache && Date.now() < Date.parse(threatIntelligenceCache.nextRefreshAt)) {
     return threatIntelligenceCache;
@@ -3062,7 +3499,10 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
     const response = generated;
     const parsed = parseAiJson(response?.text);
     const rawScenarios = Array.isArray(parsed?.scenarios) ? parsed.scenarios : [];
-    const sources = Array.isArray(response.sources) ? response.sources : [];
+    const sources = (Array.isArray(response.sources) ? response.sources : [])
+      .filter((source: any) => typeof source?.url === 'string' && /^https:\/\//i.test(source.url))
+      .slice(0, 8)
+      .map((source: any) => ({ title: String(source.title || source.url).slice(0, 180), url: String(source.url).slice(0, 2048) }));
     const normalizedScenarios: DynamicThreatScenario[] = [];
     const titles = new Set<string>();
     for (const item of rawScenarios) {
@@ -3090,7 +3530,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       for (const seed of SEED_THREAT_SCENARIOS) {
         if (!titles.has(seed.title.toLocaleLowerCase('vi-VN'))) {
           titles.add(seed.title.toLocaleLowerCase('vi-VN'));
-          normalizedScenarios.push(seed);
+          normalizedScenarios.push({ ...seed, evidenceType: 'proactive_scenario', sourceUrls: [] });
           if (normalizedScenarios.length >= 12) break;
         }
       }
@@ -3105,6 +3545,7 @@ Trả về JSON theo schema. Không trả lời bằng markdown, không tạo li
       model: `${response.provider}:${response.model}`,
     };
     threatIntelligenceCache = feed;
+    await persistThreatIntelligenceCache(feed);
     console.info(`[ThreatIntel] Refreshed ${normalizedScenarios.length} AI scenarios; provider=${response.provider}; groundedSources=${sources.length}`);
     return feed;
   })();
@@ -4694,11 +5135,19 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Deepfake Scanner server is running on http://0.0.0.0:${PORT}`);
     if (dbPool) {
-      void ensureDatabase().catch((error: any) => console.error('[Postgres] Initialization failed; scanner API remains available:', String(error?.message || error).slice(0, 200)));
+      void ensureDatabase()
+        .then(async () => {
+          await restoreThreatIntelligenceCache();
+          startThreatIntelligenceScheduler();
+        })
+        .catch((error: any) => {
+          console.error('[Postgres] Initialization failed; scanner API remains available:', String(error?.message || error).slice(0, 200));
+          startThreatIntelligenceScheduler();
+        });
     } else {
       console.warn('[Auth] DATABASE_URL is not configured. Scanner works, but signup/login/admin features are disabled.');
+      startThreatIntelligenceScheduler();
     }
-    console.info('[ThreatIntel] Automatic background research is disabled; refresh only when explicitly requested.');
   });
 }
 

@@ -104,6 +104,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
   const [showScenariosModal, setShowScenariosModal] = useState<boolean>(false);
   const [dynamicScenarios, setDynamicScenarios] = useState<any[]>([]);
   const [dynamicSources, setDynamicSources] = useState<{ title: string; url: string }[]>([]);
+  const [dynamicSourceStatus, setDynamicSourceStatus] = useState<'web_grounded' | 'ai_only'>('ai_only');
   const [dynamicScenariosUpdatedAt, setDynamicScenariosUpdatedAt] = useState<string | null>(null);
   const [dynamicScenariosNextRefreshAt, setDynamicScenariosNextRefreshAt] = useState<string | null>(null);
   const [dynamicScenarioLoading, setDynamicScenarioLoading] = useState(false);
@@ -120,6 +121,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
       if (!response.ok) throw new Error(data.message || 'Không tải được tình huống AI.');
       setDynamicScenarios(Array.isArray(data.scenarios) ? data.scenarios : []);
       setDynamicSources(Array.isArray(data.sources) ? data.sources : []);
+      setDynamicSourceStatus(data.sourceStatus === 'web_grounded' ? 'web_grounded' : 'ai_only');
       setDynamicScenariosUpdatedAt(data.updatedAt || null);
       setDynamicScenariosNextRefreshAt(data.nextRefreshAt || null);
     } catch (error: any) {
@@ -2136,25 +2138,27 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           <div className="df-threat-modal relative w-full max-w-4xl bg-[#101C32] border border-[#55DDF2]/40 rounded-3xl p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-[#172941] pb-4">
               <div>
-                <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">TRÍ TUỆ ĐE DỌA ĐƯỢC CẬP NHẬT</span>
-                <h3 className="text-xl font-bold text-white mt-1">Tình huống mới do AI tổng hợp</h3>
-                <p className="text-xs text-slate-400 mt-1">Thư viện tình huống tham khảo, chỉ tải khi bạn mở mục này. Dữ liệu không được đưa vào lượt quét ảnh/video.</p>
+                <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">THƯ VIỆN TÌNH HUỐNG AN TOÀN SỐ</span>
+                <h3 className="text-xl font-bold text-white mt-1">Tình huống phòng ngừa và cảnh báo</h3>
+                <p className="text-xs text-slate-400 mt-1">Thư viện chỉ tải khi bạn mở mục này; dữ liệu không được đưa vào lượt quét ảnh/video. Nhãn nguồn được hiển thị riêng để phân biệt sự việc có trích dẫn với giả định phòng ngừa.</p>
                 {dynamicScenariosUpdatedAt && <p className="text-[10px] text-slate-500 mt-2">Lần cập nhật: {new Date(dynamicScenariosUpdatedAt).toLocaleString('vi-VN')}</p>}
                 {dynamicScenariosNextRefreshAt && <p className="text-[10px] text-slate-500 mt-1">Làm mới dự kiến: {new Date(dynamicScenariosNextRefreshAt).toLocaleString('vi-VN')}</p>}
+                <p className={`text-[10px] mt-2 font-semibold ${dynamicSourceStatus === 'web_grounded' ? 'text-emerald-300' : 'text-amber-300'}`}>{dynamicSourceStatus === 'web_grounded' ? 'Có nguồn web được đính kèm; vẫn cần đọc và kiểm chứng từng nguồn.' : 'AI-only: chưa có nguồn web mới được xác minh; các mục là gợi ý phòng ngừa.'}</p>
               </div>
               <button onClick={() => setShowScenariosModal(false)} className="p-2 rounded-full bg-[#172941] text-slate-400 hover:text-white transition-colors" aria-label="Đóng tình huống AI"><X className="w-5 h-5" /></button>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => void loadDynamicScenarios(true)} disabled={dynamicScenarioLoading} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#55DDF2]/10 border border-[#55DDF2]/30 text-[#a9eaf5] text-xs font-semibold disabled:opacity-60"><RefreshCw className={`w-3.5 h-3.5 ${dynamicScenarioLoading ? 'animate-spin' : ''}`} /> {dynamicScenarioLoading ? 'Đang cập nhật…' : 'Cập nhật từ web ngay'}</button>
+              <button onClick={() => void loadDynamicScenarios(true)} disabled={dynamicScenarioLoading} className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#55DDF2]/10 border border-[#55DDF2]/30 text-[#a9eaf5] text-xs font-semibold disabled:opacity-60"><RefreshCw className={`w-3.5 h-3.5 ${dynamicScenarioLoading ? 'animate-spin' : ''}`} /> {dynamicScenarioLoading ? 'Đang cập nhật…' : 'Cập nhật thư viện'}</button>
             </div>
             {dynamicScenarioError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100">{dynamicScenarioError}</div>}
-            {dynamicScenarioLoading && !dynamicScenarios.length ? <div className="py-10 text-center text-sm text-slate-400">AI đang tìm và tổng hợp các tình huống…</div> : null}
+            {dynamicScenarioLoading && !dynamicScenarios.length ? <div className="py-10 text-center text-sm text-slate-400">Đang tổng hợp và chuẩn hóa tình huống…</div> : null}
             {!dynamicScenarioLoading && !dynamicScenarios.length && !dynamicScenarioError && <p className="py-8 text-center text-xs text-slate-400">Chưa có danh sách tình huống. Hãy cấu hình ít nhất một API key AI trên Render.</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {dynamicScenarios.map((scenario: any) => (
                 <article key={scenario.id} className="p-4 rounded-2xl bg-[#172941]/70 border border-[#1f3554] space-y-2">
-                  <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-bold text-white">{scenario.title}</h4><span className="text-[9px] rounded-full px-2 py-1 border border-cyan-500/25 text-cyan-200 whitespace-nowrap">AI cập nhật</span></div>
+                  <div className="flex items-start justify-between gap-2"><h4 className="text-sm font-bold text-white">{scenario.title}</h4><span className={`text-[9px] rounded-full px-2 py-1 border whitespace-nowrap ${scenario.evidenceType === 'reported_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-emerald-500/30 text-emerald-200' : scenario.evidenceType === 'emerging_pattern' && Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length ? 'border-sky-500/30 text-sky-200' : 'border-amber-500/30 text-amber-200'}`}>{scenario.evidenceType === 'reported_pattern' && scenario.sourceUrls?.length ? 'Có nguồn ghi nhận' : scenario.evidenceType === 'emerging_pattern' && scenario.sourceUrls?.length ? 'Xu hướng mới nổi' : 'Giả định phòng ngừa'}</span></div>
                   <p className="text-xs text-slate-300 leading-relaxed">{scenario.summary}</p>
+                  {Array.isArray(scenario.sourceUrls) && scenario.sourceUrls.length > 0 && <div className="flex flex-wrap gap-2">{scenario.sourceUrls.slice(0, 4).map((sourceUrl: string) => <a key={sourceUrl} href={sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] text-[#a9d8f0] hover:underline">Mở nguồn ↗</a>)}</div>}
                   {Array.isArray(scenario.signs) && <ul className="space-y-1 text-xs text-slate-400">{scenario.signs.slice(0, 4).map((sign: string, i: number) => <li key={`${scenario.id}-${i}`}>• {sign}</li>)}</ul>}
                   {scenario.exampleMessage && <button onClick={() => { setShowScenariosModal(false); setMessageText(scenario.exampleMessage); setScanMode('message_scam'); setMessagePrivacyConsent(false); }} className="text-[10px] text-[#55DDF2] font-semibold hover:underline">Dùng ví dụ này để phân tích →</button>}
                 </article>

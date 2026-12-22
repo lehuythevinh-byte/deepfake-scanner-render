@@ -7,6 +7,7 @@ import { SystemStatusPanel } from './SystemStatusPanel';
 import { SiteCustomizerAdminPanel } from './SiteCustomizerAdminPanel';
 import { AnalyticsAdminPanel } from './AnalyticsAdminPanel';
 import { LearningAdminPanel } from './LearningAdminPanel';
+import { CommunityThreatModerationPanel } from './CommunityThreatModerationPanel';
 import {
   AlertCircle, BarChart3, Check, Clock3, Database, LogIn, LogOut, RefreshCw,
   ShieldCheck, UserPlus, Users, UserRound, Activity, LockKeyhole, ShieldAlert, Eye, EyeOff, Star,
@@ -95,7 +96,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
   const [diagReport, setDiagReport] = useState<any>(null);
-  const [adminSection, setAdminSection] = useState<'overview' | 'analytics' | 'learning' | 'accounts' | 'system' | 'feedback'>('overview');
+  const [adminSection, setAdminSection] = useState<'overview' | 'analytics' | 'learning' | 'accounts' | 'system' | 'feedback' | 'threat-reports'>('overview');
 
   const runDiagnostic = async () => {
     setDiagLoading(true);
@@ -354,7 +355,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
             <button onClick={() => void loadAdmin()} disabled={adminLoading} className="inline-flex items-center gap-2 rounded-lg border border-[#35506d] px-3 py-2 text-sm text-slate-200 hover:bg-[#172941] disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${adminLoading ? 'animate-spin' : ''}`} /> Làm mới dữ liệu chung</button>
           </div>
 
-          <nav aria-label="Các mục quản trị" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+          <nav aria-label="Các mục quản trị" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-7 gap-2">
             {([
               ['overview', 'Tổng quan'],
               ['analytics', 'Truy cập'],
@@ -362,6 +363,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
               ['accounts', 'Tài khoản'],
               ['system', 'Hệ thống'],
               ['feedback', 'Phản hồi'],
+              ['threat-reports', 'Kiểm duyệt cảnh báo'],
             ] as const).map(([key, label]) => (
               <button key={key} type="button" onClick={() => setAdminSection(key)}
                 aria-current={adminSection === key ? 'page' : undefined}
@@ -390,6 +392,7 @@ export const AccountModule: React.FC<AccountModuleProps> = ({ user, databaseConf
             </div>
           )}
 
+          {adminSection === 'threat-reports' && <CommunityThreatModerationPanel />}
           {adminSection === 'analytics' && <AnalyticsAdminPanel />}
           {adminSection === 'learning' && <LearningAdminPanel />}
 
