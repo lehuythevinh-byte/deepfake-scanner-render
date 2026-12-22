@@ -1232,7 +1232,7 @@ function authRateLimit(req: express.Request, res: express.Response, next: expres
 const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
 function createRateLimiter(maxRequests: number, windowMs: number, name: string) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const rawIp = String(req.ip || req.socket.remoteAddress || 'unknown');
     const key = `${name}:${rawIp}`;
     const now = Date.now();
     const record = apiRateBuckets.get(key);
