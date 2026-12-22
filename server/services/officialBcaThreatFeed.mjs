@@ -196,3 +196,9 @@ export function hasOfficialBcaSource(sources) {
     }
   });
 }
+
+export const OFFICIAL_BCA_SOURCE_VERSION = 2;
+
+export function hasCurrentOfficialBcaSourceCache(sources, parserVersion) {
+  return Number(parserVersion) === OFFICIAL_BCA_SOURCE_VERSION && hasOfficialBcaSource(sources);
+}

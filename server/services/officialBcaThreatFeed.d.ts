@@ -20,3 +20,6 @@ export function parseBcaThreatCategoryHtml(html: string, options?: { now?: numbe
 export function fetchOfficialBcaThreatFeed(options?: { now?: number; maxAgeDays?: number; maxItems?: number; timeoutMs?: number; fetchImpl?: typeof fetch }): Promise<OfficialBcaThreatFeed>;
 
 export function hasOfficialBcaSource(sources: Array<{ title?: string; url?: string }> | unknown): boolean;
+
+export const OFFICIAL_BCA_SOURCE_VERSION: number;
+export function hasCurrentOfficialBcaSourceCache(sources: unknown, parserVersion: unknown): boolean;
