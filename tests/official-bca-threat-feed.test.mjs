@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BCA_THREAT_CATEGORY_URL, parseBcaThreatCategoryHtml, fetchOfficialBcaThreatFeed, hasOfficialBcaSource } from '../server/services/officialBcaThreatFeed.mjs';
+import { BCA_THREAT_CATEGORY_URL, parseBcaThreatCategoryHtml, fetchOfficialBcaThreatFeed, hasOfficialBcaSource, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from '../server/services/officialBcaThreatFeed.mjs';
 
 const now = Date.parse('2026-12-22T12:00:00.000Z');
 const card = (href, title, summary, date) => '<article><a href="' + href + '"><h2>' + title + '</h2></a><p>' + summary + '</p><span>' + date + '</span></article>';
@@ -84,4 +84,13 @@ test('requests a bootstrap refresh unless a persisted source is a BCA article UR
   assert.equal(hasOfficialBcaSource([{ title: 'Wrong scheme', url: 'http://bocongan.gov.vn/bai-viet/alert-1797843586' }]), false);
   assert.equal(hasOfficialBcaSource([]), false);
   assert.equal(hasOfficialBcaSource(null), false);
+});
+
+test('invalidates official threat cache when parser version changes', () => {
+  const source = [{ title: 'Official', url: 'https://bocongan.gov.vn/bai-viet/alert-1797843586' }];
+  assert.equal(OFFICIAL_BCA_SOURCE_VERSION, 2);
+  assert.equal(hasCurrentOfficialBcaSourceCache(source, 2), true);
+  assert.equal(hasCurrentOfficialBcaSourceCache(source, 1), false);
+  assert.equal(hasCurrentOfficialBcaSourceCache(source, undefined), false);
+  assert.equal(hasCurrentOfficialBcaSourceCache([], 2), false);
 });
