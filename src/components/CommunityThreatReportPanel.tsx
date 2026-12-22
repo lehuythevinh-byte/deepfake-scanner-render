@@ -28,7 +28,7 @@ const statusLabel: Record<MyReport['status'], string> = {
 
 type PublicThreatAlert = {
   id: string; title: string; summary: string; sourceUrl: string;
-  publishedAt: string | null; lastCheckedAt: string | null; reviewStatus: 'published';
+  publishedAt: string | null; lastCheckedAt: string | null; expiresAt: string | null; reviewStatus: 'published';
 };
 
 interface CommunityThreatReportPanelProps { onTabChange: (tab: ActiveTab) => void; }
@@ -146,6 +146,7 @@ export const CommunityThreatReportPanel: React.FC<CommunityThreatReportPanelProp
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
               {alert.publishedAt && <span>Công bố: {new Date(alert.publishedAt).toLocaleString('vi-VN')}</span>}
               {alert.lastCheckedAt && <span>Kiểm tra gần nhất: {new Date(alert.lastCheckedAt).toLocaleString('vi-VN')}</span>}
+              {alert.expiresAt && <span>Hết hạn: {new Date(alert.expiresAt).toLocaleString('vi-VN')}</span>}
               <a href={alert.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-200 hover:underline">Nguồn tham chiếu HTTPS ↗</a>
             </div>
           </article>
