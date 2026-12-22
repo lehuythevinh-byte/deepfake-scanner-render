@@ -70,8 +70,9 @@ export function isPublicIpAddress(value) {
     return isPublicIpv4((a >> 8) + '.' + (a & 255) + '.' + (b >> 8) + '.' + (b & 255));
   }
   if (words[0] < 0x2000 || words[0] > 0x3fff) return false;
-  if (words[0] === 0x2001 && [0x0000,0x0010,0x0db8].includes(words[1])) return false;
+  if (words[0] === 0x2001 && (words[1] <= 0x01ff || words[1] === 0x0db8)) return false;
   if (words[0] === 0x2002) return false;
+  if (words[0] === 0x3fff && words[1] < 0x1000) return false;
   return true;
 }
 export function collectLocalUrlSignals(target) {
