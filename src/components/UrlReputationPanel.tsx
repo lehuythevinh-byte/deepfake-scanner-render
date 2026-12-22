@@ -1,0 +1,129 @@
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Globe2, Loader2, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+
+type ProviderResult = {
+  provider: string;
+  status: 'ok' | 'not_found' | 'not_requested' | 'not_configured' | 'error';
+  verdict?: 'malicious' | 'suspicious' | 'no_match' | 'not_seen';
+  malicious?: number;
+  suspicious?: number;
+  totalScans?: number;
+  message?: string;
+};
+type ReputationResult = {
+  hostname: string;
+  protocol: string;
+  checkedAt: string;
+  status: 'blocked' | 'malicious' | 'suspicious' | 'no_known_threats' | 'needs_review' | 'inconclusive';
+  dnsStatus: 'not_checked' | 'public' | 'private_or_reserved' | 'unresolved';
+  resolvedAddressCount: number;
+  localSignals: Array<{ code: string; severity: string; message: string }>;
+  providers: ProviderResult[];
+  limitations: string[];
+  targetFetched: false;
+  stored: false;
+};
+const statusText: Record<ReputationResult['status'], { title: string; detail: string }> = {
+  blocked: { title: 'Đã chặn kiểm tra sâu', detail: 'Tên miền phân giải tới địa chỉ IP riêng hoặc dành riêng. Không gửi URL tới nguồn reputation.' },
+  malicious: { title: 'Có kết quả độc hại từ nguồn kiểm tra', detail: 'Ít nhất một nhà cung cấp đã ghi nhận URL này. Không mở liên kết và hãy báo cáo qua kênh phù hợp.' },
+  suspicious: { title: 'Có dấu hiệu đáng ngờ', detail: 'Có tín hiệu rủi ro nhưng chưa đủ để khẳng định URL độc hại. Hãy xác minh qua kênh chính thức.' },
+  no_known_threats: { title: 'Chưa có nguồn nào ghi nhận mối đe dọa đã biết', detail: 'Các nguồn đã truy vấn không trả về kết quả khớp. Điều này KHÔNG chứng minh trang web an toàn.' },
+  needs_review: { title: 'Cần kiểm tra thêm', detail: 'Có dấu hiệu cấu trúc cần chú ý nhưng chưa có kết quả từ cơ sở dữ liệu uy tín.' },
+  inconclusive: { title: 'Chưa đủ dữ liệu kết luận', detail: 'DNS hoặc nguồn reputation chưa cung cấp kết quả sử dụng được. Không được hiểu là an toàn.' },
+};
+const providerName: Record<string, string> = { virustotal: 'VirusTotal', google_safe_browsing: 'Google Safe Browsing' };
+
+export const UrlReputationPanel: React.FC = () => {
+  const [url, setUrl] = useState('');
+  const [allowDnsLookup, setAllowDnsLookup] = useState(false);
+  const [allowExternalLookup, setAllowExternalLookup] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ReputationResult | null>(null);
+
+  const runCheck = async () => {
+    setLoading(true);
+    setError('');
+    setResult(null);
+    try {
+      const response = await fetch('/api/url-reputation/check', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, allowDnsLookup, allowExternalLookup }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || 'Không thể kiểm tra liên kết lúc này.');
+      setResult(data as ReputationResult);
+    } catch (err: any) {
+      setError(err?.message || 'Đã xảy ra lỗi khi kiểm tra liên kết.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selected = result ? statusText[result.status] : null;
+  return (
+    <section className="rounded-3xl border border-[#55DDF2]/25 bg-[#101C32] p-5 sm:p-7 space-y-5">
+      <div className="flex items-start gap-3">
+        <div className="p-3 rounded-2xl bg-[#55DDF2]/10 text-[#55DDF2]"><Globe2 className="w-6 h-6" /></div>
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-widest font-bold text-[#55DDF2]">STAGE 5 · URL REPUTATION</p>
+          <h2 className="text-xl font-extrabold text-white mt-1">Kiểm tra độ tin cậy của đường liên kết</h2>
+          <p className="text-xs text-slate-300 mt-2 leading-relaxed">Phân tích cấu trúc URL, tùy chọn kiểm tra DNS và đối chiếu cơ sở dữ liệu reputation. Công cụ không mở trang đích, không tải tệp và không chạy nội dung trên website.</p>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="url-reputation-input" className="block text-xs font-bold text-slate-200">Đường liên kết cần kiểm tra</label>
+        <input id="url-reputation-input" type="url" maxLength={2048} value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/..." className="w-full rounded-xl border border-slate-600 bg-[#091426] px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#55DDF2]" />
+        <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
+          <input type="checkbox" checked={allowDnsLookup} onChange={(event) => setAllowDnsLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
+          <span><span className="block text-xs font-bold text-white">Cho phép tra cứu DNS</span><span className="block text-[11px] text-slate-400 mt-1">Gửi tên miền tới DNS resolver để phát hiện IP riêng, loopback hoặc IP dành riêng.</span></span>
+        </label>
+        <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
+          <input type="checkbox" checked={allowExternalLookup} onChange={(event) => setAllowExternalLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
+          <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key cấu hình, URL sẽ được gửi tới nhà cung cấp reputation. Có thể bỏ chọn để chỉ phân tích cục bộ.</span></span>
+        </label>
+      </div>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <button type="button" onClick={runCheck} disabled={loading || !url.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#55DDF2] px-5 py-3 text-xs font-extrabold text-[#071426] disabled:opacity-50 hover:brightness-110">
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+          {loading ? 'Đang phân tích…' : 'Kiểm tra liên kết'}
+        </button>
+        <span className="text-[11px] text-slate-500">Giới hạn nhập: 2.048 ký tự · Không lưu URL được gửi.</span>
+      </div>
+
+      {error && <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
+      {result && selected && (
+        <div className="rounded-2xl border border-slate-700 bg-[#091426] p-4 sm:p-5 space-y-4" aria-live="polite">
+          <div className="flex items-start gap-3">
+            {result.status === 'malicious' || result.status === 'blocked' ? <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0" /> : result.status === 'no_known_threats' ? <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" /> : result.status === 'suspicious' || result.status === 'needs_review' ? <AlertTriangle className="w-6 h-6 text-amber-300 shrink-0" /> : <CheckCircle2 className="w-6 h-6 text-slate-400 shrink-0" />}
+            <div>
+              <h3 className="text-sm font-extrabold text-white">{selected.title}</h3>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">{selected.detail}</p>
+              <p className="text-[11px] text-slate-400 mt-2">Tên miền: <span className="font-mono text-slate-200">{result.hostname}</span> · {result.protocol === 'https:' ? 'HTTPS' : 'HTTP'}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Kiểm tra DNS</p><p className="text-xs font-bold text-white mt-1">{result.dnsStatus === 'public' ? 'Chỉ nhận địa chỉ IP công khai' : result.dnsStatus === 'private_or_reserved' ? 'Phát hiện IP riêng / dành riêng' : result.dnsStatus === 'unresolved' ? 'Không phân giải được DNS' : 'Chưa yêu cầu DNS'}</p><p className="text-[10px] text-slate-500 mt-1">Số địa chỉ: {result.resolvedAddressCount}</p></div>
+            <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Thời điểm kiểm tra</p><p className="text-xs font-bold text-white mt-1">{new Date(result.checkedAt).toLocaleString('vi-VN')}</p><p className="text-[10px] text-slate-500 mt-1">Không lưu URL: {result.stored ? 'Có' : 'Đúng'}</p></div>
+          </div>
+
+          {result.localSignals.length > 0 && <div className="space-y-2"><p className="text-xs font-bold text-white">Tín hiệu cấu trúc (không phải bằng chứng độc hại)</p>{result.localSignals.map((signal) => <div key={signal.code} className="flex gap-2 text-xs text-slate-300"><span className={signal.severity === 'medium' || signal.severity === 'high' ? 'text-amber-300' : 'text-slate-500'}>•</span><span>{signal.message}</span></div>)}</div>}
+
+          <div className="space-y-2"><p className="text-xs font-bold text-white">Nguồn reputation</p>{result.providers.map((provider) => <div key={provider.provider} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs"><span className="text-slate-200">{providerName[provider.provider] || provider.provider}</span><span className="text-slate-400">{provider.status === 'ok' ? (provider.verdict === 'malicious' ? 'Có phát hiện độc hại' : provider.verdict === 'suspicious' ? 'Có tín hiệu đáng ngờ' : 'Không có kết quả khớp') : provider.status === 'not_found' ? 'Chưa có trong cơ sở dữ liệu' : provider.status === 'not_configured' ? 'Chưa cấu hình API key' : provider.status === 'not_requested' ? 'Chưa được cho phép truy vấn' : 'Không thể truy vấn'}</span>{typeof provider.malicious === 'number' && <span className="w-full text-[10px] text-slate-500">{provider.malicious} độc hại / {provider.suspicious || 0} đáng ngờ trong {provider.totalScans || 0} lượt phân tích</span>}</div>)}</div>}
+
+          {result.limitations.map((limitation, index) => <p key={index} className="text-[11px] text-slate-400 leading-relaxed">• {limitation}</p>)}
+          <p className="text-[10px] text-slate-500 border-t border-slate-800 pt-3">Không có thao tác mở URL hoặc truy xuất nội dung trang đích. Đối với liên kết rút gọn, kết quả chưa đánh giá được trang cuối sau chuyển hướng.</p>
+        </div>
+      )}
+    </section>
+  );
+};
