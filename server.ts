@@ -2918,6 +2918,9 @@ function normalizeCommunityReportUrl(raw: unknown, keepPath: boolean): { url: st
   const parsed = new URL(inspected.normalizedUrl);
   parsed.search = '';
   parsed.hash = '';
+  if (keepPath && (/(?:token|reset|verify|auth|session|password|login)/i.test(parsed.pathname) || parsed.pathname.split('/').some((segment) => /^[A-Za-z0-9_-]{24,}$/.test(segment)))) {
+    throw Object.assign(new Error('URL_PATH_MAY_CONTAIN_SECRET'), { code: 'URL_PATH_MAY_CONTAIN_SECRET' });
+  }
   if (!keepPath) parsed.pathname = '/';
   return { url: parsed.toString(), domain: inspected.hostname };
 }
@@ -2926,7 +2929,9 @@ function hasSensitiveCommunityText(value: string): boolean {
   const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
   const phone = /(?:\+?84|0)(?:[ .-]?\d){8,10}\b/;
   const longNumber = /\b\d{12,19}\b/;
-  return email.test(value) || phone.test(value) || longNumber.test(value);
+  const secretCode = /(?:otp|mã xác thực|mã đăng nhập)\s*[:#-]?\s*\d{4,8}/i;
+  const embeddedUrl = /https?:\/\/\S+/i;
+  return email.test(value) || phone.test(value) || longNumber.test(value) || secretCode.test(value) || embeddedUrl.test(value);
 }
 
 app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportLimiter, async (req, res) => {
@@ -2946,16 +2951,15 @@ app.post('/api/community-threat-reports', sameOriginOnly, communityThreatReportL
       });
     }
     const submitted = normalizeCommunityReportUrl(req.body?.url, storePath);
-    const recent = await dbPool!.query(
-      "SELECT COUNT(*)::int AS count FROM community_threat_reports WHERE submitted_by = $1 AND created_at >= NOW() - INTERVAL '24 hours'",
-      [user.id],
-    );
-    if (Number(recent.rows[0]?.count || 0) >= 5) {
-      return res.status(429).json({ error: 'REPORT_DAILY_LIMIT', message: 'Tài khoản đã gửi đủ 5 báo cáo trong 24 giờ. Hãy chờ trước khi gửi tiếp.' });
-    }
     const client = await dbPool!.connect();
     try {
       await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('community-threat-report:' || $1)::bigint)", [user.id]);
+      const recent = await client.query("SELECT COUNT(*)::int AS count FROM community_threat_reports WHERE submitted_by = $1 AND created_at >= NOW() - INTERVAL '24 hours'", [user.id]);
+      if (Number(recent.rows[0]?.count || 0) >= 5) {
+        await client.query('ROLLBACK');
+        return res.status(429).json({ error: 'REPORT_DAILY_LIMIT', message: 'Tài khoản đã gửi đủ 5 báo cáo trong 24 giờ. Hãy chờ trước khi gửi tiếp.' });
+      }
       const inserted = await client.query(
         `INSERT INTO community_threat_reports(report_kind, submitted_by, submitted_url, submitted_domain, summary)
          VALUES($1, $2, $3, $4, $5)
