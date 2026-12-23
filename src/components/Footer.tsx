@@ -120,7 +120,7 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
                 <span>Bảo vệ quyền riêng tư</span>
               </div>
               <p>
-                Khi dùng tài khoản, lịch sử hoặc báo cáo, hệ thống lưu một số dữ liệu tài khoản, metadata lượt quét và tóm tắt kết quả. Nội dung quét được chuyển tới nhà cung cấp phân tích tương ứng với chức năng bạn chủ động sử dụng. Không tải lên nội dung riêng tư hoặc dữ liệu nhạy cảm nếu không có quyền phù hợp.
+                Khi dùng tài khoản, lịch sử hoặc báo cáo, hệ thống lưu một số dữ liệu tài khoản, metadata lượt quét và tóm tắt kết quả. Một số chức năng gửi dữ liệu cần thiết tới nhà cung cấp phân tích bên ngoài; loại dữ liệu và nhà cung cấp tùy mô-đun. Không tải lên nội dung riêng tư hoặc dữ liệu nhạy cảm nếu không có quyền phù hợp.
               </p>
               <div className="pt-1 border-t border-slate-700/50 text-[10px] text-amber-300/90">
                 <strong>Giới hạn của AI:</strong> Kết quả AI chỉ mang tính tham khảo kỹ thuật, không thay thế việc kiểm chứng nguồn độc lập.
