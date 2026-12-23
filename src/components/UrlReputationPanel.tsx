@@ -11,7 +11,10 @@ type ProviderResult = {
   expiresAt?: string;
   message?: string;
 };
+type ClaudeFinding = { basis: 'provider_result' | 'local_signal' | 'model_inference'; title: string; detail: string };
+type ClaudeAssessment = { status: 'not_requested' | 'not_configured' | 'ok' | 'unavailable' | 'blocked'; provider?: string; model?: string; mode?: string; summary?: string; findings?: ClaudeFinding[]; recommendations?: string[]; limitations?: string[]; message?: string };
 type ReputationResult = {
+  claudeAnalysis?: ClaudeAssessment;
   hostname: string;
   protocol: string;
   checkedAt: string;
@@ -39,6 +42,7 @@ export const UrlReputationPanel: React.FC = () => {
   const [url, setUrl] = useState('');
   const [allowDnsLookup, setAllowDnsLookup] = useState(false);
   const [allowExternalLookup, setAllowExternalLookup] = useState(false);
+  const [allowClaudeAnalysis, setAllowClaudeAnalysis] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ReputationResult | null>(null);
@@ -53,7 +57,7 @@ export const UrlReputationPanel: React.FC = () => {
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, allowDnsLookup, allowExternalLookup }),
+        body: JSON.stringify({ url, allowDnsLookup, allowExternalLookup, allowClaudeAnalysis }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || 'Không thể kiểm tra liên kết lúc này.');
@@ -83,7 +87,7 @@ export const UrlReputationPanel: React.FC = () => {
         <p className="text-[11px] text-slate-400">Không dán URL đặt lại mật khẩu, liên kết đăng nhập riêng tư hoặc URL chứa mã truy cập cá nhân. Khi bật đối chiếu ngoài, URL đầy đủ sẽ được gửi tới Google Web Risk và/hoặc VirusTotal. VirusTotal có thể thêm URL được truy vấn vào dataset; chỉ dùng Public API cho mục đích phi thương mại hoặc Private API có license phù hợp.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
           <input type="checkbox" checked={allowDnsLookup} onChange={(event) => setAllowDnsLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
           <span><span className="block text-xs font-bold text-white">Cho phép tra cứu DNS</span><span className="block text-[11px] text-slate-400 mt-1">Tra cứu tên miền để phát hiện IP riêng, loopback hoặc IP dành riêng. IP literal được kiểm tra trực tiếp.</span></span>
@@ -91,6 +95,10 @@ export const UrlReputationPanel: React.FC = () => {
         <label className="flex items-start gap-3 rounded-xl border border-slate-700 bg-[#172941] p-3 cursor-pointer">
           <input type="checkbox" checked={allowExternalLookup} onChange={(event) => setAllowExternalLookup(event.target.checked)} className="mt-0.5 accent-cyan-400" />
           <span><span className="block text-xs font-bold text-white">Cho phép đối chiếu bên ngoài</span><span className="block text-[11px] text-slate-400 mt-1">Khi có API key và quyền sử dụng phù hợp, URL đầy đủ được gửi tới Google Web Risk (phù hợp cho use case thương mại) và/hoặc VirusTotal. Google nhận URL đang kiểm tra; VirusTotal chỉ được gọi khi khai báo tier license. Không dùng với URL riêng tư/token. Bỏ chọn để chỉ phân tích cục bộ.</span></span>
+        </label>
+        <label className="flex items-start gap-3 rounded-xl border border-violet-400/30 bg-violet-400/[.06] p-3 cursor-pointer">
+          <input type="checkbox" checked={allowClaudeAnalysis} onChange={(event) => setAllowClaudeAnalysis(event.target.checked)} className="mt-0.5 accent-violet-400" />
+          <span><span className="block text-xs font-bold text-white">Cho phép Claude phân tích bằng chứng</span><span className="block text-[11px] text-slate-400 mt-1">Claude tổng hợp DNS, tín hiệu cấu trúc và kết quả provider. Chỉ gửi tên miền, mẫu đường dẫn đã ẩn và metadata; không gửi giá trị query, không mở website.</span></span>
         </label>
       </div>
       <p className="text-[10px] leading-relaxed text-slate-500">
@@ -162,6 +170,30 @@ export const UrlReputationPanel: React.FC = () => {
               );
             })}
           </div>
+
+          {result.claudeAnalysis && result.claudeAnalysis.status !== 'not_requested' && (
+            <div className="rounded-xl border border-violet-400/30 bg-violet-400/[.06] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-white">Claude · Tổng hợp bằng chứng</p>
+                <span className="text-[10px] text-violet-200">{result.claudeAnalysis.status === 'ok' ? (result.claudeAnalysis.model || 'Đã phân tích') : result.claudeAnalysis.status === 'not_configured' ? 'Chưa cấu hình' : result.claudeAnalysis.status === 'blocked' ? 'Đã chặn theo an toàn' : 'Không khả dụng'}</span>
+              </div>
+              {result.claudeAnalysis.status === 'ok' ? (
+                <>
+                  <p className="text-xs leading-relaxed text-slate-200">{result.claudeAnalysis.summary}</p>
+                  {(result.claudeAnalysis.findings || []).map((finding, index) => (
+                    <div key={index} className="rounded-lg border border-slate-700 bg-[#091426]/70 p-3">
+                      <p className="text-[11px] font-bold text-white">{finding.title}</p>
+                      <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{finding.detail}</p>
+                      <p className="text-[9px] uppercase tracking-wide text-violet-200 mt-2">{finding.basis === 'provider_result' ? 'Dữ liệu provider' : finding.basis === 'local_signal' ? 'Tín hiệu cấu trúc' : 'Suy luận của Claude · chưa xác minh'}</p>
+                    </div>
+                  ))}
+                  {(result.claudeAnalysis.recommendations || []).map((item, index) => <p key={index} className="text-[11px] text-slate-300">• {item}</p>)}
+                  {(result.claudeAnalysis.limitations || []).map((item, index) => <p key={'limit-' + index} className="text-[10px] text-slate-500">Giới hạn: {item}</p>)}
+                </>
+              ) : <p className="text-[11px] text-slate-300">{result.claudeAnalysis.message || 'Claude hiện không thể phân tích.'}</p>}
+              <p className="text-[10px] text-violet-200/80 border-t border-violet-300/15 pt-2">Claude chỉ giải thích dữ liệu đã kiểm tra, không truy cập hoặc quan sát giao diện trang web và không thay thế kết quả VirusTotal / Google Web Risk.</p>
+            </div>
+          )}
 
           {result.providers.some((provider) => provider.provider === 'google_web_risk' && provider.status === 'ok' && provider.verdict === 'malicious') && (
             <p className="rounded-lg border border-amber-300/20 bg-amber-300/[.06] p-3 text-[10px] leading-relaxed text-amber-100">
