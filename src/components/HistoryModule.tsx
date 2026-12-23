@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 
 interface ScanItem {
@@ -40,10 +40,18 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   const [newShareUrl, setNewShareUrl] = useState('');
   const [newShareQrSvg, setNewShareQrSvg] = useState('');
   const [newShareDigest, setNewShareDigest] = useState('');
-
+  const historyRequestIdRef = useRef(0);
+  const shareRequestIdRef = useRef(0);
+  const selectedReportIdRef = useRef<string | null>(null);
+  selectedReportIdRef.current = selectedScan?.reportId || null;
 
   const fetchHistory = useCallback(async () => {
-    if (!user) return;
+    const requestId = ++historyRequestIdRef.current;
+    if (!user) {
+      setScans([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -56,11 +64,12 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       if (!res.ok) {
         throw new Error(data.message || 'Không thể tải lịch sử quét');
       }
+      if (requestId !== historyRequestIdRef.current) return;
       setScans(Array.isArray(data.scans) ? data.scans : []);
     } catch (err: any) {
-      setError(err.message || 'Không thể tải lịch sử quét.');
+      if (requestId === historyRequestIdRef.current) setError(err.message || 'Không thể tải lịch sử quét.');
     } finally {
-      setLoading(false);
+      if (requestId === historyRequestIdRef.current) setLoading(false);
     }
   }, [user, selectedMode]);
 
@@ -69,6 +78,8 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   }, [fetchHistory]);
 
   const loadReportShares = useCallback(async (reportId: string) => {
+    if (!reportId || selectedReportIdRef.current !== reportId) return;
+    const requestId = ++shareRequestIdRef.current;
     setShareLoading(true);
     setShareError('');
     try {
@@ -78,17 +89,22 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Không tải được liên kết chia sẻ.');
+      if (requestId !== shareRequestIdRef.current || selectedReportIdRef.current !== reportId) return;
       setShareItems(Array.isArray(data.shares) ? data.shares : []);
     } catch (error: any) {
-      setShareItems([]);
-      setShareError(error?.message || 'Không tải được liên kết chia sẻ.');
+      if (requestId === shareRequestIdRef.current && selectedReportIdRef.current === reportId) {
+        setShareItems([]);
+        setShareError(error?.message || 'Không tải được liên kết chia sẻ.');
+      }
     } finally {
-      setShareLoading(false);
+      if (requestId === shareRequestIdRef.current) setShareLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    shareRequestIdRef.current += 1;
     setShareItems([]);
+    setShareBusy(false);
     setNewShareUrl('');
     setNewShareQrSvg('');
     setNewShareDigest('');
@@ -107,14 +123,15 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   };
 
   const handleCreateReportShare = async () => {
-    if (!selectedScan?.reportId) return;
+    const reportId = selectedScan?.reportId;
+    if (!reportId) return;
     setShareBusy(true);
     setShareError('');
     setNewShareUrl('');
     setNewShareQrSvg('');
     setNewShareDigest('');
     try {
-      const response = await fetch('/api/reports/' + encodeURIComponent(selectedScan.reportId) + '/shares', {
+      const response = await fetch('/api/reports/' + encodeURIComponent(reportId) + '/shares', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -124,12 +141,13 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       if (!response.ok || !data.success || !data.share?.shareUrl || !data.share?.qrSvg) {
         throw new Error(data.message || 'Không tạo được liên kết chia sẻ.');
       }
+      if (selectedReportIdRef.current !== reportId) return;
       setNewShareUrl(String(data.share.shareUrl));
       setNewShareQrSvg(String(data.share.qrSvg));
       setNewShareDigest(String(data.share.digest || ''));
-      await loadReportShares(selectedScan.reportId);
+      await loadReportShares(reportId);
     } catch (error: any) {
-      setShareError(error?.message || 'Không tạo được liên kết chia sẻ.');
+      if (selectedReportIdRef.current === reportId) setShareError(error?.message || 'Không tạo được liên kết chia sẻ.');
     } finally {
       setShareBusy(false);
     }
@@ -146,7 +164,8 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
   };
 
   const handleRevokeShare = async (shareId: string) => {
-    if (!confirm('Thu hồi liên kết này? Người đang giữ liên kết sẽ không mở được báo cáo nữa.')) return;
+    const reportId = selectedScan?.reportId;
+    if (!reportId || !confirm('Thu hồi liên kết này? Người đang giữ liên kết sẽ không mở được báo cáo nữa.')) return;
     setShareBusy(true);
     setShareError('');
     try {
@@ -156,14 +175,15 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể thu hồi liên kết.');
-      if (selectedScan?.reportId) await loadReportShares(selectedScan.reportId);
+      if (selectedReportIdRef.current !== reportId) return;
+      await loadReportShares(reportId);
       if (newShareUrl) {
         setNewShareUrl('');
         setNewShareQrSvg('');
         setNewShareDigest('');
       }
     } catch (error: any) {
-      setShareError(error?.message || 'Không thể thu hồi liên kết.');
+      if (selectedReportIdRef.current === reportId) setShareError(error?.message || 'Không thể thu hồi liên kết.');
     } finally {
       setShareBusy(false);
     }
