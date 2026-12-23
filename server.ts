@@ -31,6 +31,7 @@ import { createTrafficAnalytics } from './server/services/trafficAnalytics';
 import { createLearningTracking } from './server/services/learningTracking';
 import { normalizeAccountEmail, validateAccountEmail, validateAccountPassword, isAccountEmailDeliveryConfigured, sendAccountVerificationEmail } from './server/services/authEmail';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
+import { normalizeLegacySiteConfig } from './server/services/siteConfigCopyCore.mjs';
 
 dotenv.config();
 
@@ -2140,7 +2141,7 @@ app.post('/api/auth/logout', async (req, res) => {
 // Admin-only endpoints. User-supplied role fields are never accepted during public registration.
 function validateSiteConfig(input: unknown, base: SiteConfig): SiteConfig | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const merged = { ...base, ...(input as Record<string, unknown>) } as Record<string, unknown>;
+  const merged = normalizeLegacySiteConfig({ ...base, ...(input as Record<string, unknown>) });
   const result = { ...DEFAULT_SITE_CONFIG } as SiteConfig;
 
   for (const key of Object.keys(SITE_CONFIG_TEXT_LIMITS) as (keyof SiteConfig)[]) {
@@ -2174,7 +2175,7 @@ app.get('/api/site-config', async (_req, res) => {
       success: true,
       persisted: Boolean(result.rows[0]),
       updatedAt: result.rows[0]?.updated_at ? new Date(result.rows[0].updated_at).toISOString() : null,
-      config: { ...DEFAULT_SITE_CONFIG, ...(result.rows[0]?.config || {}) },
+      config: normalizeLegacySiteConfig({ ...DEFAULT_SITE_CONFIG, ...(result.rows[0]?.config || {}) }),
     });
   } catch (error: any) {
     console.warn('[SiteConfig] Public config read failed; using defaults:', String(error?.message || error).slice(0, 140));
@@ -2189,7 +2190,7 @@ app.get('/api/admin/site-config', async (req, res) => {
     await ensureDatabase();
     const result = await dbPool!.query('SELECT config, updated_at FROM site_settings WHERE id = 1');
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ success: true, config: { ...DEFAULT_SITE_CONFIG, ...(result.rows[0]?.config || {}) }, updatedAt: result.rows[0]?.updated_at || null });
+    return res.json({ success: true, config: normalizeLegacySiteConfig({ ...DEFAULT_SITE_CONFIG, ...(result.rows[0]?.config || {}) }), updatedAt: result.rows[0]?.updated_at || null });
   } catch (error: any) {
     console.error('[SiteConfig] Admin read failed:', String(error?.message || error).slice(0, 140));
     return res.status(503).json({ success: false, message: 'Không tải được cấu hình website từ PostgreSQL.' });
@@ -2215,7 +2216,7 @@ app.put('/api/admin/site-config', sameOriginOnly, async (req, res) => {
     );
     console.info(`[AdminAudit] site settings updated by admin ${admin.id}`);
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ success: true, config: { ...DEFAULT_SITE_CONFIG, ...(updated.rows[0]?.config || {}) }, updatedAt: updated.rows[0]?.updated_at || null });
+    return res.json({ success: true, config: normalizeLegacySiteConfig({ ...DEFAULT_SITE_CONFIG, ...(updated.rows[0]?.config || {}) }), updatedAt: updated.rows[0]?.updated_at || null });
   } catch (error: any) {
     console.error('[SiteConfig] Admin update failed:', String(error?.message || error).slice(0, 140));
     return res.status(503).json({ success: false, error: 'SITE_CONFIG_UPDATE_FAILED', message: 'Không lưu được cấu hình website. Hãy kiểm tra PostgreSQL.' });
