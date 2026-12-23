@@ -20,7 +20,8 @@ Còn phải kiểm chứng:
 Còn phải kiểm chứng:
 - Đối chiếu thời điểm của frame, timestamp và vùng overlay trên clip có FPS, độ phân giải, tỷ lệ khung hình và thời lượng khác nhau.
 - Đo độ ổn định theo từng loại codec/độ sáng/chuyển động và kiểm tra video có âm thanh, không âm thanh, khung đen hoặc biến thiên tốc độ khung hình.
-- Job video dài chưa có kho lưu trữ media riêng bền vững và worker hàng đợi độc lập; trường hợp tiến trình Render khởi động lại có thể khiến job đang xử lý không thể tiếp tục. Không quảng bá là xử lý liên tục hoặc không gián đoạn.
+- Hàng đợi hiện giới hạn một job hoạt động trên mỗi tài khoản bằng unique partial index trong PostgreSQL, tránh hai yêu cầu đồng thời vượt qua bước kiểm tra ứng dụng.
+- Job video dài chưa có kho lưu trữ media riêng bền vững và worker hàng đợi độc lập; dữ liệu video gốc và payload worker vẫn nằm trong RAM của tiến trình web. Khi Render khởi động lại, job đang chạy không thể tiếp tục và phải gửi lại. Không quảng bá là xử lý liên tục hoặc không gián đoạn.
 - Video được lấy mẫu khung hình, không phải phân tích mọi khung hình. Mức bao phủ phải được hiển thị rõ.
 - Chưa có phân tích audio độc lập; không kết luận giọng nói thật/giả chỉ từ timeline hình ảnh.
 
