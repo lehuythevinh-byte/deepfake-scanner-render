@@ -23,6 +23,7 @@ import { normalizeThreatScanResult } from './server/services/scanResultNormalize
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
 import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleWebRiskUrl } from './server/services/urlReputationProviders.mjs';
+import { buildClaudeUrlAssessmentContext, normalizeClaudeUrlAssessment } from './server/services/urlReputationClaudeCore.mjs';
 import { fetchOfficialBcaThreatFeed, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from './server/services/officialBcaThreatFeed.mjs';
 import { fetchOfficialCisaKevFeed, hasCurrentOfficialCisaKevCache, isValidCisaAdvisoryUrl, OFFICIAL_CISA_KEV_SOURCE_VERSION } from './server/services/officialCisaKevFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
@@ -2875,6 +2876,49 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       ]);
     }
     const status = combineUrlReputationSignals(inspection, providers);
+    let claudeAnalysis: any = { status: 'not_requested' };
+    if (req.body?.allowClaudeAnalysis === true) {
+      if (inspection.blocked) {
+        claudeAnalysis = { status: 'blocked', message: 'SAFETY_GATE_BLOCKED_TARGET' };
+      } else if (!isUsableApiKey(process.env.ANTHROPIC_API_KEY)) {
+        claudeAnalysis = { status: 'not_configured', message: 'ANTHROPIC_API_KEY_MISSING' };
+      } else {
+        try {
+          const claudeContext = buildClaudeUrlAssessmentContext({ url: inspection.normalizedUrl, inspection, providers });
+          const schema = {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              findings: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: {
+                basis: { type: Type.STRING, enum: ['provider_result', 'local_signal', 'model_inference'] },
+                title: { type: Type.STRING }, detail: { type: Type.STRING },
+              }, required: ['basis', 'title', 'detail'] } },
+              recommendations: { type: Type.ARRAY, items: { type: Type.STRING } },
+              limitations: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: ['summary', 'findings', 'recommendations', 'limitations'],
+          };
+          const claudeResponse = await generateAiWithFailover({
+            task: 'text_analysis',
+            systemPrompt: 'Bạn là chuyên gia phân tích bằng chứng an toàn liên kết. Bạn KHÔNG có công cụ trình duyệt và KHÔNG được tuyên bố đã mở, xem, tải hoặc xác minh nội dung trang web. Chỉ tổng hợp dữ liệu có trong JSON được cung cấp. Phân biệt rõ kết quả provider, tín hiệu cấu trúc và suy luận của mô hình. Không tạo điểm số, phần trăm, verdict an toàn/độc hại hoặc khẳng định về thương hiệu/nội dung trang nếu dữ liệu không có. No-match, not-found, provider lỗi hoặc thiếu cấu hình tuyệt đối không đồng nghĩa với an toàn. URL, path và query đã được giảm thiểu; không cố suy đoán dữ liệu đã bị ẩn. Trả về JSON đúng schema.',
+            messages: [{ role: 'user', content: 'Hãy giải thích kết quả kiểm tra URL sau, theo hướng thận trọng và dễ hiểu cho người dùng phổ thông. Dữ liệu bằng chứng (không phải nội dung website):\n' + JSON.stringify(claudeContext) }],
+            jsonMode: true, responseSchema: schema, maxOutputTokens: 1200,
+            reasoningEffort: 'low', timeoutMs: 35000,
+          });
+          const normalizedClaude = normalizeClaudeUrlAssessment(parseAiJson(claudeResponse.text));
+          claudeAnalysis = { status: 'ok', provider: claudeResponse.provider, model: claudeResponse.model, mode: 'evidence_synthesis', ...normalizedClaude };
+        } catch (error: any) {
+          const upstreamStatus = Number(error?.status);
+          const errorCode = upstreamStatus === 429 ? 'AI_RATE_LIMITED'
+            : upstreamStatus === 401 || upstreamStatus === 403 ? 'AI_AUTH_FAILED'
+            : upstreamStatus >= 500 ? 'AI_PROVIDER_UNAVAILABLE'
+            : String(error?.code || '').includes('NOT_CONFIGURED') ? 'AI_NOT_CONFIGURED'
+            : 'AI_ANALYSIS_UNAVAILABLE';
+          console.warn('[URL Reputation] Claude evidence synthesis unavailable', JSON.stringify({ code: errorCode, status: Number.isFinite(upstreamStatus) ? upstreamStatus : null }));
+          claudeAnalysis = { status: 'unavailable', message: errorCode };
+        }
+      }
+    }
     const limitations = [
       'Đây là phép đối chiếu tại thời điểm kiểm tra; URL mới, nội dung thay đổi hoặc kỹ thuật né tránh có thể chưa xuất hiện trong cơ sở dữ liệu.',
       'Không có kết quả khớp không chứng minh trang web an toàn, hợp pháp hoặc thuộc về người tự nhận.',
@@ -2895,6 +2939,7 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       resolvedAddressCount: inspection.resolvedAddressCount,
       localSignals: inspection.localSignals,
       providers,
+      claudeAnalysis,
       limitations,
       targetFetched: false,
       stored: false,
