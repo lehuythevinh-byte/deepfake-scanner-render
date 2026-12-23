@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateMediaBenchmark, MEDIA_BENCHMARK_CLASSES } from '../server/services/mediaBenchmarkCore.mjs';
+import { evaluateMediaBenchmark, MEDIA_BENCHMARK_CLASSES, wilsonInterval95 } from '../server/services/mediaBenchmarkCore.mjs';
 function row(id, expected = {}, predicted = {}, split = 'test') {
   return { id, split,
     expected: Object.fromEntries(MEDIA_BENCHMARK_CLASSES.map((key) => [key, expected[key] === undefined ? false : expected[key]])),
@@ -38,4 +38,29 @@ test('filters train/test split and rejects duplicate IDs or incomplete labels', 
 test('returns null rather than fabricated metrics when a denominator is empty', () => {
   const m = evaluateMediaBenchmark([row('negative')]).classes.composited;
   assert.equal(m.precision, null); assert.equal(m.recall, null); assert.equal(m.falsePositiveRate, 0); assert.equal(m.f1, null);
+});
+
+
+test('computes 95% Wilson confidence intervals for precision, recall and false-positive rate', () => {
+  const rows = [
+    row('a', { ai_generated: true }, { ai_generated: true }),
+    row('b', { ai_generated: true }, { ai_generated: false }),
+    row('c', {}, { ai_generated: true }),
+    row('d', {}, {}),
+  ];
+  const m = evaluateMediaBenchmark(rows).classes.ai_generated;
+  for (const key of ['precisionWilson95', 'recallWilson95', 'falsePositiveRateWilson95']) {
+    assert.equal(m[key].confidenceLevel, 0.95);
+    assert.ok(m[key].lower < 0.5);
+    assert.ok(m[key].upper > 0.5);
+    assert.ok(m[key].lower >= 0 && m[key].upper <= 1);
+  }
+});
+
+test('Wilson interval is stable for balanced 50/100 proportions and absent for empty denominators', () => {
+  const interval = wilsonInterval95(50, 100);
+  assert.ok(Math.abs(interval.lower - 0.4038) < 0.001);
+  assert.ok(Math.abs(interval.upper - 0.5962) < 0.001);
+  assert.equal(wilsonInterval95(0, 0), null);
+  assert.throws(() => wilsonInterval95(2, 1), /COUNTS_INVALID/);
 });

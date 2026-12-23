@@ -17,6 +17,29 @@ function validateRows(rows) {
   }
 }
 
+/**
+ * Wilson score interval for a binomial proportion.
+ * Returns null when the denominator is zero; no metric is fabricated.
+ */
+export function wilsonInterval95(successes, total) {
+  if (!Number.isInteger(successes) || !Number.isInteger(total)
+    || successes < 0 || total < 0 || successes > total) {
+    throw new TypeError('BENCHMARK_INTERVAL_COUNTS_INVALID');
+  }
+  if (total === 0) return null;
+  const z = 1.959963984540054;
+  const zSquared = z * z;
+  const proportion = successes / total;
+  const denominator = 1 + zSquared / total;
+  const center = (proportion + zSquared / (2 * total)) / denominator;
+  const margin = (z * Math.sqrt((proportion * (1 - proportion) + zSquared / (4 * total)) / total)) / denominator;
+  return {
+    confidenceLevel: 0.95,
+    lower: Math.max(0, center - margin),
+    upper: Math.min(1, center + margin),
+  };
+}
+
 /** Evaluates human-reviewed labels; null prediction means abstention, not a negative result. */
 export function evaluateMediaBenchmark(rows, options = {}) {
   validateRows(rows);
@@ -41,11 +64,16 @@ export function evaluateMediaBenchmark(rows, options = {}) {
       ? (2 * precision * recall) / (precision + recall) : precision === 0 && recall === 0 ? 0 : null;
     const negativeCount = stats.tn + stats.fp;
     const evaluated = stats.tp + stats.fp + stats.tn + stats.fn;
+    const precisionDenominator = stats.tp + stats.fp;
+    const recallDenominator = stats.tp + stats.fn;
     classes[key] = {
       ...stats, total: selected.length, evaluated,
       coverage: selected.length ? evaluated / selected.length : null,
       precision, recall, f1,
       falsePositiveRate: negativeCount ? stats.fp / negativeCount : null,
+      precisionWilson95: wilsonInterval95(stats.tp, precisionDenominator),
+      recallWilson95: wilsonInterval95(stats.tp, recallDenominator),
+      falsePositiveRateWilson95: wilsonInterval95(stats.fp, negativeCount),
     };
   }
   return {
