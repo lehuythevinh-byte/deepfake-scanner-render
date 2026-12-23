@@ -5,7 +5,7 @@ const inspection={hostname:'login.example.test',protocol:'https:',dnsStatus:'pub
 test('Claude context removes raw URL, query values and sensitive path identifiers',()=>{
  const context=buildClaudeUrlAssessmentContext({url:'https://login.example.test/reset-password/secretToken12345678901234567890?email=person%40example.com&next=%2Faccount&token=abcdef',inspection,providers:[{provider:'virustotal',status:'ok',verdict:'no_match',malicious:0,suspicious:0,totalScans:42}]});
  const serialized=JSON.stringify(context);assert.equal(serialized.includes('person@example.com'),false);assert.equal(serialized.includes('abcdef'),false);assert.equal(serialized.includes('secretToken12345678901234567890'),false);
- assert.deepEqual(context.queryParameterNames,['[REDACTED_KEY]','next','[REDACTED_KEY]']);assert.equal(context.pathPattern[1],'[REDACTED]');assert.equal(context.providerResults[0].verdict,'no_match');
+ assert.deepEqual(context.queryParameterNames,['[REDACTED_KEY]','next']);assert.equal(context.pathPattern[1],'[REDACTED]');assert.equal(context.providerResults[0].verdict,'no_match');
  assert.equal(context.explicitLimitations.some(item=>item.includes('No page was opened')),true);
 });
 test('Claude context sends only a bounded, structured provider summary',()=>{
