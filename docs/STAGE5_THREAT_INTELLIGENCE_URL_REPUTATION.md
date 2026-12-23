@@ -41,6 +41,7 @@ Body:
 - Provider chỉ chạy khi người dùng bật cả DNS lookup và consent gửi URL ra ngoài. Nếu DNS không xác nhận địa chỉ công khai, mọi provider bị bỏ qua.
 - VirusTotal dùng GET URL report với URL-safe Base64 không padding; tuyệt đối không gọi POST submit/scan hay rescan. API key không tự chứng minh quyền sử dụng: phải khai báo `VIRUSTOTAL_API_TIER=private` khi có license Private API cho use case thương mại, hoặc `public_noncommercial` khi dịch vụ thực sự phi thương mại. Nếu thiếu/khai báo sai tier, provider trả `not_licensed` và không gửi URL. VirusTotal cho biết IoC được query có thể được thêm vào dataset của họ; không dùng với URL riêng tư, reset-password, token hoặc PII.
 - Google Safe Browsing v5 đã được thay bằng Google Web Risk Lookup API: `GET https://webrisk.googleapis.com/v1/uris:search`, với `uri` và các `threatTypes` MALWARE, SOCIAL_ENGINEERING, UNWANTED_SOFTWARE. API nhận URL thô; chỉ truy vấn sau consent. Không cache hay lưu kết quả Web Risk. UI nêu attribution Google và advisory rằng dữ liệu có thể không đầy đủ/chính xác khi hiển thị cảnh báo.
+- Claude có thể được bật riêng bằng consent ở UI để tổng hợp kết quả DNS, tín hiệu cấu trúc và metadata provider. Claude không được mở URL, không nhận HTML/JavaScript, screenshot, cookie, credential hoặc giá trị query. Ứng dụng chỉ gửi hostname, mẫu path đã ẩn token/ID, tên query key đã lọc và kết quả provider đã rút gọn. Claude chỉ giải thích bằng chứng; không tạo verdict/score và không được ghi đè kết luận deterministic từ URL Reputation.
 - Google Web Risk là lựa chọn cho use case thương mại. Service Specific Terms yêu cầu attribution và notice về giới hạn độ chính xác khi hiển thị cảnh báo theo nguồn Google. Không tái phân phối raw threat-list data; hệ thống chỉ dùng phản hồi lookup tức thời để đưa ra cảnh báo cho URL đang được kiểm tra.
 - Không lưu URL, query string, kết quả gắn với tài khoản hay địa chỉ IP. Chỉ giữ kết quả trong phản hồi HTTP và bộ đếm rate-limit trong bộ nhớ.
 - `no_known_threats` chỉ xuất hiện khi tất cả provider được gọi đã phản hồi hợp lệ và không có match. Nếu ít nhất một provider trả lời nhưng provider khác không có license/key hoặc lỗi, trạng thái là `limited_coverage`. Cả hai trạng thái đều không chứng minh URL an toàn. `inconclusive` nghĩa là chưa có nguồn đủ dữ liệu.
@@ -54,6 +55,8 @@ Body:
 `VIRUSTOTAL_API_TIER=private` (use case thương mại có license Private API) hoặc `VIRUSTOTAL_API_TIER=public_noncommercial` (chỉ khi thực sự phi thương mại). Không đặt tier để tắt provider kể cả khi có key.
 
 `GOOGLE_WEB_RISK_API_KEY` — tùy chọn, dùng Google Web Risk Lookup API.
+
+Claude URL analysis dùng chung `ANTHROPIC_API_KEY`; không cần tạo một key Claude thứ hai. Bật riêng trong giao diện mới thực hiện gọi Claude.
 
 Thiếu key Web Risk và/hoặc VirusTotal tier hợp lệ thì provider tương ứng sẽ hiện trạng thái chưa cấu hình/chưa có license. Chưa có provider key, URL scanner vẫn làm kiểm tra cấu trúc và DNS đã được người dùng cho phép, nhưng không được hiển thị như kết quả reputation đã xác minh.
 
