@@ -56,3 +56,26 @@ test('normalizer rejects malformed link evidence and unsupported risk categories
   second.youthRisks.riskTypes = ['unknown-risk'];
   assert.throws(() => normalizeThreatScanResult(second, 'video_frame', [{ frameIndex: 0, timestampSeconds: 0 }]), /AI_RESPONSE_SCHEMA_INVALID/);
 });
+
+
+test('scenario labels are short Vietnamese explanations and never expose legacy internal codes', () => {
+  const input = validResult();
+  input.matchedScenarioCodes = [
+    'SCENARIO_6_OTP_THEFT',
+    'SCENARIO_2_VOICE_CLONE_MONEY',
+    'Tin nhắn thúc giục chuyển tiền',
+    'Tin nhắn thúc giục chuyển tiền',
+    'SCENARIO_999_INTERNAL_ONLY',
+    'OTP_THEFT_INTERNAL',
+  ];
+  const result = normalizeThreatScanResult(input, 'video_frame', [{ frameIndex: 0, timestampSeconds: 0 }]);
+  assert.deepEqual(result.matchedScenarioCodes, [
+    'Yêu cầu cung cấp mã OTP',
+    'Giả giọng người thân, đòi tiền',
+    'Tin nhắn thúc giục chuyển tiền',
+  ]);
+  for (const label of result.matchedScenarioCodes) {
+    assert.ok(!/^SCENARIO_/i.test(label));
+    assert.ok(label.split(/\s+/).length <= 10);
+  }
+});
