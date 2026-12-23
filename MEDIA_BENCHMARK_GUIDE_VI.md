@@ -42,6 +42,15 @@ npm run benchmark:media -- --input ./media-benchmark.jsonl --split test
 
 Mẫu số bằng 0 sẽ trả \`null\`, không dựng ra chỉ số 0%/100%.
 
+## Khoảng tin cậy 95%
+
+Benchmark hiện báo thêm khoảng tin cậy Wilson 95% cho **precision**, **recall** và **false-positive rate** ở từng lớp. Mỗi khoảng được tính từ số mẫu đúng/sai và mẫu số tương ứng; nếu mẫu số bằng 0, kết quả khoảng tin cậy là `null`.
+
+- Khoảng hẹp hơn thường cho thấy ước lượng ổn định hơn trong tập mẫu đó.
+- Khoảng rộng thường xuất hiện khi số mẫu nhỏ; không nên chỉ nhìn giá trị trung tâm.
+- F1 vẫn được báo như một chỉ số tóm tắt, chưa có khoảng tin cậy riêng trong công cụ hiện tại.
+- Khoảng tin cậy không sửa được thiên lệch lấy mẫu, nhãn sai hoặc tập test không đại diện.
+
 ## Quy trình tạo dữ liệu có trách nhiệm
 
 1. Chỉ dùng dữ liệu có quyền sử dụng hoặc dữ liệu công khai phù hợp; không thu thập ảnh riêng tư của học sinh.
