@@ -4996,12 +4996,17 @@ app.post('/api/video-jobs', authRequired, scanRateLimiter, async (req, res) => {
     await dbPool!.query('DELETE FROM media_analysis_jobs WHERE expires_at < NOW()');
     const id = randomBytes(16).toString('hex');
     const sampleCount = body.videoFrames.length;
-    await dbPool!.query(
+    const insertedJob = await dbPool!.query(
       `INSERT INTO media_analysis_jobs
        (id, user_id, status, progress, stage, duration_seconds, sampled_frame_count, processed_frame_count, expires_at)
-       VALUES ($1, $2, 'queued', 0, 'Đang chờ worker', $3, $4, 0, NOW() + INTERVAL '24 hours')`,
+       VALUES ($1, $2, 'queued', 0, 'Đang chờ worker', $3, $4, 0, NOW() + INTERVAL '24 hours')
+       ON CONFLICT (user_id) WHERE status IN ('queued', 'running') DO NOTHING
+       RETURNING id`,
       [id, user.id, duration, sampleCount],
     );
+    if (!insertedJob.rows[0]) {
+      return res.status(429).json({ error: 'VIDEO_JOB_ALREADY_ACTIVE', message: 'Tài khoản đang có một video được xử lý. Hãy chờ job đó hoàn tất.' });
+    }
     const safeBody = {
       scanMode: 'video_frame', mediaType: 'video',
       videoBase64: 'data:' + body.videoMimeType.toLowerCase() + ';base64,' + rawVideo,
