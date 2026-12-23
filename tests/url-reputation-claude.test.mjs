@@ -8,6 +8,16 @@ test('Claude context removes raw URL, query values and sensitive path identifier
  assert.deepEqual(context.queryParameterNames,['[REDACTED_KEY]','next']);assert.equal(context.pathPattern[1],'[REDACTED]');assert.equal(context.providerResults[0].verdict,'no_match');
  assert.equal(context.explicitLimitations.some(item=>item.includes('No page was opened')),true);
 });
+test('Claude context allowlists generic path labels and removes encoded identifiers',()=>{
+ const context=buildClaudeUrlAssessmentContext({
+  url:'https://login.example.test/login/users/john%40example.com/reset-password/7927c1ab90fe4e8a?campaign=spring',
+  inspection,
+ });
+ const serialized=JSON.stringify(context);
+ assert.equal(serialized.includes('john@example.com'),false);
+ assert.equal(serialized.includes('7927c1ab90fe4e8a'),false);
+ assert.deepEqual(context.pathPattern,['login','[REDACTED]','[REDACTED]','reset-password','[REDACTED]']);
+});
 test('Claude context sends only a bounded, structured provider summary',()=>{
  const context=buildClaudeUrlAssessmentContext({url:'https://example.test/login?campaign=spring',inspection,providers:Array.from({length:10},(_,index)=>({provider:'provider-'+index,status:'error',message:'PROVIDER_UNAVAILABLE'}))});
  assert.equal(context.providerResults.length,4);assert.deepEqual(context.queryParameterNames,['campaign']);

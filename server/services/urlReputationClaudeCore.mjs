@@ -1,12 +1,25 @@
 const MAX_TEXT=360;
 function cleanText(value,max=MAX_TEXT){return String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);}
+const SAFE_PATH_SEGMENTS = new Set([
+ 'login','log-in','signin','sign-in','signout','logout','register','signup','sign-up',
+ 'auth','oauth','sso','account','accounts','profile','profiles','password','reset','reset-password',
+ 'forgot-password','verify','verification','email-verification','otp','two-factor','2fa',
+ 'security','secure','payment','payments','pay','checkout','cart','wallet','bank','banking',
+ 'support','help','contact','home','index','dashboard','admin','api','download','upload',
+ 'file','files','document','documents','invoice','billing','update','confirm','callback',
+ 'redirect','consent','privacy','terms','status','public','portal','app','web','www','en','vi','vn'
+]);
 function redactPathSegment(segment,previousSegment=''){
- const value=String(segment||'');
+ let value=String(segment||'');
+ try { value=decodeURIComponent(value); } catch { return '[REDACTED]'; }
+ const normalized=value.normalize('NFKC').toLowerCase();
+ if(SAFE_PATH_SEGMENTS.has(normalized))return normalized;
  const sensitiveContext=/(?:token|access[_-]?token|refresh[_-]?token|auth|session|verify|verification|reset(?:[-_]password)?|password|otp|code|secret|key)/i.test(previousSegment);
- const opaque=value.length>=24&&/^[A-Za-z0-9._~-]+$/.test(value);
- const contactOrNumericId=value.length>=8&&/^(?:\+?\d|[\w.+-]+@)/.test(value);
- if(sensitiveContext||opaque||contactOrNumericId||/@/.test(value))return '[REDACTED]';
- return cleanText(value,64);
+ const emailOrPhone=/(?:^|[^\\w.+-])[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|^\\+?[0-9 ()-]{8,}$/i.test(normalized);
+ const opaque=normalized.length>=12&&/^[a-f0-9-]+$/i.test(normalized);
+ const longId=normalized.length>=8&&/^[a-z0-9._~-]+$/i.test(normalized);
+ if(sensitiveContext||emailOrPhone||opaque||longId||normalized.includes('@'))return '[REDACTED]';
+ return '[REDACTED]';
 }
 /**
  * Privacy-minimized context: raw URL and query values are never included.
