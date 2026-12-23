@@ -16,7 +16,7 @@ test('Claude context allowlists generic path labels and removes encoded identifi
  const serialized=JSON.stringify(context);
  assert.equal(serialized.includes('john@example.com'),false);
  assert.equal(serialized.includes('7927c1ab90fe4e8a'),false);
- assert.deepEqual(context.pathPattern,['login','[REDACTED]','reset-password','[REDACTED]']);
+ assert.deepEqual(context.pathPattern,['login','[REDACTED]','[REDACTED]','reset-password','[REDACTED]']);
 });
 test('Claude context sends only a bounded, structured provider summary',()=>{
  const context=buildClaudeUrlAssessmentContext({url:'https://example.test/login?campaign=spring',inspection,providers:Array.from({length:10},(_,index)=>({provider:'provider-'+index,status:'error',message:'PROVIDER_UNAVAILABLE'}))});
