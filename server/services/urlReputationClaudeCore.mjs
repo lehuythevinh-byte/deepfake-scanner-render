@@ -8,7 +8,10 @@ function redactPathSegment(segment,previousSegment=''){
  if(sensitiveContext||opaque||contactOrNumericId||/@/.test(value))return '[REDACTED]';
  return cleanText(value,64);
 }
-/** Privacy-minimized context: raw URL and query values are never included. */
+/**
+ * Privacy-minimized context: raw URL and query values are never included.
+ * @param {{url:string, inspection:any, providers?:any[]}} input
+ */
 export function buildClaudeUrlAssessmentContext({url,inspection,providers=[]}){
  const parsed=new URL(String(url));const segments=parsed.pathname.split('/').filter(Boolean).slice(0,12);
  const pathPattern=segments.map((segment,index)=>redactPathSegment(segment,index?segments[index-1]:''));
