@@ -38,6 +38,43 @@ function stringArrayAt(parent, key, path, maxItems = 30, maxLength = 1200) {
   return values.map((value) => value.trim().slice(0, maxLength));
 }
 
+
+const RISK_SCENARIO_LABELS = new Map([
+  ['SCENARIO_1_CELEB_SCAM', 'Giả danh người nổi tiếng'],
+  ['SCENARIO_2_VOICE_CLONE_MONEY', 'Giả giọng người thân, đòi tiền'],
+  ['SCENARIO_3_CLONE_CLASSMATE_TEACHER', 'Giả danh bạn bè hoặc giáo viên'],
+  ['SCENARIO_4_FAKE_PRIZE_FEE', 'Trúng thưởng giả, đòi đóng phí'],
+  ['SCENARIO_5_PHISHING_LOGIN_LINK', 'Liên kết giả, dụ đăng nhập'],
+  ['SCENARIO_6_OTP_THEFT', 'Yêu cầu cung cấp mã OTP'],
+  ['SCENARIO_7_SHOCKING_VIRAL_NEWS', 'Tin gây sốc, chưa có nguồn xác nhận'],
+  ['SCENARIO_8_CYBERBULLYING_BLACKMAIL', 'Đe dọa hoặc bắt nạt bằng hình ảnh'],
+  ['SCENARIO_9_DECEPTIVE_DEEPFAKE_ADS', 'Quảng cáo dùng hình ảnh giả mạo'],
+  ['SCENARIO_10_URGENCY_PRESSURE', 'Thúc ép hành động ngay lập tức'],
+]);
+
+/** Normalize old internal scenario IDs and free-form model labels for students. */
+export function normalizeRiskScenarioLabels(values) {
+  if (!Array.isArray(values)) return [];
+  const output = [];
+  const seen = new Set();
+  for (const value of values.slice(0, 30)) {
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    const code = trimmed.match(/^(SCENARIO_[A-Z0-9_]+)/i)?.[1]?.toUpperCase();
+    let label = code
+      ? (RISK_SCENARIO_LABELS.get(code) || '')
+      : trimmed.replace(/[_-]+/g, ' ').replace(/^\d+[.)\s-]+/, '').replace(/\s+/g, ' ').trim();
+    if (!label || (!code && /^[A-Z0-9_ .:-]+$/.test(label) && /[A-Z]/.test(label))) continue;
+    const words = label.split(/\s+/).filter(Boolean);
+    if (words.length > 10) label = words.slice(0, 10).join(' ');
+    if (label.length > 100) label = label.slice(0, 97).replace(/\s+\S*$/, '') + '…';
+    const key = label.toLocaleLowerCase('vi-VN');
+    if (!seen.has(key)) { seen.add(key); output.push(label); }
+    if (output.length >= 12) break;
+  }
+  return output;
+}
+
 export function normalizeThreatScanResult(input, expectedScanMode, videoFrameSamples = []) {
   if (!OBJECT(input)) throw invalid('root');
   if (input.scanMode !== expectedScanMode) throw invalid('scanMode');
@@ -91,7 +128,7 @@ export function normalizeThreatScanResult(input, expectedScanMode, videoFrameSam
     overallStatus,
     overallStatusLabel: stringAt(input, 'overallStatusLabel', 'root', 180),
     summary: stringAt(input, 'summary', 'root', 4000),
-    matchedScenarioCodes: stringArrayAt(input, 'matchedScenarioCodes', 'root', 30, 120),
+    matchedScenarioCodes: normalizeRiskScenarioLabels(stringArrayAt(input, 'matchedScenarioCodes', 'root', 30, 120)),
     imageAuthenticity: {
       status: enumAt(image, 'status', ALLOWED_IMAGE_STATUS, 'imageAuthenticity'),
       statusLabel: stringAt(image, 'statusLabel', 'imageAuthenticity', 180),
