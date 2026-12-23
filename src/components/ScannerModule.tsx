@@ -1698,8 +1698,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
                   )}
                   {(currentResult.matchedScenarioCodes?.length || 0) > 0 && (
                     <div>
-                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Kịch bản rủi ro liên quan</h4>
-                      <div className="mt-2 flex flex-wrap gap-1.5">{currentResult.matchedScenarioCodes.map((item, index) => <span key={index} className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[9px] text-slate-300">{item.replace(/^SCENARIO_[A-Z0-9_]+\s*[:—-]?\s*/i, '')}</span>)}</div>
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Những dấu hiệu đáng chú ý</h4>
+                      <div className="mt-2 flex flex-wrap gap-1.5">{currentResult.matchedScenarioCodes.map((item, index) => <span key={`${item}-${index}`} className="rounded-md border border-amber-300/20 bg-amber-300/[0.06] px-2 py-1 text-[10px] font-medium text-amber-100">{item}</span>)}</div>
+                      <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Các nhãn này chỉ mô tả dấu hiệu cần kiểm tra, không phải kết luận nội dung là giả hoặc lừa đảo.</p>
                     </div>
                   )}
                   {currentResult.scanMode === 'video_frame' && (
