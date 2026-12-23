@@ -120,7 +120,7 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
                 <span>Bảo vệ quyền riêng tư</span>
               </div>
               <p>
-                Website không lưu trữ dữ liệu cá nhân hay hình ảnh người dùng tải lên sau phiên phân tích. Không thu thập thông tin danh tính nhạy cảm.
+                Khi dùng tài khoản, lịch sử hoặc báo cáo, hệ thống lưu một số dữ liệu tài khoản, metadata lượt quét và tóm tắt kết quả. Một số chức năng gửi dữ liệu cần thiết tới nhà cung cấp phân tích bên ngoài; loại dữ liệu và nhà cung cấp tùy mô-đun. Không tải lên nội dung riêng tư hoặc dữ liệu nhạy cảm nếu không có quyền phù hợp.
               </p>
               <div className="pt-1 border-t border-slate-700/50 text-[10px] text-amber-300/90">
                 <strong>Giới hạn của AI:</strong> Kết quả AI chỉ mang tính tham khảo kỹ thuật, không thay thế việc kiểm chứng nguồn độc lập.
@@ -131,10 +131,8 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
 
         {/* Bottom copyright & attribution */}
         <div className="mt-8 pt-6 border-t border-[#172941] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
-          <p>© 2026 {siteConfig.siteName} — Nền tảng Nghiên cứu Khoa học Ứng dụng & Giáo dục An toàn Số.</p>
+          <p>© 2026 {siteConfig.siteName} — Công cụ hỗ trợ kiểm chứng nội dung và giáo dục an toàn số.</p>
           <div className="flex items-center gap-4 text-[10px]">
-            <span>Phiên bản v2.6.4-Production</span>
-            <span>·</span>
             <span>Hỗ trợ giáo dục THCS</span>
             <span>·</span>
             <button onClick={() => onTabChange('emergency')} className="text-[#CF5B65] hover:underline font-medium">

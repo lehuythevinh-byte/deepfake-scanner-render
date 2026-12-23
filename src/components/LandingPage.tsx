@@ -291,7 +291,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h3>
           </div>
           <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            Hệ thống sử dụng mô hình đa phương thức để phát hiện các tín hiệu bất thường trong ảnh, video và văn bản. Tuy nhiên:
+            Ảnh/video được phân tích bằng Claude và tín hiệu nhận diện của Sightengine khi các dịch vụ tương ứng sẵn sàng; tin nhắn và SafeBot sử dụng Claude. Mỗi mô-đun có nguồn bằng chứng và giới hạn riêng:
           </p>
           <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs text-slate-300">
             <li className="p-3 bg-[#0d1626] rounded-xl border border-slate-800">
@@ -370,7 +370,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Quy Tắc 4 Bước Xử Lý Khi Nghi Ngờ Deepfake & Lừa Đảo
               </h3>
               <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-                Được đúc kết từ khảo sát thực tế và nghiên cứu khoa học an toàn số trường học.
+                Quy trình gợi ý cho mục đích giáo dục và phòng ngừa. Hãy đối chiếu nguồn độc lập và tìm sự trợ giúp phù hợp với từng tình huống.
               </p>
             </div>
             <button
@@ -443,20 +443,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             Chính Sách Bảo Vệ Quyền Riêng Tư & An Toàn Dữ Liệu
           </h3>
           <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            Chúng tôi cam kết tôn trọng tuyệt đối quyền riêng tư của học sinh, phụ huynh và giáo viên:
+            Hệ thống áp dụng nguyên tắc giảm thiểu dữ liệu, nhưng không đồng nghĩa với ẩn danh tuyệt đối. Khi dùng tài khoản, lịch sử hoặc báo cáo, một số dữ liệu tài khoản, metadata và tóm tắt kết quả được lưu để cung cấp dịch vụ. Nội dung quét có thể được gửi tới nhà cung cấp tương ứng với chức năng bạn chủ động sử dụng:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs text-slate-400">
             <div className="p-3 bg-[#0d1626] rounded-xl border border-slate-800">
-              <strong className="text-slate-200 block mb-0.5">Không Lưu Ảnh Riêng Tư:</strong>
-              Các tệp tải lên chỉ xử lý tạm trong phiên quét và không lưu trữ trên máy chủ database.
+              <strong className="text-slate-200 block mb-0.5">Xử Lý Tệp Có Giới Hạn:</strong>
+              Ảnh/video được gửi tới dịch vụ phân tích đã cấu hình khi bạn chủ động quét. Lịch sử có thể lưu metadata và tóm tắt; không tải nội dung riêng tư hoặc tệp bạn không có quyền chia sẻ.
             </div>
             <div className="p-3 bg-[#0d1626] rounded-xl border border-slate-800">
-              <strong className="text-slate-200 block mb-0.5">Zero-SSRF An Toàn:</strong>
-              Máy chủ không bao giờ gửi yêu cầu HTTP trực tiếp đến các URL nguy hiểm mà người dùng kiểm tra.
+              <strong className="text-slate-200 block mb-0.5">Tra Cứu URL Có Kiểm Soát:</strong>
+              Ứng dụng không mở trang đích; URL có thể được gửi tới VirusTotal/Google Web Risk. Tránh quét link riêng tư, link reset mật khẩu hoặc có OTP/token.
             </div>
             <div className="p-3 bg-[#0d1626] rounded-xl border border-slate-800">
-              <strong className="text-slate-200 block mb-0.5">Bảo Mật Phiên HttpOnly:</strong>
-              Phiên đăng nhập được mã hóa và bảo vệ bằng cookie HttpOnly, không lưu token nhạy cảm trong localStorage.
+              <strong className="text-slate-200 block mb-0.5">Bảo Vệ Phiên Đăng Nhập:</strong>
+              Phiên đăng nhập dùng cookie HttpOnly; không lưu bearer token phiên trong localStorage. Hãy đăng xuất khi dùng thiết bị chung.
             </div>
           </div>
         </div>
