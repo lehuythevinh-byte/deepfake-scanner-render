@@ -376,7 +376,6 @@ export function buildDocumentForensicResult(input = {}) {
   const imagesAnalyzed = Number.isSafeInteger(resemble.imagesAnalyzed) ? resemble.imagesAnalyzed : null;
   const imagesFailed = Number.isSafeInteger(resemble.imagesFailed) ? resemble.imagesFailed : null;
   const skippedCount = Number.isSafeInteger(resemble.skippedCount) ? resemble.skippedCount : null;
-  const hasCoverageCounters = [pageCount, pagesScanned, pagesNotScanned, pagesMissing, imagesFound, imagesAnalyzed, imagesFailed, skippedCount].some((value) => value !== null);
   const selectionIsPartial = resemble.allPagesSelected === false;
   const pageCoverageIsPartial = pageCount !== null && pagesScanned !== null && pagesScanned < pageCount
     && resemble.pagesSelected == null && pagesNotScanned === 0 && pagesMissing === 0;
@@ -387,9 +386,14 @@ export function buildDocumentForensicResult(input = {}) {
     || (imagesFailed !== null && imagesFailed > 0)
     || imageCoverageIsPartial
     || (skippedCount !== null && skippedCount > 0);
+  const pageCoverageKnown = pageCount !== null && pagesScanned !== null;
+  const imageCoverageKnown = (imagesFound === null && imagesAnalyzed === null)
+    || (imagesFound !== null && imagesAnalyzed !== null);
+  const skipCoverageKnown = imagesFailed !== null || skippedCount !== null;
+  const coverageCountersKnown = pageCoverageKnown && imageCoverageKnown && skipCoverageKnown;
   const coverageStatus = resemble.status !== 'completed' ? 'unavailable'
     : hasIncompleteCoverage ? 'partial'
-      : hasCoverageCounters ? 'complete' : 'unknown';
+      : coverageCountersKnown ? 'complete' : 'unknown';
   const coverageLabel = coverageStatus === 'complete' ? 'Độ phủ theo dữ liệu provider: đầy đủ trong phạm vi đã chọn'
     : coverageStatus === 'partial' ? 'Độ phủ chưa đầy đủ; có trang/ảnh bị bỏ qua hoặc chưa được phân tích'
       : coverageStatus === 'unknown' ? 'Provider chưa cung cấp đủ số liệu để xác định độ phủ'
