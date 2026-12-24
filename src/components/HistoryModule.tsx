@@ -256,6 +256,10 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
         return 'Tin nhắn lừa đảo';
       case 'link_scan':
         return 'Quét liên kết';
+      case 'audio':
+        return 'Âm thanh';
+      case 'document':
+        return 'Tài liệu PDF';
       default:
         return mode;
     }
