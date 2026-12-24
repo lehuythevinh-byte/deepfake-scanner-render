@@ -163,6 +163,10 @@ function safeLabel(value) {
   const label = String(value || '').trim().toLowerCase();
   return ['fake', 'real', 'uncertain'].includes(label) ? label : 'unknown';
 }
+function safeSourceTracingLabel(value) {
+  const label = String(value || '').trim().toLowerCase();
+  return ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'unknown'].includes(label) ? label : null;
+}
 
 export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) {
   const status = ['completed', 'failed', 'processing'].includes(item?.status) ? item.status : 'unknown';
@@ -181,7 +185,7 @@ export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) 
   })).filter((chunk) => chunk.score !== null);
   const c2paState = ['Valid', 'NotPresent', 'Unavailable'].includes(item?.c2pa_manifest?.validation_state)
     ? item.c2pa_manifest.validation_state : 'unknown';
-  const sourceLabel = safeLabel(item?.audio_source_tracing?.label);
+  const sourceLabel = safeSourceTracingLabel(item?.audio_source_tracing?.label);
   return {
     status,
     verdict: label,
@@ -190,7 +194,7 @@ export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) 
     durationSeconds: duration !== null && duration >= 0 && duration <= 86400 ? duration : null,
     chunks,
     c2pa: { validationState: c2paState },
-    sourceTracing: sourceLabel === 'unknown' ? null : sourceLabel,
+    sourceTracing: sourceLabel,
     watermark: item?.watermark?.metrics && typeof item.watermark.metrics === 'object'
       ? {
           status: ['completed', 'failed', 'processing'].includes(item.watermark.status) ? item.watermark.status : 'unknown',
@@ -309,23 +313,34 @@ export function buildDocumentForensicResult(input = {}) {
   const claude = input.claude && typeof input.claude === 'object' ? input.claude : {};
   const localSignals = Array.isArray(structural.signals) ? structural.signals.slice(0, 12) : [];
   const imageFakeCount = Number.isSafeInteger(resemble.fakeCount) && resemble.fakeCount > 0 ? resemble.fakeCount : 0;
-  const highStructural = localSignals.some((signal) => signal?.severity === 'high');
-  const suspicious = imageFakeCount > 0 || highStructural;
+  const claudeRisk = ['high', 'medium', 'low', 'unknown'].includes(claude.assessment?.riskLevel)
+    ? claude.assessment.riskLevel : 'unknown';
+  // A PDF structure cue (JavaScript, revisions, hidden text, attachments) is not
+  // proof of manipulation. Only the embedded-image detector's explicit fake
+  // label is a machine-originated suspicious signal in this version.
+  const suspicious = resemble.status === 'completed' && imageFakeCount > 0;
+  const needsReview = suspicious || localSignals.length > 0 || ['high', 'medium'].includes(claudeRisk);
   const coverage = [
     resemble.status === 'completed' ? 'resemble_pdf_images' : null,
     claude.status === 'completed' ? 'claude_pdf_content_review' : null,
     structural.valid === true ? 'local_pdf_structure' : null,
   ].filter(Boolean);
   const summary = suspicious
-    ? 'Có tín hiệu cần kiểm tra trong cấu trúc PDF hoặc hình ảnh nhúng. Tín hiệu chưa thay thế việc xác thực đơn vị phát hành và chữ ký số.'
-    : 'Đã hoàn tất các lớp kiểm tra có sẵn; không có đủ cơ sở để xác nhận tài liệu là thật hoặc an toàn.';
+    ? 'Detector phát hiện hình ảnh nhúng có nhãn fake. Cần đối chiếu trang gốc và nguồn phát hành; đây chưa phải bằng chứng toàn bộ PDF bị làm giả.'
+    : needsReview
+      ? 'Có một số tín hiệu cấu trúc hoặc nội dung cần kiểm chứng. Những tín hiệu này có thể xuất hiện trong PDF hợp lệ và không tự chứng minh tài liệu bị làm giả.'
+      : 'Chưa ghi nhận tín hiệu nổi bật trong các lớp đã chạy; vẫn chưa đủ căn cứ xác nhận tài liệu là thật hoặc do đúng tổ chức phát hành.';
+  const status = suspicious ? 'suspicious' : 'inconclusive';
   return {
     reportId: String(input.reportId || ''),
     scanMode: 'document',
-    overallStatus: suspicious ? 'suspicious' : 'inconclusive',
-    overallStatusLabel: suspicious ? 'Có tín hiệu tài liệu cần xác minh' : 'Chưa đủ căn cứ xác thực tài liệu',
+    overallStatus: status,
+    overallStatusLabel: suspicious ? 'Có tín hiệu hình ảnh nhúng cần xác minh'
+      : needsReview ? 'Có tín hiệu cần kiểm tra thêm'
+        : 'Chưa đủ căn cứ xác thực tài liệu',
     summary,
-    evidenceCoverage: coverage.length >= 3 ? 'two_engine_review' : coverage.length ? 'partial_review' : 'insufficient',
+    evidenceCoverage: resemble.status === 'completed' && claude.status === 'completed'
+      ? 'two_engine_review' : coverage.length ? 'partial_review' : 'insufficient',
     documentEvidence: {
       structure: {
         valid: structural.valid === true,
@@ -351,16 +366,29 @@ export function buildDocumentForensicResult(input = {}) {
         fakeCount: Number.isSafeInteger(resemble.fakeCount) ? resemble.fakeCount : null,
         uncertainCount: Number.isSafeInteger(resemble.uncertainCount) ? resemble.uncertainCount : null,
         realCount: Number.isSafeInteger(resemble.realCount) ? resemble.realCount : null,
-        images: Array.isArray(resemble.images) ? resemble.images.slice(0, 25) : [],
+        images: Array.isArray(resemble.images) ? resemble.images.slice(0, 25).map((image) => ({
+          page: Number.isInteger(image?.page) ? image.page : null,
+          index: Number.isInteger(image?.index) ? image.index : null,
+          label: safeLabel(image?.label),
+          score: score(image?.score),
+          status: ['completed', 'failed', 'processing', 'unknown'].includes(image?.status) ? image.status : 'unknown',
+        })) : [],
       },
       claude: {
         status: ['completed', 'failed', 'not_configured'].includes(claude.status) ? claude.status : 'unavailable',
         model: typeof claude.model === 'string' ? claude.model.slice(0, 120) : null,
         documentType: redactSensitiveText(claude.assessment?.documentType, 100),
         summary: redactSensitiveText(claude.assessment?.summary, 900),
-        riskLevel: ['high', 'medium', 'low', 'unknown'].includes(claude.assessment?.riskLevel) ? claude.assessment.riskLevel : 'unknown',
-        observations: Array.isArray(claude.assessment?.observations) ? claude.assessment.observations.slice(0, 12) : [],
-        verificationChecks: Array.isArray(claude.assessment?.verificationChecks) ? claude.assessment.verificationChecks.slice(0, 10) : [],
+        riskLevel: claudeRisk,
+        observations: Array.isArray(claude.assessment?.observations) ? claude.assessment.observations.slice(0, 12).map((observation) => ({
+          category: redactSensitiveText(observation?.category, 80),
+          severity: ['high', 'medium', 'low'].includes(observation?.severity) ? observation.severity : 'low',
+          description: redactSensitiveText(observation?.description, 360),
+          page: Number.isInteger(observation?.page) ? observation.page : null,
+          needsExternalVerification: observation?.needsExternalVerification !== false,
+        })) : [],
+        verificationChecks: Array.isArray(claude.assessment?.verificationChecks)
+          ? claude.assessment.verificationChecks.slice(0, 10).map((value) => redactSensitiveText(value, 180)).filter(Boolean) : [],
         extractedTextStored: false,
       },
     },
