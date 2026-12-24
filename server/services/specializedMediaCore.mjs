@@ -165,7 +165,7 @@ function safeLabel(value) {
 }
 function safeSourceTracingLabel(value) {
   const label = String(value || '').trim().toLowerCase();
-  return ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'unknown'].includes(label) ? label : null;
+  return ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'real', 'unknown'].includes(label) ? label : null;
 }
 
 export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) {
@@ -173,16 +173,16 @@ export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) 
   const metrics = item?.metrics && typeof item.metrics === 'object' && !Array.isArray(item.metrics) ? item.metrics : {};
   const label = safeLabel(metrics.label);
   const scores = Array.isArray(metrics.score) ? metrics.score.slice(0, 60).map(score) : [];
-  const duration = providerNumber(item?.duration);
+  const rawDuration = providerNumber(item?.duration);
+  const duration = rawDuration !== null && rawDuration >= 0 && rawDuration <= 86400 ? rawDuration : null;
   const frameLength = Number.isFinite(frameLengthSeconds) && frameLengthSeconds >= 1 && frameLengthSeconds <= 4 ? frameLengthSeconds : 4;
-  const chunks = scores.map((value, index) => ({
-    index,
-    startSeconds: Number((index * frameLength).toFixed(2)),
-    endSeconds: duration !== null && duration >= 0
+  const chunks = scores.map((value, index) => {
+    const startSeconds = Number((index * frameLength).toFixed(2));
+    const endSeconds = duration !== null
       ? Number(Math.min(duration, (index + 1) * frameLength).toFixed(2))
-      : Number(((index + 1) * frameLength).toFixed(2)),
-    score: value,
-  })).filter((chunk) => chunk.score !== null);
+      : Number(((index + 1) * frameLength).toFixed(2));
+    return { index, startSeconds, endSeconds, score: value };
+  }).filter((chunk) => chunk.score !== null && chunk.endSeconds > chunk.startSeconds);
   const c2paState = ['Valid', 'NotPresent', 'Unavailable'].includes(item?.c2pa_manifest?.validation_state)
     ? item.c2pa_manifest.validation_state : 'unknown';
   const sourceLabel = safeSourceTracingLabel(item?.audio_source_tracing?.label);
@@ -204,9 +204,36 @@ export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) 
   };
 }
 
+function parseSelectedPdfPages(value, pageCount) {
+  if (typeof value !== 'string' || !/^[0-9,\\s-]{1,120}$/.test(value) || !value.trim()) {
+    return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
+  }
+  const selected = new Set();
+  for (const token of value.split(',')) {
+    const part = token.trim();
+    const range = part.match(/^(\\d{1,4})(?:-(\\d{1,4}))?$/);
+    if (!range) return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
+    const first = Number(range[1]);
+    const last = Number(range[2] || range[1]);
+    if (first < 1 || last < first || last > 5000 || (pageCount !== null && last > pageCount)) {
+      return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
+    }
+    for (let page = first; page <= last; page += 1) selected.add(page);
+    if (selected.size > 5000) return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
+  }
+  return {
+    pagesSelected: value.trim().slice(0, 120),
+    pagesSelectedCount: selected.size,
+    allPagesSelected: pageCount === null ? null : selected.size === pageCount,
+  };
+}
+
 export function normalizeResemblePdfResult(item = {}) {
   const status = ['completed', 'failed', 'processing'].includes(item?.status) ? item.status : 'unknown';
   const document = item?.document && typeof item.document === 'object' && !Array.isArray(item.document) ? item.document : {};
+  const safeCount = (value) => Number.isSafeInteger(value) && value >= 0 ? Math.min(5000, value) : null;
+  const pageCount = safeCount(document.page_count);
+  const selection = parseSelectedPdfPages(document.pages_selected, pageCount);
   const images = Array.isArray(document.images) ? document.images.slice(0, 25).map((image, index) => ({
     page: Number.isInteger(image?.page) && image.page >= 1 && image.page <= 5000 ? image.page : null,
     index: Number.isInteger(image?.index) && image.index >= 1 && image.index <= 5000 ? image.index : index + 1,
@@ -214,17 +241,30 @@ export function normalizeResemblePdfResult(item = {}) {
     score: score(image?.score),
     status: ['completed', 'failed', 'processing'].includes(image?.status) ? image.status : 'unknown',
   })) : [];
-  const safeCount = (value) => Number.isSafeInteger(value) && value >= 0 ? Math.min(5000, value) : null;
+  const declaredFakeCount = safeCount(document.fake_count);
+  const imageFakeCount = images.filter((image) => image.status === 'completed' && image.label === 'fake').length;
+  const fakeCount = declaredFakeCount === null
+    ? (images.length ? imageFakeCount : null)
+    : Math.max(declaredFakeCount, imageFakeCount);
+  const skipped = Array.isArray(document.skipped) ? document.skipped.slice(0, 100).map((entry) => ({
+    page: Number.isInteger(entry?.page) && entry.page >= 1 && entry.page <= 5000 ? entry.page : null,
+    index: Number.isInteger(entry?.index) && entry.index >= 1 && entry.index <= 5000 ? entry.index : null,
+    reason: typeof entry?.reason === 'string' && /^[a-z0-9_-]{1,40}$/i.test(entry.reason) ? entry.reason : 'unknown',
+  })) : [];
   return {
     status,
-    pageCount: safeCount(document.page_count),
-    pagesSelected: typeof document.pages_selected === 'string' && /^[0-9,\\s-]{1,120}$/.test(document.pages_selected) ? document.pages_selected : null,
+    documentState: ['pending', 'processing', 'completed', 'failed', 'partial'].includes(document.state) ? document.state : 'unknown',
+    pageCount,
+    ...selection,
     pagesScanned: safeCount(document.pages_scanned),
     pagesNotScanned: safeCount(document.pages_not_scanned),
+    pagesMissing: safeCount(document.pages_missing),
     imagesFound: safeCount(document.images_found),
     imagesAnalyzed: safeCount(document.images_analyzed),
     imagesFailed: safeCount(document.images_failed),
-    fakeCount: safeCount(document.fake_count),
+    skippedCount: safeCount(document.skipped_count) ?? (Array.isArray(document.skipped) ? document.skipped.length : null),
+    skipped,
+    fakeCount,
     uncertainCount: safeCount(document.uncertain_count),
     realCount: safeCount(document.real_count),
     images,
@@ -312,12 +352,14 @@ export function buildDocumentForensicResult(input = {}) {
   const resemble = input.resemble && typeof input.resemble === 'object' ? input.resemble : {};
   const claude = input.claude && typeof input.claude === 'object' ? input.claude : {};
   const localSignals = Array.isArray(structural.signals) ? structural.signals.slice(0, 12) : [];
-  const imageFakeCount = Number.isSafeInteger(resemble.fakeCount) && resemble.fakeCount > 0 ? resemble.fakeCount : 0;
+  const normalizedImages = Array.isArray(resemble.images) ? resemble.images.slice(0, 25) : [];
+  const imageFakeCountFromRows = normalizedImages.filter((image) => image?.status === 'completed' && safeLabel(image?.label) === 'fake').length;
+  const reportedFakeCount = Number.isSafeInteger(resemble.fakeCount) && resemble.fakeCount >= 0 ? resemble.fakeCount : null;
+  // Reconcile the summary count with completed per-image labels. A mismatch must
+  // never erase a concrete per-image fake finding from the final conclusion.
+  const imageFakeCount = Math.max(reportedFakeCount || 0, imageFakeCountFromRows);
   const claudeRisk = ['high', 'medium', 'low', 'unknown'].includes(claude.assessment?.riskLevel)
     ? claude.assessment.riskLevel : 'unknown';
-  // A PDF structure cue (JavaScript, revisions, hidden text, attachments) is not
-  // proof of manipulation. Only the embedded-image detector's explicit fake
-  // label is a machine-originated suspicious signal in this version.
   const suspicious = resemble.status === 'completed' && imageFakeCount > 0;
   const needsReview = suspicious || localSignals.length > 0 || ['high', 'medium'].includes(claudeRisk);
   const coverage = [
@@ -325,12 +367,42 @@ export function buildDocumentForensicResult(input = {}) {
     claude.status === 'completed' ? 'claude_pdf_content_review' : null,
     structural.valid === true ? 'local_pdf_structure' : null,
   ].filter(Boolean);
+
+  const pageCount = Number.isSafeInteger(resemble.pageCount) ? resemble.pageCount : null;
+  const pagesScanned = Number.isSafeInteger(resemble.pagesScanned) ? resemble.pagesScanned : null;
+  const pagesNotScanned = Number.isSafeInteger(resemble.pagesNotScanned) ? resemble.pagesNotScanned : null;
+  const pagesMissing = Number.isSafeInteger(resemble.pagesMissing) ? resemble.pagesMissing : null;
+  const imagesFound = Number.isSafeInteger(resemble.imagesFound) ? resemble.imagesFound : null;
+  const imagesAnalyzed = Number.isSafeInteger(resemble.imagesAnalyzed) ? resemble.imagesAnalyzed : null;
+  const imagesFailed = Number.isSafeInteger(resemble.imagesFailed) ? resemble.imagesFailed : null;
+  const skippedCount = Number.isSafeInteger(resemble.skippedCount) ? resemble.skippedCount : null;
+  const hasCoverageCounters = [pageCount, pagesScanned, pagesNotScanned, pagesMissing, imagesFound, imagesAnalyzed, imagesFailed, skippedCount].some((value) => value !== null);
+  const selectionIsPartial = resemble.allPagesSelected === false;
+  const pageCoverageIsPartial = pageCount !== null && pagesScanned !== null && pagesScanned < pageCount
+    && resemble.pagesSelected == null && pagesNotScanned === 0 && pagesMissing === 0;
+  const imageCoverageIsPartial = imagesFound !== null && imagesAnalyzed !== null && imagesAnalyzed < imagesFound
+    && (skippedCount === null || skippedCount > 0);
+  const hasIncompleteCoverage = selectionIsPartial || pageCoverageIsPartial
+    || (pagesNotScanned !== null && pagesNotScanned > 0)
+    || (pagesMissing !== null && pagesMissing > 0)
+    || (imagesFailed !== null && imagesFailed > 0)
+    || imageCoverageIsPartial
+    || (skippedCount !== null && skippedCount > 0);
+  const coverageStatus = resemble.status !== 'completed' ? 'unavailable'
+    : hasIncompleteCoverage ? 'partial'
+      : hasCoverageCounters ? 'complete' : 'unknown';
+  const coverageLabel = coverageStatus === 'complete' ? 'Độ phủ theo dữ liệu provider: đầy đủ trong phạm vi đã chọn'
+    : coverageStatus === 'partial' ? 'Độ phủ chưa đầy đủ; có trang/ảnh bị bỏ qua hoặc chưa được phân tích'
+      : coverageStatus === 'unknown' ? 'Provider chưa cung cấp đủ số liệu để xác định độ phủ'
+        : 'Detector ảnh nhúng chưa hoàn thành';
+
   const summary = suspicious
-    ? 'Detector phát hiện hình ảnh nhúng có nhãn fake. Cần đối chiếu trang gốc và nguồn phát hành; đây chưa phải bằng chứng toàn bộ PDF bị làm giả.'
+    ? 'Detector phát hiện hình ảnh nhúng có nhãn fake. Hãy đối chiếu ảnh trên trang gốc và nguồn phát hành; đây chưa phải bằng chứng toàn bộ PDF bị làm giả.'
     : needsReview
-      ? 'Có một số tín hiệu cấu trúc hoặc nội dung cần kiểm chứng. Những tín hiệu này có thể xuất hiện trong PDF hợp lệ và không tự chứng minh tài liệu bị làm giả.'
+      ? 'Có tín hiệu cấu trúc hoặc nội dung cần kiểm chứng. Những tín hiệu này có thể xuất hiện trong PDF hợp lệ và không tự chứng minh tài liệu bị làm giả.'
       : 'Chưa ghi nhận tín hiệu nổi bật trong các lớp đã chạy; vẫn chưa đủ căn cứ xác nhận tài liệu là thật hoặc do đúng tổ chức phát hành.';
   const status = suspicious ? 'suspicious' : 'inconclusive';
+  const twoEnginesCompleted = resemble.status === 'completed' && claude.status === 'completed';
   return {
     reportId: String(input.reportId || ''),
     scanMode: 'document',
@@ -339,9 +411,29 @@ export function buildDocumentForensicResult(input = {}) {
       : needsReview ? 'Có tín hiệu cần kiểm tra thêm'
         : 'Chưa đủ căn cứ xác thực tài liệu',
     summary,
-    evidenceCoverage: resemble.status === 'completed' && claude.status === 'completed'
-      ? 'two_engine_review' : coverage.length ? 'partial_review' : 'insufficient',
+    evidenceCoverage: twoEnginesCompleted
+      ? coverageStatus === 'complete' ? 'two_engine_review' : 'two_engine_partial_scope'
+      : coverage.length ? 'partial_review' : 'insufficient',
     documentEvidence: {
+      coverage: {
+        status: coverageStatus,
+        label: coverageLabel,
+        pageCount,
+        pagesSelected: typeof resemble.pagesSelected === 'string' ? resemble.pagesSelected : null,
+        pagesSelectedCount: Number.isSafeInteger(resemble.pagesSelectedCount) ? resemble.pagesSelectedCount : null,
+        pagesScanned,
+        pagesNotScanned,
+        pagesMissing,
+        imagesFound,
+        imagesAnalyzed,
+        imagesFailed,
+        skippedCount,
+        skipped: Array.isArray(resemble.skipped) ? resemble.skipped.slice(0, 100).map((entry) => ({
+          page: Number.isInteger(entry?.page) ? entry.page : null,
+          index: Number.isInteger(entry?.index) ? entry.index : null,
+          reason: typeof entry?.reason === 'string' ? entry.reason.slice(0, 40) : 'unknown',
+        })) : [],
+      },
       structure: {
         valid: structural.valid === true,
         code: typeof structural.code === 'string' ? structural.code : null,
@@ -359,20 +451,27 @@ export function buildDocumentForensicResult(input = {}) {
       },
       resemble: {
         status: ['completed', 'failed', 'processing', 'not_configured', 'unavailable'].includes(resemble.status) ? resemble.status : 'unavailable',
-        pageCount: Number.isSafeInteger(resemble.pageCount) ? resemble.pageCount : null,
-        pagesScanned: Number.isSafeInteger(resemble.pagesScanned) ? resemble.pagesScanned : null,
-        pagesNotScanned: Number.isSafeInteger(resemble.pagesNotScanned) ? resemble.pagesNotScanned : null,
-        imagesAnalyzed: Number.isSafeInteger(resemble.imagesAnalyzed) ? resemble.imagesAnalyzed : null,
-        fakeCount: Number.isSafeInteger(resemble.fakeCount) ? resemble.fakeCount : null,
+        documentState: typeof resemble.documentState === 'string' ? resemble.documentState.slice(0, 24) : 'unknown',
+        pageCount,
+        pagesSelected: typeof resemble.pagesSelected === 'string' ? resemble.pagesSelected : null,
+        pagesScanned,
+        pagesNotScanned,
+        pagesMissing,
+        imagesFound,
+        imagesAnalyzed,
+        imagesFailed,
+        skippedCount,
+        skipped: Array.isArray(resemble.skipped) ? resemble.skipped.slice(0, 100) : [],
+        fakeCount: reportedFakeCount === null ? (imageFakeCountFromRows || null) : Math.max(reportedFakeCount, imageFakeCountFromRows),
         uncertainCount: Number.isSafeInteger(resemble.uncertainCount) ? resemble.uncertainCount : null,
         realCount: Number.isSafeInteger(resemble.realCount) ? resemble.realCount : null,
-        images: Array.isArray(resemble.images) ? resemble.images.slice(0, 25).map((image) => ({
+        images: normalizedImages.map((image) => ({
           page: Number.isInteger(image?.page) ? image.page : null,
           index: Number.isInteger(image?.index) ? image.index : null,
           label: safeLabel(image?.label),
           score: score(image?.score),
           status: ['completed', 'failed', 'processing', 'unknown'].includes(image?.status) ? image.status : 'unknown',
-        })) : [],
+        })),
       },
       claude: {
         status: ['completed', 'failed', 'not_configured'].includes(claude.status) ? claude.status : 'unavailable',
@@ -394,6 +493,7 @@ export function buildDocumentForensicResult(input = {}) {
     },
     limitations: [
       'Resemble Detect trên PDF phân tích các hình ảnh đủ điều kiện được nhúng trong tài liệu; không thay thế kiểm tra mọi lớp chữ/vector.',
+      'PDF có thể có trang không được chọn, ảnh trùng, ảnh quá nhỏ hoặc ảnh lỗi; cần đọc các số liệu độ phủ trước khi hiểu nhãn detector.',
       'Claude đọc nội dung và tìm mâu thuẫn có thể quan sát, không xác thực chữ ký số hoặc cơ sở dữ liệu của đơn vị phát hành.',
       'Marker chữ ký PDF chỉ được phát hiện theo cấu trúc; chưa xác minh mật mã, chứng thư hoặc chuỗi tin cậy.',
       'Không có kết quả âm tính nào chứng minh tài liệu chính thức, người phát hành hoặc thông tin trong tài liệu là thật.',
@@ -406,3 +506,4 @@ export function buildDocumentForensicResult(input = {}) {
     ],
   };
 }
+
