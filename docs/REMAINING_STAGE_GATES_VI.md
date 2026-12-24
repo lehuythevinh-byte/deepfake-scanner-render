@@ -2,6 +2,17 @@
 
 Cập nhật: 24/12/2026. Tài liệu này tách mã đã được triển khai khỏi hành vi chưa được kiểm chứng trong môi trường thực tế. Không coi CI xanh hoặc API health trả trạng thái ok là bằng chứng về độ chính xác giám định hay kiểm thử người dùng đầu-cuối.
 
+## Rà soát thuật toán và gia cố mã ngày 24/12/2026
+
+Các sửa đổi mã đã được đưa vào nhánh kiểm thử riêng (chưa được coi là production cho tới khi CI và deploy hoàn tất):
+
+- SafeBot: hủy request đang chờ và bỏ qua phản hồi cũ khi người dùng đổi báo cáo, xóa phiên hoặc rời trang; tránh câu trả lời của báo cáo cũ xuất hiện trong phiên mới.
+- URL reputation: chỉ hiển thị `no_known_threats` khi cả VirusTotal và Google Web Risk đều trả lời thành công, mỗi provider đúng một kết quả `no_match`; một nguồn đơn lẻ, `not_found`, lỗi, thiếu key, sai provider hoặc verdict bất thường đều không được hiểu là phủ định đầy đủ.
+- Chia sẻ báo cáo: tạo trước URL/QR và kiểm tra giới hạn QR trước khi ghi token vào DB; lỗi QR phải rollback transaction thay vì để lại liên kết hoạt động nhưng người dùng không nhận được URL.
+- Video timeline: chỉ chấp nhận score JSON kiểu number trong [0,1], timestamp kiểu number trong [0,600], trạng thái provider allowlist và số operation nguyên không âm; dựng các đoạn nghi vấn theo thứ tự timestamp nhưng giữ nguyên frameIndex gốc.
+
+Các sửa đổi trên là gia cố theo lỗi logic có thể tái hiện và có kiểm thử hồi quy; không chứng minh ứng dụng không còn lỗi. Những bước phụ thuộc hai tài khoản, camera điện thoại, trình duyệt, API key/giấy phép thật vẫn phải nghiệm thu riêng.
+
 ## Đợt 1 — Nền tảng phân tích và bằng chứng
 
 Đã có trong mã nguồn: luồng phân tích ảnh/tin nhắn, chuẩn hóa kết quả, dấu vết nguồn và các trường giới hạn của AI.
