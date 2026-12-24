@@ -135,6 +135,7 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
   const safeBot = buildSafeBotReportContext(audio);
   assert.equal(safeBot.audioEvidence.verdict, 'fake');
   assert.equal(safeBot.audioEvidence.chunks[0].score, 0.9);
-  assert.equal(safeBot.documentEvidence.coverage.status, 'partial');
-  assert.equal(safeBot.documentEvidence.resemble.imagesAnalyzed, 2);
+  const documentSafeBot = buildSafeBotReportContext(safe);
+  assert.equal(documentSafeBot.documentEvidence.coverage.status, 'partial');
+  assert.equal(documentSafeBot.documentEvidence.resemble.imagesAnalyzed, 2);
 });
