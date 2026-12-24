@@ -2002,6 +2002,10 @@ app.post('/api/reports/:reportId/shares', sameOriginOnly, reportShareCreateLimit
     const digest = calculateReportDigest(snapshot);
     const token = randomBytes(32).toString('base64url');
     if (!isShareTokenFormatValid(token)) throw new Error('SHARE_TOKEN_GENERATION_FAILED');
+    // Validate QR capacity before persisting a bearer token. If rendering fails,
+    // the surrounding transaction rolls back and no unreachable active share remains.
+    const shareUrl = reportBaseUrl() + '/r/' + token;
+    const qrSvg = createQrCodeSvg(shareUrl);
     const expiresAt = new Date(Date.now() + expiryDays * 86400000);
     const inserted = await client.query(
       'INSERT INTO scan_report_shares(owner_user_id, scan_audit_id, token_hash, report_digest, public_snapshot, expires_at) VALUES($1, $2, $3, $4, $5::jsonb, $6) RETURNING id, created_at, expires_at',
@@ -2011,8 +2015,6 @@ app.post('/api/reports/:reportId/shares', sameOriginOnly, reportShareCreateLimit
     await client.query("INSERT INTO scan_report_share_access(share_id, action) VALUES($1, 'created')", [share.id]);
     await client.query('COMMIT');
 
-    const shareUrl = reportBaseUrl() + '/r/' + token;
-    const qrSvg = createQrCodeSvg(shareUrl);
     console.info('[Reports] Share link issued', JSON.stringify({ shareId: String(share.id), ownerId: String(user.id), reportId, expiryDays }));
     return res.status(201).json({ success: true, share: {
       id: String(share.id), shareUrl, qrSvg, digest,
