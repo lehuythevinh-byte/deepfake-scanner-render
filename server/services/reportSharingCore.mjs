@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-const ALLOWED_MODES = new Set(["image", "video_frame", "message_scam", "link_scan"]);
+const ALLOWED_MODES = new Set(["image", "video_frame", "message_scam", "link_scan", "audio", "document"]);
 const ALLOWED_STATUSES = new Set(["suspicious", "inconclusive", "no_obvious_anomalies", "insufficient_data"]);
 const ALLOWED_COVERAGE = new Set(["two_engine_review", "partial_review", "insufficient"]);
 const ALLOWED_RELATIONS = new Set(["both_signal", "detector_only", "claude_observation_only", "neither_observed", "partial_data", "insufficient_data"]);
@@ -94,6 +94,66 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
       sampledFrameCount: frames.length,
       frames,
     },
+    audioEvidence: source.audioEvidence && typeof source.audioEvidence === "object" ? {
+      provider: "Resemble Detect",
+      status: enumValue(source.audioEvidence.status, new Set(["completed", "failed", "processing", "not_configured", "unavailable", "unknown"]), "unknown"),
+      verdict: enumValue(source.audioEvidence.verdict, new Set(["fake", "real", "uncertain", "unknown"]), "unknown"),
+      aggregateScore: validScore(source.audioEvidence.aggregateScore),
+      consistency: validScore(source.audioEvidence.consistency),
+      durationSeconds: typeof source.audioEvidence.durationSeconds === "number" && Number.isFinite(source.audioEvidence.durationSeconds)
+        && source.audioEvidence.durationSeconds >= 0 && source.audioEvidence.durationSeconds <= 86400 ? source.audioEvidence.durationSeconds : null,
+      chunks: (Array.isArray(source.audioEvidence.chunks) ? source.audioEvidence.chunks : []).slice(0, 60).map((chunk, index) => ({
+        index: Number.isInteger(chunk?.index) && chunk.index >= 0 && chunk.index <= 59 ? chunk.index : index,
+        startSeconds: typeof chunk?.startSeconds === "number" && Number.isFinite(chunk.startSeconds) && chunk.startSeconds >= 0 && chunk.startSeconds <= 86400 ? chunk.startSeconds : null,
+        endSeconds: typeof chunk?.endSeconds === "number" && Number.isFinite(chunk.endSeconds) && chunk.endSeconds >= 0 && chunk.endSeconds <= 86400 ? chunk.endSeconds : null,
+        score: validScore(chunk?.score),
+      })),
+      c2paValidationState: enumValue(source.audioEvidence.c2pa?.validationState, new Set(["Valid", "NotPresent", "Unavailable", "unknown"]), "unknown"),
+      sourceTracing: enumValue(source.audioEvidence.sourceTracing, new Set(["resemble_ai", "elevenlabs", "openai", "google", "suno", "udio"]), null),
+      watermark: source.audioEvidence.watermark && typeof source.audioEvidence.watermark === "object" ? {
+        status: enumValue(source.audioEvidence.watermark.status, new Set(["completed", "failed", "processing", "unknown"]), "unknown"),
+        hasWatermark: typeof source.audioEvidence.watermark.hasWatermark === "boolean" ? source.audioEvidence.watermark.hasWatermark : null,
+        synthid: typeof source.audioEvidence.watermark.synthid === "boolean" ? source.audioEvidence.watermark.synthid : null,
+      } : null,
+      transcriptStored: false,
+    } : null,
+    documentEvidence: source.documentEvidence && typeof source.documentEvidence === "object" ? {
+      structure: {
+        valid: typeof source.documentEvidence.structure?.valid === "boolean" ? source.documentEvidence.structure.valid : null,
+        code: enumValue(source.documentEvidence.structure?.code, new Set(["PDF_EMPTY_OR_TRUNCATED", "PDF_TOO_LARGE", "PDF_HEADER_INVALID", "PDF_EOF_MISSING"]), null),
+        sizeBytes: Number.isInteger(source.documentEvidence.structure?.sizeBytes) && source.documentEvidence.structure.sizeBytes > 0 && source.documentEvidence.structure.sizeBytes <= 12 * 1024 * 1024 ? source.documentEvidence.structure.sizeBytes : null,
+        pageCountEstimate: Number.isInteger(source.documentEvidence.structure?.pageCountEstimate) && source.documentEvidence.structure.pageCountEstimate >= 1 && source.documentEvidence.structure.pageCountEstimate <= 5000 ? source.documentEvidence.structure.pageCountEstimate : null,
+        signatureMarker: enumValue(source.documentEvidence.structure?.signatureMarker, new Set(["present_not_verified", "not_found", "not_checked"]), "not_checked"),
+        signatureVerification: "not_performed",
+        signals: (Array.isArray(source.documentEvidence.structure?.signals) ? source.documentEvidence.structure.signals : []).slice(0, 12).map((signal) => ({
+          code: enumValue(signal?.code, new Set(["PDF_ACTIVE_CONTENT", "PDF_INCREMENTAL_REVISIONS", "PDF_INVISIBLE_TEXT_RENDERING", "PDF_EMBEDDED_FILES", "PDF_SIGNATURE_MARKER"]), "OTHER"),
+          severity: enumValue(signal?.severity, new Set(["high", "medium", "low"]), "low"),
+        })),
+      },
+      resemble: {
+        status: enumValue(source.documentEvidence.resemble?.status, new Set(["completed", "failed", "processing", "not_configured", "unavailable", "unknown"]), "unknown"),
+        pageCount: safeCount(source.documentEvidence.resemble?.pageCount, 5000),
+        pagesScanned: safeCount(source.documentEvidence.resemble?.pagesScanned, 5000),
+        fakeCount: safeCount(source.documentEvidence.resemble?.fakeCount, 5000),
+        uncertainCount: safeCount(source.documentEvidence.resemble?.uncertainCount, 5000),
+        realCount: safeCount(source.documentEvidence.resemble?.realCount, 5000),
+        images: (Array.isArray(source.documentEvidence.resemble?.images) ? source.documentEvidence.resemble.images : []).slice(0, 25).map((image, index) => ({
+          page: Number.isInteger(image?.page) && image.page >= 1 && image.page <= 5000 ? image.page : null,
+          index: Number.isInteger(image?.index) && image.index >= 1 && image.index <= 5000 ? image.index : index + 1,
+          label: enumValue(image?.label, new Set(["fake", "real", "uncertain", "unknown"]), "unknown"),
+          score: validScore(image?.score),
+          status: enumValue(image?.status, new Set(["completed", "failed", "processing", "unknown"]), "unknown"),
+        })),
+      },
+      claude: {
+        status: enumValue(source.documentEvidence.claude?.status, new Set(["completed", "failed", "not_configured", "unavailable", "unknown"]), "unknown"),
+        documentType: typeof source.documentEvidence.claude?.documentType === "string" ? source.documentEvidence.claude.documentType.slice(0, 100) : null,
+        riskLevel: enumValue(source.documentEvidence.claude?.riskLevel, new Set(["high", "medium", "low", "unknown"]), "unknown"),
+        observationCategories: (Array.isArray(source.documentEvidence.claude?.observations) ? source.documentEvidence.claude.observations : [])
+          .slice(0, 12).map((item) => enumValue(item?.category, new Set(["amount_mismatch", "date_mismatch", "issuer_identity", "font_inconsistency", "signature_missing", "visible_edit_boundary"]), "other")),
+        extractedTextStored: false,
+      },
+    } : null,
     limitations: [
       "Báo cáo chỉ phản ánh dữ liệu mà các engine đã nhận và xử lý; không phải mọi khung hình hay mọi pixel đều được kiểm tra.",
       "Điểm detector và nhận định định tính của Claude là hai loại tín hiệu khác nhau, không thể cộng hoặc lấy trung bình.",
@@ -117,7 +177,7 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
   })[character]);
-  const modeLabels = { image: "Ảnh", video_frame: "Video", message_scam: "Tin nhắn", link_scan: "Liên kết" };
+  const modeLabels = { image: "Ảnh", video_frame: "Video", message_scam: "Tin nhắn", link_scan: "Liên kết", audio: "Âm thanh", document: "Tài liệu PDF" };
   const statusLabels = {
     suspicious: "Có dấu hiệu cần xác minh",
     inconclusive: "Chưa đủ dữ liệu để kết luận",
@@ -153,6 +213,8 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
   const findingRows = snapshot.findings.length ? snapshot.findings.map((item) => "<tr><td>" + escape(findingLabels[item.type] || findingLabels.other) + "</td><td>" + escape(item.status) + "</td><td>" + escape(item.source) + "</td></tr>").join("") : "<tr><td colspan=\"3\">Không có mục tín hiệu đủ điều kiện chia sẻ.</td></tr>";
   const agreementRows = snapshot.agreement.length ? snapshot.agreement.map((item) => "<tr><td>" + escape(item.category) + "</td><td>" + escape(relationLabels[item.relation] || relationLabels.insufficient_data) + "</td><td>" + escape(pct(item.detectorScore)) + "</td><td>" + escape(item.detectorBand) + "</td><td>" + String(item.claudeObservationCount) + "</td></tr>").join("") : "<tr><td colspan=\"5\">Không có dữ liệu đối chiếu.</td></tr>";
   const framesRows = snapshot.videoEvidence.frames.length ? snapshot.videoEvidence.frames.map((item) => "<tr><td>" + String(item.frameIndex + 1) + "</td><td>" + (item.timestampSeconds === null ? "—" : item.timestampSeconds.toFixed(2) + "s") + "</td><td>" + escape(pct(item.aiGeneratedScore)) + "</td><td>" + escape(pct(item.deepfakeScore)) + "</td></tr>").join("") : "";
+  const audioSection = snapshot.audioEvidence ? "<h2>Giám định âm thanh · Resemble Detect</h2><p><strong>Trạng thái:</strong> " + escape(snapshot.audioEvidence.status) + " · <strong>Nhãn detector:</strong> " + escape(snapshot.audioEvidence.verdict) + " · <strong>Điểm tổng hợp:</strong> " + escape(pct(snapshot.audioEvidence.aggregateScore)) + " · <strong>Consistency:</strong> " + escape(pct(snapshot.audioEvidence.consistency)) + "</p><p class=\\"muted\\">Nhãn detector không xác minh danh tính người nói hoặc nguồn ghi âm. Không có transcript được lưu.</p><div class=\\"table-wrap\\"><table><thead><tr><th>Đoạn</th><th>Bắt đầu</th><th>Kết thúc</th><th>Điểm</th></tr></thead><tbody>" + (snapshot.audioEvidence.chunks.length ? snapshot.audioEvidence.chunks.map((item) => "<tr><td>" + (item.index + 1) + "</td><td>" + (item.startSeconds === null ? "—" : item.startSeconds.toFixed(2) + "s") + "</td><td>" + (item.endSeconds === null ? "—" : item.endSeconds.toFixed(2) + "s") + "</td><td>" + escape(pct(item.score)) + "</td></tr>").join("") : "<tr><td colspan=\\"4\\">Không có điểm theo đoạn.</td></tr>") + "</tbody></table></div>" : "";
+  const documentSection = snapshot.documentEvidence ? "<h2>Giám định tài liệu PDF</h2><p><strong>Ước lượng số trang:</strong> " + (snapshot.documentEvidence.structure.pageCountEstimate ?? "—") + " · <strong>Marker chữ ký:</strong> " + escape(snapshot.documentEvidence.structure.signatureMarker) + " · <strong>Xác thực chữ ký:</strong> Chưa thực hiện.</p><p><strong>Claude:</strong> " + escape(snapshot.documentEvidence.claude.status) + " · <strong>Loại tài liệu:</strong> " + escape(snapshot.documentEvidence.claude.documentType || "Chưa xác định") + " · <strong>Mức cần rà soát:</strong> " + escape(snapshot.documentEvidence.claude.riskLevel) + "</p><p><strong>Resemble ảnh nhúng:</strong> " + escape(snapshot.documentEvidence.resemble.status) + " · Fake: " + (snapshot.documentEvidence.resemble.fakeCount ?? "—") + " · Uncertain: " + (snapshot.documentEvidence.resemble.uncertainCount ?? "—") + " · Real: " + (snapshot.documentEvidence.resemble.realCount ?? "—") + "</p><p class=\\"muted\\">Resemble chỉ phân tích hình ảnh đủ điều kiện được nhúng trong PDF; không đại diện cho toàn bộ lớp chữ/vector. Không có OCR thô hoặc nội dung tệp được lưu trong báo cáo này.</p>" + (snapshot.documentEvidence.structure.signals.length ? "<ul>" + snapshot.documentEvidence.structure.signals.map((signal) => "<li>" + escape(signal.code) + " · " + escape(signal.severity) + "</li>").join("") + "</ul>" : "") : "";
   const limitations = snapshot.limitations.map((item) => "<li>" + escape(item) + "</li>").join("");
   const qrBlock = options.qrSvg
     ? "<section class=\"qr\"><div><h2>Kiểm tra báo cáo trực tuyến</h2><p>Quét mã QR để mở bản báo cáo chia sẻ và kiểm tra trạng thái thu hồi/hết hạn cùng mã SHA-256.</p><p><a href=\"" + escape(options.verifyUrl || "") + "\">Mở trang xác minh</a></p></div><div class=\"qr-image\">" + options.qrSvg + "</div></section>"
