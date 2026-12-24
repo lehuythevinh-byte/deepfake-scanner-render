@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot } from '../server/services/mediaPrivacyCore.mjs';
+import { detectPersonalDataExposure, buildPrivacySafeMediaAuditSnapshot, buildSafeBotReportContext } from '../server/services/mediaPrivacyCore.mjs';
 
 test('detects Vietnamese email, phone and 12-digit identity categories without returning values', () => {
   const privateValues = ['vinh.example@gmail.com', '0912345678', '079123456789'];
@@ -34,4 +34,40 @@ test('audit projection excludes OCR, filenames, media descriptions and raw evide
   for (const value of ['0901234567', 'vinh.example@gmail.com', 'Lê Lợi', 'private text']) assert.equal(serialized.includes(value), false);
   assert.deepEqual(safe.privacyExposure.categories, ['Email', 'Địa chỉ']);
   assert.equal(safe.providers[0].sampledFrameCount, 4);
+});
+
+
+test('media audit and SafeBot context do not clamp invalid timestamps into false evidence times', () => {
+  const report = {
+    overallStatus: 'inconclusive',
+    videoEvidence: {
+      durationSeconds: 900,
+      sightengineFrames: [
+        { frameIndex: -1, timestampSeconds: -2, aiGeneratedScore: 0.8, deepfakeScore: 0.1 },
+        { frameIndex: 1, timestampSeconds: 601, aiGeneratedScore: 0.1, deepfakeScore: 0.9 },
+        { frameIndex: 2, timestampSeconds: 12.5, aiGeneratedScore: 0.2, deepfakeScore: 0.3 },
+      ],
+    },
+  };
+  const safe = buildPrivacySafeMediaAuditSnapshot(report, { scanMode: 'video_frame' });
+  assert.equal(safe.videoEvidence.durationSeconds, null);
+  assert.deepEqual(safe.videoEvidence.frames.map((frame) => frame.timestampSeconds), [null, null, 12.5]);
+  assert.deepEqual(safe.videoEvidence.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
+
+  const context = buildSafeBotReportContext({
+    scanMode: 'video_frame',
+    videoEvidence: {
+      durationSeconds: -1,
+      sampledFrameCount: 99,
+      frames: [
+        { frameIndex: -1, timestampSeconds: -1, aiGeneratedScore: 0.8 },
+        { frameIndex: 600, timestampSeconds: 601, deepfakeScore: 0.9 },
+        { frameIndex: 2, timestampSeconds: 12.5 },
+      ],
+    },
+  });
+  assert.equal(context.videoEvidence.durationSeconds, null);
+  assert.equal(context.videoEvidence.sampledFrameCount, 3);
+  assert.deepEqual(context.videoEvidence.frames.map((frame) => frame.timestampSeconds), [null, null, 12.5]);
+  assert.deepEqual(context.videoEvidence.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
 });
