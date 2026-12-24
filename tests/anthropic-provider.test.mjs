@@ -150,3 +150,21 @@ test('turns Anthropic streaming error events into a safe error object', async ()
     return true;
   });
 });
+
+
+test('attaches a validated PDF document block to the last Claude user turn', async () => {
+  const { parseAnthropicDocumentDataUri } = await import('../server/services/anthropicProviderCore.mjs');
+  const parsed = parseAnthropicDocumentDataUri('data:application/pdf;base64,JVBERi0xLjQK');
+  assert.equal(parsed.type, 'document');
+  assert.equal(parsed.source.media_type, 'application/pdf');
+  const body = buildAnthropicRequestBody({
+    model: 'claude-sonnet-5-5',
+    systemPrompt: 'Review this PDF safely.',
+    messages: [{ role: 'user', content: 'Analyze the document.' }],
+    documentDataUri: 'data:application/pdf;base64,JVBERi0xLjQK',
+  });
+  assert.equal(body.messages[0].content[0].type, 'document');
+  assert.deepEqual(body.messages[0].content[1], { type: 'text', text: 'Analyze the document.' });
+  assert.throws(() => parseAnthropicDocumentDataUri('data:application/octet-stream;base64,AA=='), /DOCUMENT_DATA_URI_INVALID/);
+  assert.throws(() => parseAnthropicDocumentDataUri('data:application/pdf;base64,'), /DOCUMENT_BASE64_INVALID/);
+});
