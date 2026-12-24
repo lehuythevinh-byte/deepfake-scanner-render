@@ -218,7 +218,7 @@ export function normalizeResemblePdfResult(item = {}) {
   return {
     status,
     pageCount: safeCount(document.page_count),
-    pagesSelected: typeof document.pages_selected === 'string' ? document.pages_selected.slice(0, 120) : null,
+    pagesSelected: typeof document.pages_selected === 'string' && /^[0-9,\\s-]{1,120}$/.test(document.pages_selected) ? document.pages_selected : null,
     pagesScanned: safeCount(document.pages_scanned),
     pagesNotScanned: safeCount(document.pages_not_scanned),
     imagesFound: safeCount(document.images_found),
