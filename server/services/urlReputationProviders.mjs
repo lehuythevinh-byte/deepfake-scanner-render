@@ -1,7 +1,8 @@
 /** @typedef {import('./urlReputationProviders.d.ts').UrlProviderResult} UrlProviderResult */
 
 function result(provider, status, extra = {}) {
-  return { provider, status, ...extra };
+  const wasQueried = ['ok', 'not_found', 'error'].includes(status);
+  return { provider, status, ...(wasQueried ? { queriedAt: new Date().toISOString() } : {}), ...extra };
 }
 
 /**
@@ -38,37 +39,48 @@ export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch, licens
       return result('virustotal', 'error', { message });
     }
     const payload = await response.json().catch(() => null);
-    const stats = payload?.data?.attributes?.last_analysis_stats;
+    const attributes = payload?.data?.attributes;
+    const stats = attributes?.last_analysis_stats;
     if (!stats || typeof stats !== 'object' || Array.isArray(stats)) {
       return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
     }
-    const numeric = (field) => {
+    const readCount = (field) => {
+      if (stats[field] === undefined) return 0;
       const value = Number(stats[field]);
-      return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+      return Number.isSafeInteger(value) && value >= 0 ? value : null;
     };
-    const malicious = numeric('malicious');
-    const suspicious = numeric('suspicious');
-    const totalScans = Object.values(stats).reduce((sum, value) => {
-      const parsed = Number(value);
-      return sum + (Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0);
-    }, 0);
+    const malicious = readCount('malicious');
+    const suspicious = readCount('suspicious');
+    if (malicious === null || suspicious === null) {
+      return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
+    }
+    const statValues = Object.values(stats);
+    if (!statValues.every((value) => Number.isSafeInteger(Number(value)) && Number(value) >= 0)) {
+      return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
+    }
+    const totalScans = statValues.reduce((sum, value) => sum + Number(value), 0);
+    const lastAnalysisSeconds = Number(attributes?.last_analysis_date);
+    const lastAnalysisAt = Number.isSafeInteger(lastAnalysisSeconds) && lastAnalysisSeconds > 0
+      ? new Date(lastAnalysisSeconds * 1000).toISOString()
+      : undefined;
     return result('virustotal', 'ok', {
       verdict: malicious > 0 ? 'malicious' : suspicious > 0 ? 'suspicious' : 'no_match',
       malicious,
       suspicious,
       totalScans,
+      ...(lastAnalysisAt ? { lastAnalysisAt } : {}),
     });
   } catch (error) {
     return result('virustotal', 'error', {
-      message: error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR',
+      message: error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR',
     });
   }
 }
 
 /**
  * Google Web Risk Lookup API. The raw URL is sent to Google only after the
- * caller has obtained explicit end-user consent. We do not cache or persist
- * Web Risk responses. UI attribution/advisory is required by Google terms.
+ * caller has obtained explicit end-user consent and passed the public-DNS gate.
+ * We do not cache or persist Web Risk responses. UI attribution/advisory is required.
  *
  * @returns {Promise<UrlProviderResult>}
  */
@@ -104,17 +116,22 @@ export async function lookupGoogleWebRiskUrl(url, apiKey, fetchImpl = fetch) {
       return result('google_web_risk', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
     }
     const threatTypes = Array.isArray(threat?.threatTypes) ? threat.threatTypes : [];
+    const allowedThreatTypes = new Set(['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE']);
+    if (threatTypes.some((type) => !allowedThreatTypes.has(String(type)))) {
+      return result('google_web_risk', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
+    }
     const matched = threatTypes.length > 0;
     const expiresAt = typeof threat?.expireTime === 'string' && Number.isFinite(Date.parse(threat.expireTime))
       ? new Date(threat.expireTime).toISOString()
       : undefined;
     return result('google_web_risk', 'ok', {
       verdict: matched ? 'malicious' : 'no_match',
+      threatTypes,
       ...(expiresAt ? { expiresAt } : {}),
     });
   } catch (error) {
     return result('google_web_risk', 'error', {
-      message: error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR',
+      message: error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR',
     });
   }
 }

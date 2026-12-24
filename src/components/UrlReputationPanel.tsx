@@ -8,6 +8,9 @@ type ProviderResult = {
   malicious?: number;
   suspicious?: number;
   totalScans?: number;
+  queriedAt?: string;
+  lastAnalysisAt?: string;
+  threatTypes?: string[];
   expiresAt?: string;
   message?: string;
 };
@@ -26,6 +29,9 @@ type ReputationResult = {
   limitations: string[];
   targetFetched: false;
   stored: false;
+  privacyRestricted?: boolean;
+  privacyWarningCodes?: string[];
+  externalLookupBlocked?: boolean;
 };
 const statusText: Record<ReputationResult['status'], { title: string; detail: string }> = {
   blocked: { title: 'Đã chặn kiểm tra sâu', detail: 'Địa chỉ đích thuộc dải IP riêng hoặc dành riêng. Không gửi URL tới nguồn reputation.' },
@@ -129,6 +135,12 @@ export const UrlReputationPanel: React.FC = () => {
             <div className="rounded-xl bg-[#172941] p-3"><p className="text-[10px] uppercase text-slate-400">Thời điểm kiểm tra</p><p className="text-xs font-bold text-white mt-1">{new Date(result.checkedAt).toLocaleString('vi-VN')}</p><p className="text-[10px] text-slate-500 mt-1">URL được lưu phía máy chủ: {result.stored ? 'Có' : 'Không'}</p></div>
           </div>
 
+          {result.privacyRestricted && (
+            <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-xs text-amber-100">
+              <strong>Đã bật bảo vệ URL riêng tư.</strong> Hệ thống phát hiện thành phần có thể là thông tin cá nhân hoặc mã truy cập và đã tự động chặn việc gửi URL đầy đủ tới Google Web Risk và VirusTotal. Hãy bỏ token, mã xác thực, email hoặc dữ liệu cá nhân khỏi URL trước khi thử lại.
+            </div>
+          )}
+
           {result.localSignals.length > 0 && <div className="space-y-2"><p className="text-xs font-bold text-white">Tín hiệu cấu trúc (không phải bằng chứng độc hại)</p>{result.localSignals.map((signal) => <div key={signal.code} className="flex gap-2 text-xs text-slate-300"><span className={signal.severity === 'medium' || signal.severity === 'high' ? 'text-amber-300' : 'text-slate-500'}>•</span><span>{signal.message}</span></div>)}</div>}
 
           <div className="space-y-2">
@@ -148,7 +160,13 @@ export const UrlReputationPanel: React.FC = () => {
               } else if (provider.status === 'not_licensed') {
                 providerStatus = 'Chưa xác nhận tier/license phù hợp';
               } else if (provider.status === 'not_requested') {
-                providerStatus = 'Chưa được cho phép truy vấn';
+                providerStatus = provider.message === 'SENSITIVE_URL_DATA_BLOCKED'
+                  ? 'Đã chặn vì URL có dữ liệu riêng tư'
+                  : provider.message === 'PUBLIC_DNS_CHECK_REQUIRED'
+                    ? 'Cần xác minh DNS công khai trước khi gửi'
+                    : provider.message === 'PRIVATE_TARGET_BLOCKED'
+                      ? 'Đã chặn địa chỉ IP riêng / dành riêng'
+                      : 'Chưa được cho phép truy vấn';
               } else if (provider.message === 'RATE_LIMITED') {
                 providerStatus = 'Provider đang giới hạn quota';
               } else if (provider.message === 'AUTH_OR_PLAN_REJECTED' || provider.message === 'AUTH_OR_API_NOT_ENABLED') {
@@ -165,6 +183,9 @@ export const UrlReputationPanel: React.FC = () => {
                       {provider.malicious} độc hại / {provider.suspicious || 0} đáng ngờ trong {provider.totalScans || 0} lượt phân tích
                     </span>
                   )}
+                  {provider.queriedAt && <span className="w-full text-[10px] text-slate-500">Đã truy vấn: {new Date(provider.queriedAt).toLocaleString('vi-VN')}</span>}
+                  {provider.lastAnalysisAt && <span className="w-full text-[10px] text-slate-500">Lần phân tích gần nhất của VirusTotal: {new Date(provider.lastAnalysisAt).toLocaleString('vi-VN')}</span>}
+                  {provider.threatTypes && provider.threatTypes.length > 0 && <span className="w-full text-[10px] text-rose-200">Google ghi nhận: {provider.threatTypes.map((type) => type === 'SOCIAL_ENGINEERING' ? 'Lừa đảo xã hội' : type === 'MALWARE' ? 'Mã độc' : type === 'UNWANTED_SOFTWARE' ? 'Phần mềm không mong muốn' : type).join(', ')}</span>}
                   {provider.expiresAt && <span className="w-full text-[10px] text-slate-500">Cảnh báo Google hết hiệu lực theo phản hồi lúc: {new Date(provider.expiresAt).toLocaleString('vi-VN')}</span>}
                 </div>
               );

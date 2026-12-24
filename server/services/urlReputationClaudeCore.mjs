@@ -9,6 +9,11 @@ const SAFE_PATH_SEGMENTS = new Set([
  'file','files','document','documents','invoice','billing','update','confirm','callback',
  'redirect','consent','privacy','terms','status','public','portal','app','web','www','en','vi','vn'
 ]);
+const MULTI_LABEL_PUBLIC_SUFFIXES = new Set([
+ 'co.uk','org.uk','ac.uk','gov.uk','com.au','net.au','org.au','edu.au','gov.au',
+ 'co.nz','org.nz','govt.nz','co.jp','ne.jp','or.jp','go.jp','com.sg','org.sg',
+ 'com.vn','net.vn','org.vn','gov.vn','edu.vn','com.br','com.mx','com.tr','co.in'
+]);
 function redactPathSegment(segment,previousSegment=''){
  let value=String(segment||'');
  try { value=decodeURIComponent(value); } catch { return '[REDACTED]'; }
@@ -21,17 +26,30 @@ function redactPathSegment(segment,previousSegment=''){
  if(sensitiveContext||emailOrPhone||opaque||longId||normalized.includes('@'))return '[REDACTED]';
  return '[REDACTED]';
 }
+function redactHostnameForClaude(hostname){
+ const labels=String(hostname||'').toLowerCase().split('.').filter(Boolean);
+ if(labels.length<=2)return labels.join('.');
+ const lastTwo=labels.slice(-2).join('.');
+ const suffixLabels=MULTI_LABEL_PUBLIC_SUFFIXES.has(lastTwo)?2:1;
+ const registrableLabels=suffixLabels+1;
+ const registrable=labels.slice(-registrableLabels).join('.');
+ if(labels.length<=registrableLabels)return registrable;
+ return '[SUBDOMAIN].'+registrable;
+}
 /**
- * Privacy-minimized context: raw URL and query values are never included.
+ * Privacy-minimized context: raw URL, query values, opaque path identifiers,
+ * and custom subdomain labels are never included.
  * @param {{url:string, inspection:any, providers?:any[]}} input
  */
 export function buildClaudeUrlAssessmentContext({url,inspection,providers=[]}){
  const parsed=new URL(String(url));const segments=parsed.pathname.split('/').filter(Boolean).slice(0,12);
  const pathPattern=segments.map((segment,index)=>redactPathSegment(segment,index?segments[index-1]:''));
- const sensitiveKey=/token|secret|password|otp|auth|session|email|phone|account|code|key/i;
+ const sensitiveKey=/token|secret|password|otp|auth|session|email|phone|account|code|key|cookie|signature|nonce|state/i;
  const queryParameterNames=[...new Set([...parsed.searchParams.keys()].slice(0,20).map(key=>sensitiveKey.test(key)?'[REDACTED_KEY]':cleanText(key,48)))];
- return {hostname:cleanText(inspection.hostname,253),protocol:inspection.protocol,pathPattern,queryParameterNames,
+ return {hostname:redactHostnameForClaude(inspection.hostname),protocol:inspection.protocol,pathPattern,queryParameterNames,
   dnsStatus:inspection.dnsStatus,resolvedAddressCount:Number(inspection.resolvedAddressCount)||0,
+  privacyRestricted:Boolean(inspection.privacyRestricted),
+  privacyWarningCodes:(Array.isArray(inspection.privacyWarningCodes)?inspection.privacyWarningCodes:[]).slice(0,4),
   localSignals:(Array.isArray(inspection.localSignals)?inspection.localSignals:[]).slice(0,12).map(signal=>({code:cleanText(signal?.code,64),severity:['low','medium','high'].includes(signal?.severity)?signal.severity:'low',message:cleanText(signal?.message,220)})),
   providerResults:(Array.isArray(providers)?providers:[]).slice(0,4).map(provider=>({provider:cleanText(provider?.provider,40),status:cleanText(provider?.status,40),verdict:cleanText(provider?.verdict,40)||null,malicious:Number.isFinite(provider?.malicious)?provider.malicious:null,suspicious:Number.isFinite(provider?.suspicious)?provider.suspicious:null,totalScans:Number.isFinite(provider?.totalScans)?provider.totalScans:null,message:cleanText(provider?.message,64)||null})),
   explicitLimitations:['No page was opened or fetched.','No HTML, JavaScript, screenshot, cookies, credentials, or query values were provided.','Provider no-match or not-found results do not prove safety.']};
