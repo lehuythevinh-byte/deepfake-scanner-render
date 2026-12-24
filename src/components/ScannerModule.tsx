@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageTransactionReview } from './MessageTransactionReview';
+import { SpecializedMediaPanel } from './SpecializedMediaPanel';
 import { ActiveTab, ScanMode, ThreatScanResult } from '../types';
 import { ResultFeedback } from './ResultFeedback';
 import { compressImage, formatBytes, CompressionResult } from '../utils/imageCompressor';
@@ -955,6 +956,9 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           </div>
         </button>
       </div>
+
+      {/* Stage 6 · Audio and document specialized detectors */}
+      <SpecializedMediaPanel />
 
       {/* Main Analysis Input Form & Results Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
