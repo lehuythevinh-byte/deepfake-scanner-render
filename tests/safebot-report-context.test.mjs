@@ -70,8 +70,8 @@ test('SafeBot report projection degrades incomplete and malformed fields to expl
   assert.equal(context.evidenceCoverage, 'insufficient');
   assert.equal(context.detectorScores.aiGenerated, null);
   assert.equal(context.evidenceAgreement[0].relation, 'insufficient_data');
-  assert.equal(context.videoEvidence.sampledFrameCount, 12);
-  assert.equal(context.videoEvidence.frames[0].timestampSeconds, 600);
+  assert.equal(context.videoEvidence.sampledFrameCount, 1);
+  assert.equal(context.videoEvidence.frames[0].timestampSeconds, null);
   assert.equal(context.videoEvidence.frames[0].aiGeneratedScore, null);
   assert.equal(context.scamRisk.detected, null);
   assert.equal(context.impersonationRisk.detected, null);
