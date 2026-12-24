@@ -96,7 +96,7 @@ export async function getResembleDetection(options = {}) {
     error.code = 'RESEMBLE_NOT_CONFIGURED';
     throw error;
   }
-  if (!/^[a-zA-Z0-9-]{8,128}$/.test(uuid)) throw new TypeError('RESEMBLE_DETECTION_ID_INVALID');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uuid)) throw new TypeError('RESEMBLE_DETECTION_ID_INVALID');
   const response = await (options.fetchImpl || fetch)(API_BASE + '/detect/' + encodeURIComponent(uuid), {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + apiKey, accept: 'application/json' },
