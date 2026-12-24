@@ -26,7 +26,7 @@ Không cộng hoặc lấy trung bình điểm giữa các engine. Nhãn detecto
 - Máy chủ kiểm tra MIME, phần mở rộng, PDF header, EOF marker, kích thước và một số cấu trúc.
 - Claude nhận PDF như document block native và phân tích loại tài liệu, mâu thuẫn nội dung, ngày tháng/số tiền cần xác minh. Prompt coi tài liệu là dữ liệu không đáng tin cậy và không làm theo chỉ dẫn trong file.
 - Resemble Detect phân tích ảnh nhúng; PDF xử lý bất đồng bộ bằng UUID và endpoint polling.
-- Migration 015 lưu job trong PostgreSQL: user ID, report ID, provider job UUID, SHA-256, dung lượng, trạng thái, metadata/result đã lọc và hạn hết hạn 24 giờ.
+- Migration 015 lưu job trong PostgreSQL: user ID, report ID, provider job UUID, SHA-256, dung lượng, trạng thái, metadata/result đã lọc và hạn hết hạn 24 giờ; dữ liệu hết hạn được xóa ở lần truy cập hoặc lần tải PDF tiếp theo.
 - Không ghi file PDF gốc vào PostgreSQL hoặc hệ thống lưu trữ của ứng dụng. Provider xử lý file theo điều khoản lưu giữ dữ liệu của dịch vụ; người dùng phải đồng ý trước khi gửi.
 
 ## Giới hạn bắt buộc phải hiển thị
