@@ -179,13 +179,14 @@ export const SpecializedMediaPanel: React.FC = () => {
     setProgress('Đang kiểm tra dữ liệu tệp và gửi tới detector chuyên dụng…');
     try {
       const dataUrl = await readAsDataUrl(file);
+      const base64Payload = dataUrl.slice(dataUrl.indexOf(',') + 1);
       const response = await fetch(kind === 'audio' ? '/api/scan/audio' : '/api/scan/document', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'audio'
-          ? { consent: true, mimeType: resolvedAudioMime(file), fileName: file.name, audioBase64: dataUrl }
-          : { consent: true, mimeType: 'application/pdf', fileName: file.name, documentBase64: dataUrl }),
+          ? { consent: true, mimeType: resolvedAudioMime(file), fileName: file.name, audioBase64: base64Payload }
+          : { consent: true, mimeType: 'application/pdf', fileName: file.name, documentBase64: base64Payload }),
       });
       const payload: ApiResult = await response.json().catch(() => ({}));
       if (!response.ok || !payload.success) {
