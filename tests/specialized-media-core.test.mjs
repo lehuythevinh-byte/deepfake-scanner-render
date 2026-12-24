@@ -38,7 +38,7 @@ test('audio upload requires matching extension, MIME, signature and size', () =>
 });
 
 test('PDF structural triage rejects malformed input and reports non-conclusive structural signals', () => {
-  const invalid = inspectPdfStructure(Buffer.from('not a pdf'));
+  const invalid = inspectPdfStructure(Buffer.from('this is definitely not a valid pdf'));
   assert.equal(invalid.valid, false);
   assert.equal(invalid.code, 'PDF_HEADER_INVALID');
 
@@ -120,7 +120,7 @@ test('audio result never treats an unavailable detector as a negative result', (
   assert.equal(unavailable.overallStatus, 'inconclusive');
   const real = buildAudioForensicResult({ status: 'completed', verdict: 'real', aggregateScore: 0.1 });
   assert.equal(real.overallStatus, 'no_obvious_anomalies');
-  assert.match(real.limitations.join(' '), /không xác nhận người nói/);
+  assert.match(real.limitations.join(' '), /không đủ để xác nhận danh tính/);
 });
 
 test('PDF structure cues alone never establish forgery or authenticity', () => {
