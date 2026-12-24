@@ -32,6 +32,10 @@ function safeCount(value, maximum) {
   return Number.isInteger(value) && value >= 0 ? Math.min(maximum, value) : 0;
 }
 
+function safeOptionalCount(value, maximum) {
+  return Number.isInteger(value) && value >= 0 ? Math.min(maximum, value) : null;
+}
+
 function enumValue(value, set, fallback) {
   return set.has(value) ? value : fallback;
 }
@@ -132,11 +136,11 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
       },
       resemble: {
         status: enumValue(source.documentEvidence.resemble?.status, new Set(["completed", "failed", "processing", "not_configured", "unavailable", "unknown"]), "unknown"),
-        pageCount: safeCount(source.documentEvidence.resemble?.pageCount, 5000),
-        pagesScanned: safeCount(source.documentEvidence.resemble?.pagesScanned, 5000),
-        fakeCount: safeCount(source.documentEvidence.resemble?.fakeCount, 5000),
-        uncertainCount: safeCount(source.documentEvidence.resemble?.uncertainCount, 5000),
-        realCount: safeCount(source.documentEvidence.resemble?.realCount, 5000),
+        pageCount: safeOptionalCount(source.documentEvidence.resemble?.pageCount, 5000),
+        pagesScanned: safeOptionalCount(source.documentEvidence.resemble?.pagesScanned, 5000),
+        fakeCount: safeOptionalCount(source.documentEvidence.resemble?.fakeCount, 5000),
+        uncertainCount: safeOptionalCount(source.documentEvidence.resemble?.uncertainCount, 5000),
+        realCount: safeOptionalCount(source.documentEvidence.resemble?.realCount, 5000),
         images: (Array.isArray(source.documentEvidence.resemble?.images) ? source.documentEvidence.resemble.images : []).slice(0, 25).map((image, index) => ({
           page: Number.isInteger(image?.page) && image.page >= 1 && image.page <= 5000 ? image.page : null,
           index: Number.isInteger(image?.index) && image.index >= 1 && image.index <= 5000 ? image.index : index + 1,
