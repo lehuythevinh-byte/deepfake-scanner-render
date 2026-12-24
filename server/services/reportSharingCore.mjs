@@ -63,9 +63,11 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
   }));
   const framesRaw = Array.isArray(source.videoEvidence?.frames) ? source.videoEvidence.frames : [];
   const frames = framesRaw.slice(0, 12).map((frame, index) => ({
-    frameIndex: Number.isInteger(frame?.frameIndex) ? Math.max(0, Math.min(599, frame.frameIndex)) : index,
+    frameIndex: Number.isInteger(frame?.frameIndex) && frame.frameIndex >= 0 && frame.frameIndex <= 599
+      ? frame.frameIndex : index,
     timestampSeconds: typeof frame?.timestampSeconds === "number" && Number.isFinite(frame.timestampSeconds)
-      ? Math.max(0, Math.min(600, frame.timestampSeconds)) : null,
+      && frame.timestampSeconds >= 0 && frame.timestampSeconds <= 600
+      ? frame.timestampSeconds : null,
     aiGeneratedScore: validScore(frame?.aiGeneratedScore),
     deepfakeScore: validScore(frame?.deepfakeScore),
   }));
@@ -87,8 +89,9 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
     agreement,
     videoEvidence: {
       durationSeconds: typeof source.videoEvidence?.durationSeconds === "number" && Number.isFinite(source.videoEvidence.durationSeconds)
-        ? Math.max(0, Math.min(600, source.videoEvidence.durationSeconds)) : null,
-      sampledFrameCount: safeCount(source.videoEvidence?.sampledFrameCount, 12),
+        && source.videoEvidence.durationSeconds >= 0 && source.videoEvidence.durationSeconds <= 600
+        ? source.videoEvidence.durationSeconds : null,
+      sampledFrameCount: frames.length,
       frames,
     },
     limitations: [
