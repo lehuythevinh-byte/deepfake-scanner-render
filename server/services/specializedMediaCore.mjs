@@ -380,8 +380,7 @@ export function buildDocumentForensicResult(input = {}) {
   const selectionIsPartial = resemble.allPagesSelected === false;
   const pageCoverageIsPartial = pageCount !== null && pagesScanned !== null && pagesScanned < pageCount
     && resemble.pagesSelected == null && pagesNotScanned === 0 && pagesMissing === 0;
-  const imageCoverageIsPartial = imagesFound !== null && imagesAnalyzed !== null && imagesAnalyzed < imagesFound
-    && (skippedCount === null || skippedCount > 0);
+  const imageCoverageIsPartial = imagesFound !== null && imagesAnalyzed !== null && imagesAnalyzed < imagesFound;
   const hasIncompleteCoverage = selectionIsPartial || pageCoverageIsPartial
     || (pagesNotScanned !== null && pagesNotScanned > 0)
     || (pagesMissing !== null && pagesMissing > 0)
