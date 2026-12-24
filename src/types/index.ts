@@ -19,7 +19,7 @@ export type ActiveTab =
 
 export type TaskState = 'queued' | 'processing' | 'completed' | 'temporarily_unavailable' | 'failed' | 'insufficient_data';
 
-export type ScanMode = 'image' | 'message_scam' | 'video_frame';
+export type ScanMode = 'image' | 'message_scam' | 'video_frame' | 'audio' | 'document';
 
 export interface AuthUser {
   id: string;
