@@ -131,7 +131,7 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
           unknown: "Chưa xác định được độ phủ",
         })[enumValue(source.documentEvidence.coverage?.status, new Set(["complete", "partial", "unknown", "unavailable"]), "unknown")],
         pageCount: safeOptionalCount(source.documentEvidence.coverage?.pageCount, 5000),
-        pagesSelected: typeof source.documentEvidence.coverage?.pagesSelected === "string" && /^[0-9,\\s-]{1,120}$/.test(source.documentEvidence.coverage.pagesSelected) ? source.documentEvidence.coverage.pagesSelected : null,
+        pagesSelected: typeof source.documentEvidence.coverage?.pagesSelected === "string" && /^[0-9,\s-]{1,120}$/.test(source.documentEvidence.coverage.pagesSelected) ? source.documentEvidence.coverage.pagesSelected : null,
         pagesSelectedCount: safeOptionalCount(source.documentEvidence.coverage?.pagesSelectedCount, 5000),
         pagesScanned: safeOptionalCount(source.documentEvidence.coverage?.pagesScanned, 5000),
         pagesNotScanned: safeOptionalCount(source.documentEvidence.coverage?.pagesNotScanned, 5000),
@@ -161,7 +161,7 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
       resemble: {
         status: enumValue(source.documentEvidence.resemble?.status, new Set(["completed", "failed", "processing", "not_configured", "unavailable", "unknown"]), "unknown"),
         pageCount: safeOptionalCount(source.documentEvidence.resemble?.pageCount, 5000),
-        pagesSelected: typeof source.documentEvidence.resemble?.pagesSelected === "string" && /^[0-9,\\s-]{1,120}$/.test(source.documentEvidence.resemble.pagesSelected) ? source.documentEvidence.resemble.pagesSelected : null,
+        pagesSelected: typeof source.documentEvidence.resemble?.pagesSelected === "string" && /^[0-9,\s-]{1,120}$/.test(source.documentEvidence.resemble.pagesSelected) ? source.documentEvidence.resemble.pagesSelected : null,
         pagesScanned: safeOptionalCount(source.documentEvidence.resemble?.pagesScanned, 5000),
         pagesNotScanned: safeOptionalCount(source.documentEvidence.resemble?.pagesNotScanned, 5000),
         pagesMissing: safeOptionalCount(source.documentEvidence.resemble?.pagesMissing, 5000),
