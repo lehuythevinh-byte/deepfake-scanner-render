@@ -45,9 +45,9 @@ export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch, licens
       return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
     }
     const readCount = (field) => {
-      if (stats[field] === undefined) return 0;
-      const value = Number(stats[field]);
-      return Number.isSafeInteger(value) && value >= 0 ? value : null;
+      if (!Object.prototype.hasOwnProperty.call(stats, field)) return null;
+      const value = stats[field];
+      return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
     };
     const malicious = readCount('malicious');
     const suspicious = readCount('suspicious');
@@ -55,12 +55,16 @@ export async function lookupVirusTotalUrl(url, apiKey, fetchImpl = fetch, licens
       return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
     }
     const statValues = Object.values(stats);
-    if (!statValues.every((value) => Number.isSafeInteger(Number(value)) && Number(value) >= 0)) {
+    if (!statValues.length || !statValues.every((value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)) {
       return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
     }
-    const totalScans = statValues.reduce((sum, value) => sum + Number(value), 0);
-    const lastAnalysisSeconds = Number(attributes?.last_analysis_date);
-    const lastAnalysisAt = Number.isSafeInteger(lastAnalysisSeconds) && lastAnalysisSeconds > 0
+    const totalScans = statValues.reduce((sum, value) => sum + value, 0);
+    if (!Number.isSafeInteger(totalScans)) {
+      return result('virustotal', 'error', { message: 'INVALID_PROVIDER_RESPONSE' });
+    }
+    const lastAnalysisSeconds = attributes?.last_analysis_date;
+    const lastAnalysisAt = typeof lastAnalysisSeconds === 'number'
+      && Number.isSafeInteger(lastAnalysisSeconds) && lastAnalysisSeconds > 0 && lastAnalysisSeconds <= 8640000000000
       ? new Date(lastAnalysisSeconds * 1000).toISOString()
       : undefined;
     return result('virustotal', 'ok', {

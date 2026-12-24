@@ -61,6 +61,8 @@ test('parses recent CISA KEV additions with the original source date and remedia
 test('rejects malformed catalog, mismatched count, duplicate and invalid CVE rows', () => {
   assert.deepEqual(parseCisaKevCatalog(catalog([row()], { title: 'Other JSON' }), { now }), []);
   assert.deepEqual(parseCisaKevCatalog(catalog([row()], { count: 99 }), { now }), []);
+  assert.deepEqual(parseCisaKevCatalog(catalog([row()], { count: '1' }), { now }), []);
+  assert.deepEqual(parseCisaKevCatalog(catalog([row()], { count: true }), { now }), []);
   const items = parseCisaKevCatalog(catalog([
     row({ cveID: 'not-a-cve' }),
     row({ cveID: 'CVE-2026-152070' }),

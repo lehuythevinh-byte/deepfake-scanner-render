@@ -73,3 +73,17 @@ test('external reputation lookup requires all consent and public DNS gates', () 
   assert.equal(getExternalUrlLookupBlockReason(publicTarget, {allowExternalLookup:true,allowDnsLookup:true}), null);
   assert.equal(getExternalUrlLookupBlockReason({...publicTarget,blocked:true}, {allowExternalLookup:true,allowDnsLookup:true}), 'PRIVATE_TARGET_BLOCKED');
 });
+
+
+test('detects sensitive query keys and values hidden by double percent-encoding', () => {
+  const query = detectSensitiveUrlData(normalizeUrlTarget(
+    'https://example.com/callback?%2561ccess_token=secretValue123456789012345&data=person%2540example.com',
+  ));
+  assert.ok(query.includes('SENSITIVE_QUERY_KEY'));
+  assert.ok(query.includes('SENSITIVE_QUERY_VALUE'));
+
+  const path = detectSensitiveUrlData(normalizeUrlTarget(
+    'https://example.com/reset-password/%25376630633964326136623165346138633931643262336634',
+  ));
+  assert.ok(path.includes('SENSITIVE_PATH_SEGMENT'));
+});

@@ -107,3 +107,23 @@ test('VirusTotal rejects malformed or negative provider statistics', async () =>
   assert.equal(malformed.status, 'error');
   assert.equal(malformed.message, 'INVALID_PROVIDER_RESPONSE');
 });
+
+
+test('VirusTotal rejects string, boolean, missing and overflowing statistics instead of coercing them', async () => {
+  const stringCount = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: { last_analysis_stats: { malicious: '0', suspicious: 0, harmless: 5 } } },
+  }));
+  const booleanCount = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: { last_analysis_stats: { malicious: false, suspicious: 0, harmless: 5 } } },
+  }));
+  const missingCoreCount = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: { last_analysis_stats: { harmless: 5, undetected: 2 } } },
+  }));
+  const overflowingTotal = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: { last_analysis_stats: { malicious: Number.MAX_SAFE_INTEGER, suspicious: 0, harmless: 1 } } },
+  }));
+  assert.equal(stringCount.message, 'INVALID_PROVIDER_RESPONSE');
+  assert.equal(booleanCount.message, 'INVALID_PROVIDER_RESPONSE');
+  assert.equal(missingCoreCount.message, 'INVALID_PROVIDER_RESPONSE');
+  assert.equal(overflowingTotal.message, 'INVALID_PROVIDER_RESPONSE');
+});

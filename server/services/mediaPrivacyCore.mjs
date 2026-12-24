@@ -94,13 +94,17 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
       claudeObservationCount: safeInt(category?.claude?.observationCount, 0, 30) ?? 0,
     })),
     videoEvidence: {
-      durationSeconds: typeof report?.videoEvidence?.durationSeconds === 'number' && Number.isFinite(report.videoEvidence.durationSeconds)
-        ? Math.max(0, Math.min(600, report.videoEvidence.durationSeconds)) : null,
+      durationSeconds: typeof report?.videoEvidence?.durationSeconds === 'number'
+        && Number.isFinite(report.videoEvidence.durationSeconds)
+        && report.videoEvidence.durationSeconds >= 0 && report.videoEvidence.durationSeconds <= 600
+        ? report.videoEvidence.durationSeconds : null,
       sampledFrameCount: Math.min(12, detectorFrames.length),
       frames: detectorFrames.slice(0, 12).map((frame, index) => ({
         frameIndex: safeInt(frame?.frameIndex, 0, 599) ?? index,
-        timestampSeconds: typeof frame?.timestampSeconds === 'number' && Number.isFinite(frame.timestampSeconds)
-          ? Math.max(0, Math.min(600, frame.timestampSeconds)) : null,
+        timestampSeconds: typeof frame?.timestampSeconds === 'number'
+          && Number.isFinite(frame.timestampSeconds)
+          && frame.timestampSeconds >= 0 && frame.timestampSeconds <= 600
+          ? frame.timestampSeconds : null,
         aiGeneratedScore: safeScore(frame?.aiGeneratedScore),
         deepfakeScore: safeScore(frame?.deepfakeScore),
       })),
@@ -133,10 +137,13 @@ export function buildSafeBotReportContext(snapshot = {}) {
   const bands = new Set(['low', 'review', 'strong', 'unavailable']);
   const score = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
   const safeRisk = (value) => ['low', 'medium', 'high'].includes(value) ? value : 'unknown';
-  const frames = Array.isArray(snapshot.videoEvidence?.frames) ? snapshot.videoEvidence.frames.slice(0, 12).map((frame) => ({
-    frameIndex: Number.isInteger(frame?.frameIndex) ? Math.max(0, Math.min(599, frame.frameIndex)) : 0,
-    timestampSeconds: typeof frame?.timestampSeconds === 'number' && Number.isFinite(frame.timestampSeconds)
-      ? Math.max(0, Math.min(600, frame.timestampSeconds)) : null,
+  const frames = Array.isArray(snapshot.videoEvidence?.frames) ? snapshot.videoEvidence.frames.slice(0, 12).map((frame, index) => ({
+    frameIndex: Number.isInteger(frame?.frameIndex) && frame.frameIndex >= 0 && frame.frameIndex <= 599
+      ? frame.frameIndex : index,
+    timestampSeconds: typeof frame?.timestampSeconds === 'number'
+      && Number.isFinite(frame.timestampSeconds)
+      && frame.timestampSeconds >= 0 && frame.timestampSeconds <= 600
+      ? frame.timestampSeconds : null,
     aiGeneratedScore: score(frame?.aiGeneratedScore),
     deepfakeScore: score(frame?.deepfakeScore),
   })) : [];
@@ -167,10 +174,11 @@ export function buildSafeBotReportContext(snapshot = {}) {
       claudeObservationCount: Number.isInteger(item?.claudeObservationCount) ? Math.max(0, Math.min(30, item.claudeObservationCount)) : 0,
     })),
     videoEvidence: {
-      durationSeconds: typeof snapshot.videoEvidence?.durationSeconds === 'number' && Number.isFinite(snapshot.videoEvidence.durationSeconds)
-        ? Math.max(0, Math.min(600, snapshot.videoEvidence.durationSeconds)) : null,
-      sampledFrameCount: Number.isInteger(snapshot.videoEvidence?.sampledFrameCount)
-        ? Math.max(0, Math.min(12, snapshot.videoEvidence.sampledFrameCount)) : frames.length,
+      durationSeconds: typeof snapshot.videoEvidence?.durationSeconds === 'number'
+        && Number.isFinite(snapshot.videoEvidence.durationSeconds)
+        && snapshot.videoEvidence.durationSeconds >= 0 && snapshot.videoEvidence.durationSeconds <= 600
+        ? snapshot.videoEvidence.durationSeconds : null,
+      sampledFrameCount: frames.length,
       frames,
     },
     scamRisk: { detected: typeof snapshot.scamRisk?.detected === 'boolean' ? snapshot.scamRisk.detected : null, riskLevel: safeRisk(snapshot.scamRisk?.riskLevel) },

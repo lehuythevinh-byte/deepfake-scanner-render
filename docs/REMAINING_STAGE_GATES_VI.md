@@ -10,6 +10,9 @@ Các sửa đổi mã đã được đưa vào nhánh kiểm thử riêng (chưa
 - URL reputation: chỉ hiển thị `no_known_threats` khi cả VirusTotal và Google Web Risk đều trả lời thành công, mỗi provider đúng một kết quả `no_match`; một nguồn đơn lẻ, `not_found`, lỗi, thiếu key, sai provider hoặc verdict bất thường đều không được hiểu là phủ định đầy đủ.
 - Chia sẻ báo cáo: tạo trước URL/QR và kiểm tra giới hạn QR trước khi ghi token vào DB; lỗi QR phải rollback transaction thay vì để lại liên kết hoạt động nhưng người dùng không nhận được URL.
 - Video timeline: chỉ chấp nhận score JSON kiểu number trong [0,1], timestamp kiểu number trong [0,600], trạng thái provider allowlist và số operation nguyên không âm; dựng các đoạn nghi vấn theo thứ tự timestamp nhưng giữ nguyên frameIndex gốc.
+- Snapshot SafeBot/PDF/QR: timestamp và duration ngoài [0,600] trở thành `null`, không bị kẹp về 0/600; frameIndex sai được thay bằng chỉ số vị trí và số frame trong snapshot khớp đúng số frame được chiếu.
+- Privacy URL: kiểm tra thêm tối đa hai lớp percent-encoding cho key/value/path trước khi quyết định có cho gửi URL ra provider; chỉ phát ra mã lý do, không đưa giá trị giải mã vào output.
+- Provider parsing: thống kê VirusTotal và số lượng catalog CISA phải là số nguyên JSON không âm; thiếu thống kê cốt lõi, chuỗi/boolean hoặc tổng vượt miền số an toàn bị coi là phản hồi không hợp lệ.
 
 Các sửa đổi trên là gia cố theo lỗi logic có thể tái hiện và có kiểm thử hồi quy; không chứng minh ứng dụng không còn lỗi. Những bước phụ thuộc hai tài khoản, camera điện thoại, trình duyệt, API key/giấy phép thật vẫn phải nghiệm thu riêng.
 

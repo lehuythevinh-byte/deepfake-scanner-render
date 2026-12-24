@@ -14,8 +14,7 @@ function cleanText(value, max = 1200) {
     : '';
 }
 function safeCount(value) {
-  const number = Number(value);
-  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
 /**

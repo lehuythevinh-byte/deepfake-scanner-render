@@ -64,3 +64,23 @@ test("printable report HTML escapes untrusted text and includes only server-gene
   assert.match(html, /SHA-256/);
   assert.match(html, /noindex,nofollow,noarchive/);
 });
+
+
+test("public report snapshot rejects invalid video times instead of clamping them", () => {
+  const snapshot = buildPublicReportSnapshot({
+    overallStatus: "inconclusive",
+    videoEvidence: {
+      durationSeconds: 900,
+      sampledFrameCount: 12,
+      frames: [
+        { frameIndex: -1, timestampSeconds: -5, aiGeneratedScore: 0.7 },
+        { frameIndex: 1, timestampSeconds: 601, deepfakeScore: 0.8 },
+        { frameIndex: 2, timestampSeconds: 10.5 },
+      ],
+    },
+  }, { reportId: "DFSCAN-654321", scanMode: "video_frame" });
+  assert.equal(snapshot.videoEvidence.durationSeconds, null);
+  assert.equal(snapshot.videoEvidence.sampledFrameCount, 3);
+  assert.deepEqual(snapshot.videoEvidence.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
+  assert.deepEqual(snapshot.videoEvidence.frames.map((frame) => frame.timestampSeconds), [null, null, 10.5]);
+});

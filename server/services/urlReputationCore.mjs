@@ -37,6 +37,20 @@ function looksLikePrivateValue(value) {
     && /^[A-Za-z0-9_~+/-]+={0,2}$/.test(text);
 }
 
+function decodeForPrivacyInspection(value) {
+  let decoded = String(value || '');
+  for (let pass = 0; pass < 2 && decoded.includes('%'); pass += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      return { value: decoded, malformed: true };
+    }
+  }
+  return { value: decoded, malformed: false };
+}
+
 /**
  * Detect URL fragments that commonly contain credentials or personal data.
  * Only reason codes are returned; query values are never copied into output.
@@ -47,23 +61,26 @@ export function detectSensitiveUrlData(target) {
   try { parsed = new URL(String(target?.normalizedUrl || '')); } catch { return []; }
 
   for (const [key, value] of parsed.searchParams.entries()) {
-    if (SENSITIVE_QUERY_KEY.test(key)) reasons.add('SENSITIVE_QUERY_KEY');
-    if (looksLikePrivateValue(value)) reasons.add('SENSITIVE_QUERY_VALUE');
-    if ((/^key$/i.test(key) || /^code$/i.test(key)) && String(value || '').length >= 16) {
+    const inspectedKey = decodeForPrivacyInspection(key);
+    const inspectedValue = decodeForPrivacyInspection(value);
+    if (inspectedKey.malformed || SENSITIVE_QUERY_KEY.test(inspectedKey.value)) reasons.add('SENSITIVE_QUERY_KEY');
+    if (inspectedValue.malformed || looksLikePrivateValue(inspectedValue.value)) reasons.add('SENSITIVE_QUERY_VALUE');
+    if ((/^key$/i.test(inspectedKey.value) || /^code$/i.test(inspectedKey.value)) && inspectedValue.value.length >= 16) {
       reasons.add('SENSITIVE_QUERY_VALUE');
     }
   }
 
   let previousSegment = '';
   for (const rawSegment of parsed.pathname.split('/').filter(Boolean)) {
-    let segment = rawSegment;
+    let segment;
     try { segment = decodeURIComponent(rawSegment); } catch { reasons.add('SENSITIVE_PATH_SEGMENT'); continue; }
-    if (SENSITIVE_PATH_CONTEXT.test(segment) || looksLikePrivateValue(segment)) {
+    const inspectedSegment = decodeForPrivacyInspection(segment);
+    if (inspectedSegment.malformed || SENSITIVE_PATH_CONTEXT.test(inspectedSegment.value) || looksLikePrivateValue(inspectedSegment.value)) {
       reasons.add('SENSITIVE_PATH_SEGMENT');
-    } else if (previousSegment && SENSITIVE_PATH_CONTEXT.test(previousSegment) && segment.length >= 6) {
+    } else if (previousSegment && SENSITIVE_PATH_CONTEXT.test(previousSegment) && inspectedSegment.value.length >= 6) {
       reasons.add('SENSITIVE_PATH_SEGMENT');
     }
-    previousSegment = segment;
+    previousSegment = inspectedSegment.value;
   }
   return [...reasons];
 }
