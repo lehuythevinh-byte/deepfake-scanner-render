@@ -173,16 +173,35 @@ export function getExternalUrlLookupBlockReason(inspection, options = {}) {
   return null;
 }
 
+const REQUIRED_REPUTATION_PROVIDERS = Object.freeze(['virustotal', 'google_web_risk']);
+
+/**
+ * A negative reputation result is only complete when both supported providers
+ * returned a valid lookup response and explicitly reported no match. A single
+ * response, a 404/no-report, an error, a missing key or a license restriction
+ * must never produce a clean-looking result.
+ */
 export function combineUrlReputationSignals(inspection, providerResults = []) {
-  if (inspection.blocked) return 'blocked';
-  const successful = providerResults.filter((provider) => provider.status === 'ok');
-  if (providerResults.some((provider) => provider.verdict === 'malicious')) return 'malicious';
-  if (providerResults.some((provider) => provider.verdict === 'suspicious') || inspection.localSignals.some((signal) => signal.severity === 'high')) return 'suspicious';
-  if (inspection.localSignals.some((signal) => signal.severity === 'medium')) return 'needs_review';
-  if (successful.length > 0) {
-    const completeCoverage = providerResults.length > 0 && providerResults.every((provider) => provider.status === 'ok');
-    return completeCoverage ? 'no_known_threats' : 'limited_coverage';
+  if (inspection?.blocked === true) return 'blocked';
+  const localSignals = Array.isArray(inspection?.localSignals) ? inspection.localSignals : [];
+  const results = Array.isArray(providerResults) ? providerResults : [];
+  const recognizedSuccessful = results.filter((provider) =>
+    REQUIRED_REPUTATION_PROVIDERS.includes(provider?.provider) && provider?.status === 'ok'
+  );
+
+  if (recognizedSuccessful.some((provider) => provider.verdict === 'malicious')) return 'malicious';
+  if (recognizedSuccessful.some((provider) => provider.verdict === 'suspicious')
+    || localSignals.some((signal) => signal?.severity === 'high')) return 'suspicious';
+  if (localSignals.some((signal) => signal?.severity === 'medium')) return 'needs_review';
+
+  if (recognizedSuccessful.length > 0) {
+    const completeNoMatchCoverage = REQUIRED_REPUTATION_PROVIDERS.every((name) => {
+      const matches = recognizedSuccessful.filter((provider) => provider.provider === name);
+      return matches.length === 1 && matches[0].verdict === 'no_match';
+    });
+    return completeNoMatchCoverage ? 'no_known_threats' : 'limited_coverage';
   }
-  if (inspection.localSignals.length) return 'needs_review';
+
+  if (localSignals.length) return 'needs_review';
   return 'inconclusive';
 }
