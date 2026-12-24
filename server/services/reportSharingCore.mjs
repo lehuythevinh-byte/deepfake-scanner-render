@@ -149,8 +149,10 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
         status: enumValue(source.documentEvidence.claude?.status, new Set(["completed", "failed", "not_configured", "unavailable", "unknown"]), "unknown"),
         documentType: typeof source.documentEvidence.claude?.documentType === "string" ? source.documentEvidence.claude.documentType.slice(0, 100) : null,
         riskLevel: enumValue(source.documentEvidence.claude?.riskLevel, new Set(["high", "medium", "low", "unknown"]), "unknown"),
-        observationCategories: (Array.isArray(source.documentEvidence.claude?.observations) ? source.documentEvidence.claude.observations : [])
-          .slice(0, 12).map((item) => enumValue(item?.category, new Set(["amount_mismatch", "date_mismatch", "issuer_identity", "font_inconsistency", "signature_missing", "visible_edit_boundary"]), "other")),
+        observationCategories: (Array.isArray(source.documentEvidence.claude?.observationCategories)
+          ? source.documentEvidence.claude.observationCategories
+          : Array.isArray(source.documentEvidence.claude?.observations) ? source.documentEvidence.claude.observations.map((item) => item?.category) : [])
+          .slice(0, 12).map((item) => enumValue(item, new Set(["amount_mismatch", "date_mismatch", "issuer_identity", "font_inconsistency", "signature_missing", "visible_edit_boundary"]), "other")),
         extractedTextStored: false,
       },
     } : null,
