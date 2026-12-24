@@ -205,7 +205,7 @@ export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) 
 }
 
 function parseSelectedPdfPages(value, pageCount) {
-  if (typeof value !== 'string' || !/^[0-9,\\s-]{1,120}$/.test(value) || !value.trim()) {
+  if (typeof value !== 'string' || !/^[0-9,\s-]{1,120}$/.test(value) || !value.trim()) {
     return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
   }
   const selected = new Set();
