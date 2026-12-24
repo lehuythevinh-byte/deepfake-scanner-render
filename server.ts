@@ -5122,8 +5122,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
 
     // Reserve the user's one active PDF slot BEFORE billable provider calls.
     // A stale reservation without a provider UUID is safe to retire after 10 minutes.
-    if (hasResembleCredentials()) {
-      await ensureDatabase();
+    await ensureDatabase();
       await dbPool!.query(
         "DELETE FROM specialized_media_jobs WHERE user_id = $1 AND (expires_at <= NOW() OR (status = 'running' AND provider_job_id IS NULL AND created_at < NOW() - INTERVAL '10 minutes'))",
         [user.id],
@@ -5143,8 +5142,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
       if (!reserved.rows?.[0]) {
         throw Object.assign(new Error('DOCUMENT_JOB_ALREADY_ACTIVE'), { status: 429, code: 'DOCUMENT_JOB_ALREADY_ACTIVE' });
       }
-      reservationId = candidateJobId;
-    }
+    reservationId = candidateJobId;
 
     const claudeTask = async () => {
       let value: any = { status: 'not_configured', model: null, assessment: normalizeClaudeDocumentAssessment({}) };
