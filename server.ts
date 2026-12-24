@@ -5166,6 +5166,11 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
     const persistedAuditResult = { structural, resemble, claude: buildPersistedClaudeDocumentAssessment(claude) };
     if (resemble.status === 'processing' && providerJobId) {
       await ensureDatabase();
+      // Retire expired running rows before the per-user active-job unique index is evaluated.
+      await dbPool!.query(
+        "UPDATE specialized_media_jobs SET status = 'expired', result_json = '{}'::jsonb, updated_at = NOW() WHERE user_id = $1 AND status = 'running' AND expires_at <= NOW()",
+        [user.id],
+      );
       const jobId = randomBytes(16).toString('hex');
       await dbPool!.query(
         `INSERT INTO specialized_media_jobs
