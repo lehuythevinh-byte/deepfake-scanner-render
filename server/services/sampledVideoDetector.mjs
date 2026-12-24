@@ -1,5 +1,5 @@
-const score = (value) => value !== null && value !== undefined && value !== ''
-  && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 1 ? Number(value) : null;
+const score = (value) => typeof value === 'number'
+  && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
 
 function buildRanges(frames, threshold) {
   const ranges = [];
@@ -31,15 +31,17 @@ export function buildSampledVideoDetectorResult(samples, outcomes) {
     const value = outcome?.status === 'completed' ? outcome : null;
     return {
       frameIndex: index,
-      timestampSeconds: sample?.timestampSeconds !== null && sample?.timestampSeconds !== undefined
-        && sample?.timestampSeconds !== '' && Number.isFinite(Number(sample.timestampSeconds))
-        ? Number(sample.timestampSeconds) : null,
+      timestampSeconds: typeof sample?.timestampSeconds === 'number'
+        && Number.isFinite(sample.timestampSeconds)
+        && sample.timestampSeconds >= 0 && sample.timestampSeconds <= 600
+        ? sample.timestampSeconds : null,
       aiGeneratedScore: score(value?.aiGeneratedScore),
       deepfakeScore: score(value?.deepfakeScore),
       generatorScores: Array.isArray(value?.generatorScores) ? value.generatorScores.slice(0, 5).map((item) => ({
         generator: String(item?.generator || '').slice(0, 80), score: score(item?.score),
       })) : [],
-      providerStatus: outcome?.status || 'unavailable',
+      providerStatus: ['completed', 'failed', 'unavailable', 'not_configured', 'partial'].includes(outcome?.status)
+        ? outcome.status : 'unavailable',
       requestId: String(outcome?.requestId || '').slice(0, 100) || null,
     };
   });
@@ -55,7 +57,14 @@ export function buildSampledVideoDetectorResult(samples, outcomes) {
     || (frame.deepfakeScore !== null && frame.deepfakeScore >= 0.8)).length;
   const requestIds = frames.map((frame) => frame.requestId).filter(Boolean);
   const sum = (values) => values.length ? values.reduce((total, value) => total + value, 0) : null;
-  const reviewRanges = buildRanges(frames, 0.5);
+  // Keep frame order/index untouched for evidence overlays, but build timeline
+  // ranges from timestamps in chronological order.
+  const orderedFrames = [...frames].sort((left, right) => {
+    if (left.timestampSeconds === null) return right.timestampSeconds === null ? left.frameIndex - right.frameIndex : 1;
+    if (right.timestampSeconds === null) return -1;
+    return left.timestampSeconds - right.timestampSeconds || left.frameIndex - right.frameIndex;
+  });
+  const reviewRanges = buildRanges(orderedFrames, 0.5);
   return {
     status: completedCount > 0 ? 'completed' : results.some((item) => item?.status === 'failed') ? 'failed' : 'unavailable',
     summary: {
@@ -70,7 +79,11 @@ export function buildSampledVideoDetectorResult(samples, outcomes) {
     },
     frames, reviewRanges,
     sampledFrameCount: frames.length, scoredFrameCount: completedCount,
-    requestIds, operations: results.reduce((total, item) => total + (Number.isFinite(Number(item?.operations)) ? Number(item.operations) : 0), 0),
+    requestIds, operations: frames.reduce((total, _frame, index) => {
+      const value = results[index]?.operations;
+      if (!Number.isSafeInteger(value) || value < 0) return total;
+      return Math.min(Number.MAX_SAFE_INTEGER, total + value);
+    }, 0),
     coverage: frames.length ? completedCount / frames.length : 0,
     message: completedCount === frames.length
       ? 'Sightengine đã kiểm tra từng ảnh khung hình được lấy mẫu; đây không phải quét mọi frame video.'
