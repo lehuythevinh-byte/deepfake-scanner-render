@@ -5168,7 +5168,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
       await ensureDatabase();
       // Retire expired running rows before the per-user active-job unique index is evaluated.
       await dbPool!.query(
-        "UPDATE specialized_media_jobs SET status = 'expired', result_json = '{}'::jsonb, updated_at = NOW() WHERE user_id = $1 AND status = 'running' AND expires_at <= NOW()",
+        "DELETE FROM specialized_media_jobs WHERE user_id = $1 AND expires_at <= NOW()",
         [user.id],
       );
       const jobId = randomBytes(16).toString('hex');
@@ -5229,7 +5229,7 @@ app.get('/api/scan/document-jobs/:jobId', sameOriginOnly, authRequired, scanRate
     const row = selected.rows[0];
     if (!row) return res.status(404).json({ error: 'DOCUMENT_JOB_NOT_FOUND', message: 'Không tìm thấy tiến trình PDF trong tài khoản của bạn.' });
     if (new Date(row.expires_at).getTime() <= Date.now()) {
-      await dbPool!.query("UPDATE specialized_media_jobs SET status = 'expired', result_json = '{}'::jsonb, updated_at = NOW() WHERE id = $1 AND user_id = $2", [jobId, user.id]);
+      await dbPool!.query("DELETE FROM specialized_media_jobs WHERE id = $1 AND user_id = $2", [jobId, user.id]);
       return res.status(410).json({ error: 'DOCUMENT_JOB_EXPIRED', message: 'Tiến trình PDF đã hết hạn lưu tạm 24 giờ.' });
     }
     if (row.status === 'completed' || row.status === 'failed') {
