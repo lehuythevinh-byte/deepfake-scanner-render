@@ -5149,7 +5149,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
           pageCountEstimate: structural.pageCountEstimate || undefined,
         });
         resemble = normalizeResemblePdfResult(submitted.item);
-        providerJobId = typeof submitted.item?.uuid === 'string' && /^[a-zA-Z0-9-]{8,128}$/.test(submitted.item.uuid)
+        providerJobId = typeof submitted.item?.uuid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submitted.item.uuid)
           ? submitted.item.uuid : null;
         if (resemble.status === 'processing' && !providerJobId) resemble = { status: 'failed' as const };
       } catch (error: any) {
