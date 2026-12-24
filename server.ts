@@ -5008,7 +5008,7 @@ app.post('/api/scan/audio', sameOriginOnly, authRequired, scanRateLimiter, async
     }
 
     const submitted = await submitResembleDetection({
-      buffer, mimeType: validation.mimeType, fileName, mediaType: 'audio',
+      buffer, mimeType: validation.mimeType, fileName: 'audio-upload.' + validation.extension, mediaType: 'audio',
     });
     const provider = normalizeResembleAudioResult(submitted.item, 4);
     if (provider.status !== 'completed') {
@@ -5110,7 +5110,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
     if (hasResembleCredentials()) {
       try {
         const submitted = await submitResembleDetection({
-          buffer, mimeType: 'application/pdf', fileName, mediaType: 'pdf',
+          buffer, mimeType: 'application/pdf', fileName: 'document.pdf', mediaType: 'pdf',
           pageCountEstimate: structural.pageCountEstimate || undefined,
         });
         resemble = normalizeResemblePdfResult(submitted.item);
