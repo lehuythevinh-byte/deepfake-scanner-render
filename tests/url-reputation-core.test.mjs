@@ -11,13 +11,34 @@ test('blocks private IPv6 and IPv4-mapped private IPv6; allows a global address'
 test('blocks mixed public/private DNS answers',async()=>{const r=await inspectUrlTarget('https://example.com',{allowDnsLookup:true,lookup:async()=>[{address:'93.184.216.34'},{address:'127.0.0.1'}]});assert.equal(r.dnsStatus,'private_or_reserved');assert.equal(r.blocked,true);assert.equal(combineUrlReputationSignals(r,[]),'blocked');});
 test('DNS failure remains inconclusive, never clean',async()=>{const r=await inspectUrlTarget('https://example.com',{allowDnsLookup:true,lookup:async()=>{throw Object.assign(new Error('not found'),{code:'ENOTFOUND'});}});assert.equal(r.dnsStatus,'unresolved');assert.equal(r.blocked,false);assert.equal(combineUrlReputationSignals(r,[]),'inconclusive');});
 test('flags shorteners, IDN and HTTP without labeling them malicious',()=>{const target=normalizeUrlTarget('http://xn--e1afmkfd.xn--p1ai/a');const signals=collectLocalUrlSignals(target);assert.ok(signals.some(s=>s.code==='HTTP_NOT_HTTPS'));assert.ok(signals.some(s=>s.code==='IDN_PUNYCODE'));assert.notEqual(combineUrlReputationSignals({...target,localSignals:signals,blocked:false},[]),'malicious');assert.ok(collectLocalUrlSignals(normalizeUrlTarget('https://bit.ly/abc')).some(s=>s.code==='URL_SHORTENER'));});
-test('provider matches dominate; no matches are not proof of safety',()=>{const input={blocked:false,localSignals:[]};assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'malicious'}]),'malicious');assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'}]),'no_known_threats');assert.equal(combineUrlReputationSignals(input,[{status:'error'}]),'inconclusive');});
-
-test('partial provider coverage never becomes a clean-looking no-known-threats result',()=>{
+test('provider matches dominate, but one provider alone cannot establish a negative reputation result',()=>{
   const input={blocked:false,localSignals:[]};
-  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'not_configured'}]),'limited_coverage');
-  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'error'}]),'limited_coverage');
-  assert.equal(combineUrlReputationSignals(input,[{status:'ok',verdict:'no_match'},{status:'ok',verdict:'no_match'}]),'no_known_threats');
+  assert.equal(combineUrlReputationSignals(input,[{provider:'virustotal',status:'ok',verdict:'malicious'}]),'malicious');
+  assert.equal(combineUrlReputationSignals(input,[{provider:'virustotal',status:'ok',verdict:'suspicious'}]),'suspicious');
+  assert.equal(combineUrlReputationSignals(input,[{provider:'virustotal',status:'ok',verdict:'no_match'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[{provider:'virustotal',status:'error',verdict:'malicious'}]),'inconclusive');
+  assert.equal(combineUrlReputationSignals(input,[{provider:'unknown',status:'ok',verdict:'malicious'}]),'inconclusive');
+});
+
+test('only two distinct successful no-match providers can produce no_known_threats',()=>{
+  const input={blocked:false,localSignals:[]};
+  const vt={provider:'virustotal',status:'ok',verdict:'no_match'};
+  const webRisk={provider:'google_web_risk',status:'ok',verdict:'no_match'};
+  assert.equal(combineUrlReputationSignals(input,[vt,{provider:'google_web_risk',status:'not_configured'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[vt,{provider:'google_web_risk',status:'error'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[vt,{provider:'google_web_risk',status:'not_found'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[vt,webRisk]),'no_known_threats');
+  assert.equal(combineUrlReputationSignals(input,[vt,webRisk,{provider:'virustotal',status:'ok',verdict:'no_match'}]),'limited_coverage');
+  assert.equal(combineUrlReputationSignals(input,[vt,{provider:'google_web_risk',status:'ok',verdict:'unknown'}]),'limited_coverage');
+});
+
+test('a provider error cannot override a real match and local medium signals remain reviewable',()=>{
+  const input={blocked:false,localSignals:[{severity:'medium'}]};
+  assert.equal(combineUrlReputationSignals(input,[
+    {provider:'virustotal',status:'error',verdict:'malicious'},
+    {provider:'google_web_risk',status:'ok',verdict:'malicious'},
+  ]),'malicious');
+  assert.equal(combineUrlReputationSignals(input,[]),'needs_review');
 });
 
 import { detectSensitiveUrlData, getExternalUrlLookupBlockReason } from '../server/services/urlReputationCore.mjs';
