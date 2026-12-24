@@ -5048,6 +5048,41 @@ app.post('/api/scan/audio', sameOriginOnly, authRequired, scanRateLimiter, async
   }
 });
 
+function buildPersistedClaudeDocumentAssessment(value: any) {
+  const assessment = value?.assessment && typeof value.assessment === 'object' ? value.assessment : {};
+  const allowedCategories = new Set(['amount_mismatch', 'date_mismatch', 'issuer_identity', 'font_inconsistency', 'signature_missing', 'visible_edit_boundary']);
+  const categoryLabels: Record<string, string> = {
+    amount_mismatch: 'Đối chiếu số tiền với nguồn phát hành',
+    date_mismatch: 'Đối chiếu ngày tháng với dữ liệu gốc',
+    issuer_identity: 'Xác minh tổ chức phát hành qua kênh chính thức',
+    font_inconsistency: 'Kiểm tra bố cục và phông chữ trên trang gốc',
+    signature_missing: 'Xác minh chữ ký bằng công cụ/chứng thư phù hợp',
+    visible_edit_boundary: 'Đối chiếu vùng chỉnh sửa với bản gốc',
+  };
+  const observations = (Array.isArray(assessment.observations) ? assessment.observations : []).slice(0, 12).map((item: any) => {
+    const category = allowedCategories.has(item?.category) ? item.category : 'other';
+    return {
+      category,
+      severity: ['high', 'medium', 'low'].includes(item?.severity) ? item.severity : 'low',
+      description: categoryLabels[category] || 'Đối chiếu thông tin với nguồn gốc độc lập',
+      page: Number.isInteger(item?.page) && item.page >= 1 && item.page <= 5000 ? item.page : null,
+      needsExternalVerification: true,
+    };
+  });
+  return {
+    status: ['completed', 'failed', 'not_configured'].includes(value?.status) ? value.status : 'unavailable',
+    model: typeof value?.model === 'string' ? value.model.slice(0, 120) : null,
+    assessment: {
+      documentType: 'Tài liệu PDF',
+      summary: 'Nội dung PDF đã được phân tích. Bản lưu lịch sử chỉ giữ các nhóm tín hiệu đã chuẩn hóa; không lưu OCR, transcript hoặc đoạn văn bản gốc.',
+      riskLevel: ['high', 'medium', 'low', 'unknown'].includes(assessment.riskLevel) ? assessment.riskLevel : 'unknown',
+      observations,
+      verificationChecks: ['Đối chiếu số liệu và mã hồ sơ với cổng phát hành chính thức.', 'Xác minh chữ ký số bằng công cụ và chứng thư phù hợp.'],
+      extractedTextStored: false,
+    },
+  };
+}
+
 /**
  * PDF analysis uses local structural triage + Claude's native PDF document
  * input + Resemble image-in-PDF detection. The original PDF is never stored.
@@ -5128,6 +5163,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
     const user = (req as any).authUser;
     const sha256 = createHash('sha256').update(buffer).digest('hex');
     const auditResult = { structural, resemble, claude };
+    const persistedAuditResult = { structural, resemble, claude: buildPersistedClaudeDocumentAssessment(claude) };
     if (resemble.status === 'processing' && providerJobId) {
       await ensureDatabase();
       const jobId = randomBytes(16).toString('hex');
@@ -5137,7 +5173,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
          VALUES ($1, $2, $3, 'document', 'running', 'resemble', $4, $5, $6, $7::jsonb, NOW() + INTERVAL '24 hours')
          ON CONFLICT (user_id) WHERE status = 'running' DO NOTHING
          RETURNING id`,
-        [jobId, user.id, reportId, providerJobId, sha256, buffer.length, JSON.stringify(auditResult)],
+        [jobId, user.id, reportId, providerJobId, sha256, buffer.length, JSON.stringify(persistedAuditResult)],
       ).then((inserted: any) => {
         if (!inserted.rows?.[0]) throw Object.assign(new Error('DOCUMENT_JOB_ALREADY_ACTIVE'), { status: 429, code: 'DOCUMENT_JOB_ALREADY_ACTIVE' });
       });
