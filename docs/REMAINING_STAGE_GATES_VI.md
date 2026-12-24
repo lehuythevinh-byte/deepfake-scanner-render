@@ -1,6 +1,6 @@
 # Các hạng mục còn phải kiểm chứng — Deepfake Scanner
 
-Cập nhật: 23/12/2026. Tài liệu này tách mã đã được triển khai khỏi hành vi chưa được kiểm chứng trong môi trường thực tế. Không coi CI xanh hoặc API health trả trạng thái ok là bằng chứng về độ chính xác giám định hay kiểm thử người dùng đầu-cuối.
+Cập nhật: 24/12/2026. Tài liệu này tách mã đã được triển khai khỏi hành vi chưa được kiểm chứng trong môi trường thực tế. Không coi CI xanh hoặc API health trả trạng thái ok là bằng chứng về độ chính xác giám định hay kiểm thử người dùng đầu-cuối.
 
 ## Đợt 1 — Nền tảng phân tích và bằng chứng
 

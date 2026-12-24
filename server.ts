@@ -21,9 +21,10 @@ import { requestWithAnthropicTruncationRetry } from './server/services/anthropic
 import { validateImageBuffer, isValidBase64Payload, validateVideoFramePayloads } from './server/services/mediaValidationCore.mjs';
 import { normalizeThreatScanResult } from './server/services/scanResultNormalizer.mjs';
 import { normalizeScenarioProvenance } from './server/services/threatEvidenceCore.mjs';
-import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals } from './server/services/urlReputationCore.mjs';
+import { normalizeUrlTarget, inspectUrlTarget, combineUrlReputationSignals, getExternalUrlLookupBlockReason } from './server/services/urlReputationCore.mjs';
 import { lookupVirusTotalUrl, lookupGoogleWebRiskUrl } from './server/services/urlReputationProviders.mjs';
 import { buildClaudeUrlAssessmentContext, normalizeClaudeUrlAssessment } from './server/services/urlReputationClaudeCore.mjs';
+import { buildThreatIntelSourceHealth, normalizeThreatIntelSourceHealth } from './server/services/threatIntelSourceHealth.mjs';
 import { fetchOfficialBcaThreatFeed, hasCurrentOfficialBcaSourceCache, OFFICIAL_BCA_SOURCE_VERSION } from './server/services/officialBcaThreatFeed.mjs';
 import { fetchOfficialCisaKevFeed, hasCurrentOfficialCisaKevCache, isValidCisaAdvisoryUrl, OFFICIAL_CISA_KEV_SOURCE_VERSION } from './server/services/officialCisaKevFeed.mjs';
 import { runMigrations } from './scripts/migrate.mjs';
@@ -2838,6 +2839,10 @@ type UrlProviderResult = {
   malicious?: number;
   suspicious?: number;
   totalScans?: number;
+  queriedAt?: string;
+  lastAnalysisAt?: string;
+  threatTypes?: string[];
+  expiresAt?: string;
   message?: string;
 };
 
@@ -2854,21 +2859,11 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
   try {
     const inspection = await inspectUrlTarget(inputUrl, { allowDnsLookup, timeoutMs: 2500 });
     let providers: UrlProviderResult[];
-    const dnsIsPublic = inspection.dnsStatus === 'public';
-    if (inspection.blocked) {
+    const externalLookupBlockReason = getExternalUrlLookupBlockReason(inspection, { allowExternalLookup, allowDnsLookup });
+    if (externalLookupBlockReason) {
       providers = [
-        emptyUrlProvider('virustotal', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
-        emptyUrlProvider('google_web_risk', 'not_requested', 'PRIVATE_TARGET_BLOCKED'),
-      ];
-    } else if (!allowExternalLookup) {
-      providers = [
-        emptyUrlProvider('virustotal', 'not_requested'),
-        emptyUrlProvider('google_web_risk', 'not_requested'),
-      ];
-    } else if (!allowDnsLookup || !dnsIsPublic) {
-      providers = [
-        emptyUrlProvider('virustotal', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
-        emptyUrlProvider('google_web_risk', 'not_requested', 'PUBLIC_DNS_CHECK_REQUIRED'),
+        emptyUrlProvider('virustotal', 'not_requested', externalLookupBlockReason),
+        emptyUrlProvider('google_web_risk', 'not_requested', externalLookupBlockReason),
       ];
     } else {
       providers = await Promise.all([
@@ -2925,7 +2920,8 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       'Không có kết quả khớp không chứng minh trang web an toàn, hợp pháp hoặc thuộc về người tự nhận.',
       'Máy chủ không mở URL, không theo redirect, không tải HTML, JavaScript hay tệp từ trang đích.',
     ];
-    if (inspection.hasQuery) limitations.push('URL có tham số truy vấn; nếu cho phép đối chiếu bên ngoài, toàn bộ URL (bao gồm query) được gửi tới các nhà cung cấp đã cấu hình.');
+    if (inspection.hasQuery && !inspection.privacyRestricted) limitations.push('URL có tham số truy vấn; nếu bạn đồng ý đối chiếu bên ngoài, URL đầy đủ (bao gồm giá trị query) sẽ được gửi tới các nhà cung cấp đã cấu hình.');
+    if (inspection.privacyRestricted) limitations.push('Đã tự động chặn gửi URL đầy đủ tới Google Web Risk và VirusTotal vì phát hiện thành phần giống thông tin cá nhân hoặc mã truy cập. Hãy xóa token, mã xác thực, email hoặc thông tin riêng tư khỏi URL rồi kiểm tra lại.');
     if (inspection.localSignals.some((signal: any) => signal.code === 'URL_SHORTENER')) limitations.push('Liên kết rút gọn chưa được mở rộng; trang đích cuối cùng chưa được kiểm tra.');
     if (allowExternalLookup && providers.every((provider) => provider.status === 'not_configured' || provider.status === 'not_licensed')) limitations.push('Chưa có provider nào đủ cấu hình và quyền sử dụng: cần Google Web Risk API key và/hoặc VirusTotal API tier được khai báo phù hợp.');
     if (inspection.dnsStatus === 'unresolved') limitations.push('Không phân giải được DNS; các đối chiếu bên ngoài đã bị bỏ qua.');
@@ -2936,6 +2932,9 @@ app.post('/api/url-reputation/check', sameOriginOnly, urlReputationLimiter, asyn
       protocol: inspection.protocol,
       checkedAt: new Date().toISOString(),
       status,
+      privacyRestricted: inspection.privacyRestricted === true,
+      privacyWarningCodes: inspection.privacyWarningCodes || [],
+      externalLookupBlocked: inspection.privacyRestricted === true && allowExternalLookup,
       dnsStatus: inspection.dnsStatus,
       resolvedAddressCount: inspection.resolvedAddressCount,
       localSignals: inspection.localSignals,
@@ -3255,6 +3254,7 @@ type DynamicThreatScenario = {
 type ThreatIntelligenceFeed = {
   scenarios: DynamicThreatScenario[];
   sources: { title: string; url: string }[];
+  sourceHealth: ReturnType<typeof buildThreatIntelSourceHealth>;
   updatedAt: string;
   nextRefreshAt: string;
   sourceStatus: 'web_grounded' | 'ai_only';
@@ -3384,6 +3384,7 @@ let threatIntelligenceCache: ThreatIntelligenceFeed | null = {
   // If refresh fails, the existing endpoint returns these safe seed scenarios as stale data.
   nextRefreshAt: new Date(0).toISOString(),
   sourceStatus: 'ai_only',
+  sourceHealth: normalizeThreatIntelSourceHealth(null),
   model: 'system:seed',
   officialSourceVersion: 0,
   officialCisaKevSourceVersion: 0,
@@ -3511,9 +3512,13 @@ async function restoreThreatIntelligenceCache(): Promise<void> {
     const hasCurrentCisaKevCache = hasCurrentOfficialCisaKevCache(sources, payload.officialCisaKevSourceVersion);
     const hasCurrentOfficialFeeds = hasCurrentBcaCache && hasCurrentCisaKevCache;
     const nextRefreshAt = hasCurrentOfficialFeeds ? storedNextRefreshAt : new Date(0).toISOString();
+    const hasGroundedScenario = scenarios.some((scenario) =>
+      ['reported_pattern', 'emerging_pattern'].includes(scenario.evidenceType) && (scenario.sourceUrls?.length || 0) > 0
+    );
     threatIntelligenceCache = {
       scenarios, sources, updatedAt, nextRefreshAt,
-      sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
+      sourceStatus: hasGroundedScenario ? 'web_grounded' : 'ai_only',
+      sourceHealth: normalizeThreatIntelSourceHealth(payload.sourceHealth),
       model: String(payload.model || 'system:restored').slice(0, 120),
       officialSourceVersion: Number(payload.officialSourceVersion) || 0,
       officialCisaKevSourceVersion: Number(payload.officialCisaKevSourceVersion) || 0,
@@ -3697,19 +3702,34 @@ async function refreshThreatIntelligence(force = false): Promise<ThreatIntellige
       }
     }
     const now = Date.now();
+    const hasGroundedScenario = normalizedScenarios.some((scenario) =>
+      ['reported_pattern', 'emerging_pattern'].includes(scenario.evidenceType) && (scenario.sourceUrls?.length || 0) > 0
+    );
+    const aiEvidenceSourceCount = [...new Set(normalizedScenarios
+      .filter((scenario) => scenario.intelCategory === 'prevention')
+      .flatMap((scenario) => scenario.sourceUrls || []))].length;
     const feed: ThreatIntelligenceFeed = {
       scenarios: normalizedScenarios,
       sources,
       updatedAt: new Date(now).toISOString(),
       nextRefreshAt: new Date(now + THREAT_INTELLIGENCE_TTL_MS).toISOString(),
-      sourceStatus: sources.length ? 'web_grounded' : 'ai_only',
+      sourceStatus: hasGroundedScenario ? 'web_grounded' : 'ai_only',
+      sourceHealth: buildThreatIntelSourceHealth({
+        aiConfigured: getConfiguredAiProviders().length > 0,
+        aiSucceeded: Boolean(response),
+        aiSourceCount: aiEvidenceSourceCount,
+        aiProvider: response?.provider || null,
+        aiModel: response?.model || null,
+        bcaFeed: officialFeed,
+        cisaKevFeed: officialCisaKevFeed,
+      }),
       model: response ? `${response.provider}:${response.model}${officialFeed.items.length ? '+BCA-official' : ''}${officialCisaKevFeed.items.length ? '+CISA-KEV' : ''}` : 'official:threat-feeds',
       officialSourceVersion: OFFICIAL_BCA_SOURCE_VERSION,
       officialCisaKevSourceVersion: OFFICIAL_CISA_KEV_SOURCE_VERSION,
     };
     threatIntelligenceCache = feed;
     await persistThreatIntelligenceCache(feed);
-    console.info('[ThreatIntel] Refreshed', JSON.stringify({ scenarios: normalizedScenarios.length, aiProvider: response?.provider || 'none', officialBcaAlerts: officialFeed.items.length, officialCisaKevAlerts: officialCisaKevFeed.items.length, cisaCatalogVersion: officialCisaKevFeed.catalogVersion || null, cisaDateReleased: officialCisaKevFeed.dateReleased || null, cisaCatalogEntries: officialCisaKevFeed.totalEntries || 0, sourceStatus: feed.sourceStatus, groundedSources: sources.length, bcaSourceStatus: officialFeed.status, cisaSourceStatus: officialCisaKevFeed.status }));
+    console.info('[ThreatIntel] Refreshed', JSON.stringify({ scenarios: normalizedScenarios.length, aiProvider: response?.provider || 'none', officialBcaAlerts: officialFeed.items.length, officialCisaKevAlerts: officialCisaKevFeed.items.length, cisaCatalogVersion: officialCisaKevFeed.catalogVersion || null, cisaDateReleased: officialCisaKevFeed.dateReleased || null, cisaCatalogEntries: officialCisaKevFeed.totalEntries || 0, sourceStatus: feed.sourceStatus, sourceHealth: feed.sourceHealth, groundedSources: sources.length, bcaSourceStatus: officialFeed.status, cisaSourceStatus: officialCisaKevFeed.status }));
     return feed;
   })();
 
@@ -3735,9 +3755,11 @@ app.get('/api/threat-intelligence/scenarios', authRequired, threatScenarioReadLi
   }
 });
 
-app.post('/api/threat-intelligence/refresh', sameOriginOnly, authRequired, threatScenarioRefreshLimiter, async (_req, res) => {
+app.post('/api/threat-intelligence/refresh', sameOriginOnly, threatScenarioRefreshLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
     return res.json(await refreshThreatIntelligence(true));
   } catch (error: any) {
     console.warn('[ThreatIntel] Manual refresh failed:', shortAiError(error));

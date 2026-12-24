@@ -3,6 +3,8 @@ import { ActiveTab } from '../types';
 import { EMERGENCY_GUIDES } from '../data/emergencyGuideData';
 import { UrlReputationPanel } from './UrlReputationPanel';
 import { CommunityThreatReportPanel } from './CommunityThreatReportPanel';
+import { ThreatIntelligenceFeedPanel } from './ThreatIntelligenceFeedPanel';
+import { ThreatIntelligenceFeedPanel } from './ThreatIntelligenceFeedPanel';
 import { 
   AlertTriangle, 
   PhoneCall, 
@@ -57,6 +59,8 @@ export const EmergencyModule: React.FC<EmergencyModuleProps> = ({ onTabChange })
         </div>
       </div>
 
+      <ThreatIntelligenceFeedPanel />
+      <ThreatIntelligenceFeedPanel />
       <UrlReputationPanel />
       <CommunityThreatReportPanel onTabChange={onTabChange} />
 

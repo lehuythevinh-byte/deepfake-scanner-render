@@ -31,6 +31,7 @@ test('VirusTotal uses GET URL report with unpadded base64url identifier', async 
   assert.equal(result.malicious, 2);
   assert.equal(result.suspicious, 1);
   assert.equal(result.totalScans, 48);
+  assert.ok(Number.isFinite(Date.parse(result.queriedAt)));
 });
 
 test('VirusTotal preserves no-match as no-match, not verified safe', async () => {
@@ -74,7 +75,8 @@ test('Google Web Risk Lookup API sends the URL and supported threat types', asyn
   assert.equal(result.status, 'ok');
   assert.equal(result.verdict, 'malicious');
   assert.equal(result.expiresAt, '2026-12-22T13:00:00.000Z');
-  assert.equal(result.threatTypes, undefined);
+  assert.deepEqual(result.threatTypes, ['SOCIAL_ENGINEERING']);
+  assert.ok(Number.isFinite(Date.parse(result.queriedAt)));
 });
 
 test('Google Web Risk empty threat is a no-match, never a safe verdict', async () => {
@@ -83,5 +85,25 @@ test('Google Web Risk empty threat is a no-match, never a safe verdict', async (
   const malformed = await lookupGoogleWebRiskUrl('https://example.com', 'key', async () => response(200, { threat: 'invalid' }));
   assert.equal(clean.verdict, 'no_match');
   assert.equal(unavailable.status, 'error');
+  assert.equal(malformed.message, 'INVALID_PROVIDER_RESPONSE');
+});
+
+
+test('VirusTotal reports the provider analysis timestamp as freshness metadata', async () => {
+  const result = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: {
+      last_analysis_date: 1797937200,
+      last_analysis_stats: { malicious: 0, suspicious: 0, harmless: 4, undetected: 2 },
+    } },
+  }));
+  assert.equal(result.status, 'ok');
+  assert.equal(result.lastAnalysisAt, new Date(1797937200 * 1000).toISOString());
+});
+
+test('VirusTotal rejects malformed or negative provider statistics', async () => {
+  const malformed = await licensedVirusTotal('https://example.com', 'key', async () => response(200, {
+    data: { attributes: { last_analysis_stats: { malicious: -1, suspicious: 0 } } },
+  }));
+  assert.equal(malformed.status, 'error');
   assert.equal(malformed.message, 'INVALID_PROVIDER_RESPONSE');
 });

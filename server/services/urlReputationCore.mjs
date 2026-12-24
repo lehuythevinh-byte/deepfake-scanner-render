@@ -3,6 +3,8 @@ import { isIP } from 'node:net';
 
 const SHORTENER_HOSTS = new Set(['bit.ly','t.co','tinyurl.com','is.gd','cutt.ly','rebrand.ly','rb.gy','shorturl.at','ow.ly','buff.ly','lnkd.in','tiny.cc']);
 const CONTROL_OR_SPACE = /[\u0000-\u0020\u007f]/;
+const SENSITIVE_QUERY_KEY = /(?:^|[_-])(?:access[_-]?token|refresh[_-]?token|id[_-]?token|token|secret|password|passwd|pwd|otp|auth|session|cookie|signature|sig|jwt|email|phone|mobile|account|card|verification|verify|reset|nonce|state|ticket|client[_-]?secret|api[_-]?key)(?:$|[_-])/i;
+const SENSITIVE_PATH_CONTEXT = /(?:token|secret|password|passwd|pwd|otp|auth|session|cookie|signature|jwt|verify|verification|reset|invite|ticket|access|refresh)/i;
 
 export function normalizeUrlTarget(input) {
   if (typeof input !== 'string') throw Object.assign(new Error('INVALID_URL'), { code: 'INVALID_URL' });
@@ -20,6 +22,50 @@ export function normalizeUrlTarget(input) {
   if (parsed.port && parsed.port !== (parsed.protocol === 'https:' ? '443' : '80')) throw Object.assign(new Error('NON_STANDARD_PORT'), { code: 'NON_STANDARD_PORT' });
   parsed.hash = '';
   return { normalizedUrl: parsed.toString(), hostname, protocol: parsed.protocol, ipVersion, hasQuery: Boolean(parsed.search) };
+}
+
+function looksLikePrivateValue(value) {
+  const text = String(value || '').trim();
+  if (!text) return false;
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(text)) return true;
+  if (/^\+?[0-9 ()-]{8,18}$/.test(text)) return true;
+  if (/^[A-Za-z0-9_-]{18,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/.test(text)) return true;
+  if (/^[a-f0-9]{24,}$/i.test(text)) return true;
+  return text.length >= 28
+    && /[A-Za-z]/.test(text)
+    && /\d/.test(text)
+    && /^[A-Za-z0-9_~+/-]+={0,2}$/.test(text);
+}
+
+/**
+ * Detect URL fragments that commonly contain credentials or personal data.
+ * Only reason codes are returned; query values are never copied into output.
+ */
+export function detectSensitiveUrlData(target) {
+  const reasons = new Set();
+  let parsed;
+  try { parsed = new URL(String(target?.normalizedUrl || '')); } catch { return []; }
+
+  for (const [key, value] of parsed.searchParams.entries()) {
+    if (SENSITIVE_QUERY_KEY.test(key)) reasons.add('SENSITIVE_QUERY_KEY');
+    if (looksLikePrivateValue(value)) reasons.add('SENSITIVE_QUERY_VALUE');
+    if ((/^key$/i.test(key) || /^code$/i.test(key)) && String(value || '').length >= 16) {
+      reasons.add('SENSITIVE_QUERY_VALUE');
+    }
+  }
+
+  let previousSegment = '';
+  for (const rawSegment of parsed.pathname.split('/').filter(Boolean)) {
+    let segment = rawSegment;
+    try { segment = decodeURIComponent(rawSegment); } catch { reasons.add('SENSITIVE_PATH_SEGMENT'); continue; }
+    if (SENSITIVE_PATH_CONTEXT.test(segment) || looksLikePrivateValue(segment)) {
+      reasons.add('SENSITIVE_PATH_SEGMENT');
+    } else if (previousSegment && SENSITIVE_PATH_CONTEXT.test(previousSegment) && segment.length >= 6) {
+      reasons.add('SENSITIVE_PATH_SEGMENT');
+    }
+    previousSegment = segment;
+  }
+  return [...reasons];
 }
 
 function parseIpv4(value) {
@@ -75,6 +121,7 @@ export function isPublicIpAddress(value) {
   if (words[0] === 0x3fff && words[1] < 0x1000) return false;
   return true;
 }
+
 export function collectLocalUrlSignals(target) {
   const signals = [];
   if (target.protocol !== 'https:') signals.push({ code:'HTTP_NOT_HTTPS',severity:'medium',message:'Liên kết không dùng HTTPS; dữ liệu truyền tải có thể không được mã hóa.' });
@@ -83,18 +130,24 @@ export function collectLocalUrlSignals(target) {
   if (SHORTENER_HOSTS.has(target.hostname)) signals.push({ code:'URL_SHORTENER',severity:'medium',message:'Đây là dịch vụ rút gọn liên kết; công cụ không tự mở hoặc theo chuyển hướng.' });
   const labels = target.hostname.split('.');
   if (labels.length >= 5) signals.push({ code:'MANY_SUBDOMAINS',severity:'low',message:'Tên miền có nhiều cấp tên miền phụ; cần kiểm tra toàn bộ tên miền chính xác.' });
-  if (labels.some((label) => label.length > 35)) signals.push({ code:'LONG_HOST_LABEL',severity:'low',message:'Tên miền có nhãn dài bất thường; đây chỉ là dấu hiệu cần xem xét.' });
+  if (labels.some((label) => label.length > 35)) signals.push({ code:'LONG_HOST_LABEL',severity:'low',message:'Tên miền có nhãn dài bất thường; cần kiểm tra nguồn chia sẻ.' });
   if (target.normalizedUrl.length > 1500) signals.push({ code:'LONG_URL',severity:'low',message:'Đường dẫn rất dài; không tự nó chứng minh liên kết độc hại.' });
+  if (detectSensitiveUrlData(target).length) {
+    signals.push({ code:'POSSIBLE_PRIVATE_URL_DATA',severity:'medium',message:'URL có thành phần giống mã truy cập hoặc dữ liệu cá nhân. Công cụ sẽ tự chặn việc gửi URL đầy đủ tới nhà cung cấp bên ngoài.' });
+  }
   return signals;
 }
+
 export async function inspectUrlTarget(input, options = {}) {
   const target = normalizeUrlTarget(input);
   const localSignals = collectLocalUrlSignals(target);
+  const privacyWarningCodes = detectSensitiveUrlData(target);
+  const privacyRestricted = privacyWarningCodes.length > 0;
   if (target.ipVersion) {
     const isPublic = isPublicIpAddress(target.hostname);
-    return { ...target, localSignals, dnsStatus:isPublic ? 'public' : 'private_or_reserved', resolvedAddressCount:1, blocked:!isPublic };
+    return { ...target, localSignals, privacyRestricted, privacyWarningCodes, dnsStatus:isPublic ? 'public' : 'private_or_reserved', resolvedAddressCount:1, blocked:!isPublic };
   }
-  if (!options.allowDnsLookup) return { ...target, localSignals, dnsStatus:'not_checked', resolvedAddressCount:0, blocked:false };
+  if (!options.allowDnsLookup) return { ...target, localSignals, privacyRestricted, privacyWarningCodes, dnsStatus:'not_checked', resolvedAddressCount:0, blocked:false };
   const resolver = options.lookup || dnsLookup;
   const timeoutMs = Math.max(500, Math.min(5000, Number(options.timeoutMs) || 2500));
   let timer;
@@ -106,11 +159,20 @@ export async function inspectUrlTarget(input, options = {}) {
     const addresses = Array.isArray(result) ? result.map((item) => item.address).filter(Boolean) : [];
     if (!addresses.length) throw Object.assign(new Error('DNS_NO_ADDRESSES'), { code:'DNS_NO_ADDRESSES' });
     const blocked = addresses.some((address) => !isPublicIpAddress(address));
-    return { ...target, localSignals, dnsStatus:blocked ? 'private_or_reserved' : 'public', resolvedAddressCount:addresses.length, blocked };
+    return { ...target, localSignals, privacyRestricted, privacyWarningCodes, dnsStatus:blocked ? 'private_or_reserved' : 'public', resolvedAddressCount:addresses.length, blocked };
   } catch (error) {
-    return { ...target, localSignals, dnsStatus:'unresolved', resolvedAddressCount:0, blocked:false, dnsErrorCode:String(error?.code || 'DNS_LOOKUP_FAILED').slice(0,50) };
+    return { ...target, localSignals, privacyRestricted, privacyWarningCodes, dnsStatus:'unresolved', resolvedAddressCount:0, blocked:false, dnsErrorCode:String(error?.code || 'DNS_LOOKUP_FAILED').slice(0,50) };
   } finally { if (timer) clearTimeout(timer); }
 }
+
+export function getExternalUrlLookupBlockReason(inspection, options = {}) {
+  if (inspection?.blocked) return 'PRIVATE_TARGET_BLOCKED';
+  if (inspection?.privacyRestricted) return 'SENSITIVE_URL_DATA_BLOCKED';
+  if (options.allowExternalLookup !== true) return 'EXTERNAL_LOOKUP_NOT_CONSENTED';
+  if (options.allowDnsLookup !== true || inspection?.dnsStatus !== 'public') return 'PUBLIC_DNS_CHECK_REQUIRED';
+  return null;
+}
+
 export function combineUrlReputationSignals(inspection, providerResults = []) {
   if (inspection.blocked) return 'blocked';
   const successful = providerResults.filter((provider) => provider.status === 'ok');
@@ -118,7 +180,6 @@ export function combineUrlReputationSignals(inspection, providerResults = []) {
   if (providerResults.some((provider) => provider.verdict === 'suspicious') || inspection.localSignals.some((signal) => signal.severity === 'high')) return 'suspicious';
   if (inspection.localSignals.some((signal) => signal.severity === 'medium')) return 'needs_review';
   if (successful.length > 0) {
-    // A partial provider response is not evidence that all configured sources agree.
     const completeCoverage = providerResults.length > 0 && providerResults.every((provider) => provider.status === 'ok');
     return completeCoverage ? 'no_known_threats' : 'limited_coverage';
   }

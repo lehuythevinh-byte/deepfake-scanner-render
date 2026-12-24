@@ -31,3 +31,21 @@ test('rejects malformed Claude JSON and bounds oversized explanation arrays',()=
  const normalized=normalizeClaudeUrlAssessment({summary:'Tóm tắt',findings:Array.from({length:20},(_,index)=>({basis:'model_inference',title:'F'+index,detail:'D'.repeat(500)})),recommendations:Array.from({length:20},()=>'A'.repeat(500)),limitations:[]});
  assert.equal(normalized.findings.length,6);assert.ok(normalized.findings[0].detail.length<=280);assert.equal(normalized.recommendations.length,5);
 });
+
+
+test('Claude context redacts attacker-controlled subdomains before model analysis',()=>{
+ const context=buildClaudeUrlAssessmentContext({
+  url:'https://customer-id-938475.login.secure.example.com/auth?campaign=spring',
+  inspection:{...inspection,hostname:'customer-id-938475.login.secure.example.com'},
+ });
+ assert.equal(context.hostname,'[SUBDOMAIN].example.com');
+ assert.equal(JSON.stringify(context).includes('customer-id-938475'),false);
+});
+
+test('Claude context keeps a compound public suffix when minimizing subdomains',()=>{
+ const context=buildClaudeUrlAssessmentContext({
+  url:'https://tenant.private-login.school.com.vn/path',
+  inspection:{...inspection,hostname:'tenant.private-login.school.com.vn'},
+ });
+ assert.equal(context.hostname,'[SUBDOMAIN].school.com.vn');
+});
