@@ -49,6 +49,21 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
   const [reportConsent, setReportConsent] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatRequestIdRef = useRef(0);
+  const chatAbortControllerRef = useRef<AbortController | null>(null);
+
+  const invalidatePendingChat = () => {
+    chatRequestIdRef.current += 1;
+    chatAbortControllerRef.current?.abort();
+    chatAbortControllerRef.current = null;
+    setIsLoading(false);
+  };
+
+  useEffect(() => () => {
+    chatRequestIdRef.current += 1;
+    chatAbortControllerRef.current?.abort();
+    chatAbortControllerRef.current = null;
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -89,6 +104,11 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
+    const requestId = ++chatRequestIdRef.current;
+    chatAbortControllerRef.current?.abort();
+    const abortController = new AbortController();
+    chatAbortControllerRef.current = abortController;
+
     setMessages((prev) => [...prev, userMessage]);
     setInputPrompt('');
     setIsLoading(true);
@@ -100,6 +120,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
+        signal: abortController.signal,
         body: JSON.stringify({
           messages: [...messages, userMessage].map((m) => ({
             role: m.role,
@@ -110,6 +131,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       });
 
       const data = await response.json();
+      if (requestId !== chatRequestIdRef.current) return;
 
       if (response.ok && data.success) {
         const botReply: ChatMessage = {
@@ -130,6 +152,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         setMessages((prev) => [...prev, botReply]);
       }
     } catch (err: any) {
+      if (requestId !== chatRequestIdRef.current || err?.name === 'AbortError') return;
       console.error('Chat error:', err);
       const botReply: ChatMessage = {
         id: String(Date.now() + 1),
@@ -139,11 +162,15 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
       };
       setMessages((prev) => [...prev, botReply]);
     } finally {
-      setIsLoading(false);
+      if (requestId === chatRequestIdRef.current) {
+        setIsLoading(false);
+        if (chatAbortControllerRef.current === abortController) chatAbortControllerRef.current = null;
+      }
     }
   };
 
   const handleClearChat = () => {
+    invalidatePendingChat();
     setReportConsent(false);
     setSelectedReportId('');
     setInputPrompt('');
@@ -237,6 +264,7 @@ export const SafeBotModule: React.FC<SafeBotModuleProps> = ({ onTabChange, aiCon
         <select
           value={selectedReportId}
           onChange={(event) => {
+            invalidatePendingChat();
             setSelectedReportId(event.target.value);
             setReportConsent(false);
             setMessages([{
