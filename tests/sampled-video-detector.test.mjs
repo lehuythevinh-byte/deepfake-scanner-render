@@ -36,3 +36,42 @@ test('reports review coverage and groups nearby real detector signals for timeli
   assert.equal(result.reviewRanges[0].endSeconds, 3);
   assert.equal(result.reviewRanges[0].frameCount, 2);
 });
+
+
+test('rejects coerced scores, out-of-range timestamps and invalid operation counters', () => {
+  const result = buildSampledVideoDetectorResult(
+    [
+      { timestampSeconds: -1 },
+      { timestampSeconds: 601 },
+      { timestampSeconds: '3' },
+      { timestampSeconds: 4 },
+    ],
+    [
+      { status: 'completed', aiGeneratedScore: true, deepfakeScore: '0.9', operations: -5 },
+      { status: 'completed', aiGeneratedScore: 0.7, deepfakeScore: 0.2, operations: '9' },
+      { status: 'completed', aiGeneratedScore: 0.8, deepfakeScore: false, operations: 2 },
+      { status: 'completed', aiGeneratedScore: 1.1, deepfakeScore: 0.4, operations: 3 },
+      { status: 'completed', operations: 999 },
+    ],
+  );
+  assert.deepEqual(result.frames.map((frame) => frame.timestampSeconds), [null, null, null, 4]);
+  assert.deepEqual(result.frames.map((frame) => frame.aiGeneratedScore), [null, 0.7, 0.8, null]);
+  assert.deepEqual(result.frames.map((frame) => frame.deepfakeScore), [null, 0.2, null, 0.4]);
+  assert.equal(result.operations, 5);
+});
+
+test('timeline ranges are chronological even when frame samples arrive out of timestamp order', () => {
+  const result = buildSampledVideoDetectorResult(
+    [{ timestampSeconds: 8 }, { timestampSeconds: 2 }, { timestampSeconds: 3 }],
+    [
+      { status: 'completed', aiGeneratedScore: 0.9 },
+      { status: 'completed', aiGeneratedScore: 0.8 },
+      { status: 'completed', aiGeneratedScore: 0.7 },
+    ],
+  );
+  assert.deepEqual(result.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
+  assert.equal(result.reviewRanges[0].startSeconds, 2);
+  assert.equal(result.reviewRanges[0].endSeconds, 3);
+  assert.equal(result.reviewRanges[0].frameCount, 2);
+  assert.equal(result.reviewRanges[1].startSeconds, 8);
+});
