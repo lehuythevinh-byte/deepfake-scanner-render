@@ -241,7 +241,7 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
     + scoreCards
     + "<h2>Trạng thái các engine</h2><div class=\"table-wrap\"><table><thead><tr><th>Engine</th><th>Thực thi</th><th>Độ phủ điểm</th><th>Số frame</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
     + "<h2>Các nhóm tín hiệu đã lọc</h2><div class=\"table-wrap\"><table><thead><tr><th>Nhóm tín hiệu</th><th>Trạng thái</th><th>Nguồn</th></tr></thead><tbody>" + findingRows + "</tbody></table></div>"
-    + agreementTable + framesTable
+    + agreementTable + audioSection + documentSection + framesTable
     + "<h2>Giới hạn khi diễn giải</h2><ul class=\"limitations\">" + limitations + "</ul>"
     + qrBlock
     + "<div class=\"hash\"><strong>SHA-256 · Bản dữ liệu báo cáo</strong><br>" + digest + "</div>"
