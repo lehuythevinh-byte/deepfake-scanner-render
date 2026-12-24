@@ -71,3 +71,54 @@ test('media audit and SafeBot context do not clamp invalid timestamps into false
   assert.deepEqual(context.videoEvidence.frames.map((frame) => frame.timestampSeconds), [null, null, 12.5]);
   assert.deepEqual(context.videoEvidence.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
 });
+
+
+test('audio and PDF audit snapshots preserve allowlisted evidence but exclude transcript, OCR and private narratives', () => {
+  const report = {
+    overallStatus: 'inconclusive',
+    audioEvidence: {
+      provider: 'Resemble Detect', status: 'completed', verdict: 'fake',
+      aggregateScore: 0.91, consistency: 0.8, durationSeconds: 8,
+      chunks: [{ index: 0, startSeconds: 0, endSeconds: 4, score: 0.9 }],
+      transcript: 'alice@example.com voice transcript',
+      c2pa: { validationState: 'NotPresent' },
+      sourceTracing: 'elevenlabs',
+      watermark: { status: 'completed', hasWatermark: true, synthid: false },
+    },
+    documentEvidence: {
+      structure: {
+        valid: true, code: null, sizeBytes: 5000, pageCountEstimate: 2,
+        signatureMarker: 'present_not_verified',
+        signals: [{ code: 'PDF_ACTIVE_CONTENT', severity: 'high', title: 'private title', explanation: 'private explanation' }],
+      },
+      resemble: {
+        status: 'completed', pageCount: 2, pagesScanned: 2, fakeCount: 1, uncertainCount: 0, realCount: 2,
+        images: [{ page: 1, index: 1, label: 'fake', score: 0.95, status: 'completed', rawText: 'private' }],
+      },
+      claude: {
+        status: 'completed', riskLevel: 'high',
+        documentType: 'Invoice',
+        summary: 'alice@example.com phone 0912345678',
+        observations: [{ category: 'amount_mismatch', description: 'secret OCR content', severity: 'high', page: 1 }],
+        extractedTextStored: false,
+      },
+    },
+  };
+  const safe = buildPrivacySafeMediaAuditSnapshot(report, { scanMode: 'document' });
+  const serialized = JSON.stringify(safe);
+  for (const forbidden of ['alice@example.com', '0912345678', 'secret OCR content', 'private explanation', 'private title']) {
+    assert.equal(serialized.includes(forbidden), false);
+  }
+  assert.equal(safe.documentEvidence.resemble.fakeCount, 1);
+  assert.equal(safe.documentEvidence.structure.signatureMarker, 'present_not_verified');
+  assert.equal(safe.documentEvidence.claude.riskLevel, 'high');
+  assert.deepEqual(safe.documentEvidence.claude.observationCategories, ['amount_mismatch']);
+
+  const audio = buildPrivacySafeMediaAuditSnapshot(report, { scanMode: 'audio' });
+  assert.equal(audio.audioEvidence.verdict, 'fake');
+  assert.equal(audio.audioEvidence.aggregateScore, 0.91);
+  assert.equal(JSON.stringify(audio).includes('voice transcript'), false);
+  const safeBot = buildSafeBotReportContext(audio);
+  assert.equal(safeBot.audioEvidence.verdict, 'fake');
+  assert.equal(safeBot.audioEvidence.chunks[0].score, 0.9);
+});
