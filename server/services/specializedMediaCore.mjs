@@ -37,7 +37,7 @@ function audioSignatureMatches(buffer, mimeType) {
 }
 
 export function validateAudioUpload({ buffer, mimeType, fileName, maxBytes = ALLOWED_AUDIO_LIMIT } = {}) {
-  const normalizedMime = String(mimeType || '').toLowerCase().trim();
+  const normalizedMime = String(mimeType || '').toLowerCase().split(';', 1)[0].trim();
   const allowedExtensions = AUDIO_MIME_EXTENSIONS[normalizedMime];
   const extension = extensionOf(fileName);
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { valid: false, code: 'AUDIO_EMPTY' };
