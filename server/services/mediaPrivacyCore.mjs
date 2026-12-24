@@ -137,7 +137,7 @@ export function buildSafeBotReportContext(snapshot = {}) {
   const bands = new Set(['low', 'review', 'strong', 'unavailable']);
   const score = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
   const safeRisk = (value) => ['low', 'medium', 'high'].includes(value) ? value : 'unknown';
-  const frames = Array.isArray(snapshot.videoEvidence?.frames) ? snapshot.videoEvidence.frames.slice(0, 12).map((frame) => ({
+  const frames = Array.isArray(snapshot.videoEvidence?.frames) ? snapshot.videoEvidence.frames.slice(0, 12).map((frame, index) => ({
     frameIndex: Number.isInteger(frame?.frameIndex) && frame.frameIndex >= 0 && frame.frameIndex <= 599
       ? frame.frameIndex : index,
     timestampSeconds: typeof frame?.timestampSeconds === 'number'
