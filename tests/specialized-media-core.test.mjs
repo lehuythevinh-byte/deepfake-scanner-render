@@ -74,21 +74,38 @@ test('Resemble audio normalizer bounds scores, timestamps and provider labels', 
   assert.equal(result.c2pa.validationState, 'NotPresent');
   assert.equal(result.watermark.hasWatermark, true);
   assert.equal(result.watermark.synthid, false);
+  const shortDuration = normalizeResembleAudioResult({
+    status: 'completed', duration: 2,
+    metrics: { label: 'real', aggregated_score: 0.12, consistency: 0.9, score: [0.1, 0.2] },
+    audio_source_tracing: { label: 'real' },
+  }, 4);
+  assert.equal(shortDuration.chunks.length, 1);
+  assert.deepEqual(shortDuration.chunks[0], { index: 0, startSeconds: 0, endSeconds: 2, score: 0.1 });
+  assert.equal(shortDuration.sourceTracing, 'real');
 });
 
 test('Resemble PDF normalizer keeps only bounded embedded-image findings', () => {
   const result = normalizeResemblePdfResult({
     status: 'completed',
     document: {
-      page_count: 99, pages_scanned: 20, fake_count: 2, uncertain_count: 3, real_count: 4,
+      page_count: 4, pages_selected: '1-2,4', pages_scanned: 3, pages_not_scanned: 0, pages_missing: 0,
+      images_found: 3, images_analyzed: 1, images_failed: 0, skipped_count: 2,
+      skipped: [{ page: 1, index: 2, reason: 'too_small' }, { page: 2, index: 1, reason: 'duplicate' }],
+      uncertain_count: 3, real_count: 4,
       images: [
         { page: 1, index: 1, label: 'fake', score: 0.95, status: 'completed', raw_text: 'private' },
         { page: 0, index: -1, label: 'random', score: 2, status: 'unknown' },
       ],
     },
   });
-  assert.equal(result.pageCount, 99);
-  assert.equal(result.fakeCount, 2);
+  assert.equal(result.pageCount, 4);
+  assert.equal(result.pagesSelectedCount, 3);
+  assert.equal(result.allPagesSelected, false);
+  assert.equal(result.fakeCount, 1);
+  assert.equal(result.pagesMissing, 0);
+  assert.equal(result.imagesFound, 3);
+  assert.equal(result.skippedCount, 2);
+  assert.equal(result.skipped[0].reason, 'too_small');
   assert.equal(result.images[0].label, 'fake');
   assert.equal(result.images[1].page, null);
   assert.equal(result.images[1].score, null);
@@ -137,4 +154,23 @@ test('PDF structure cues alone never establish forgery or authenticity', () => {
   });
   assert.equal(fakeImage.overallStatus, 'suspicious');
   assert.match(fakeImage.summary, /hình ảnh nhúng/);
+
+  const inconsistentCounts = buildDocumentForensicResult({
+    structural: { valid: true, pageCountEstimate: 4, signals: [] },
+    resemble: {
+      status: 'completed', fakeCount: 0, pageCount: 4, pagesSelected: '1-2,4',
+      pagesSelectedCount: 3, allPagesSelected: false, pagesScanned: 3,
+      pagesNotScanned: 0, pagesMissing: 0, imagesFound: 3, imagesAnalyzed: 1,
+      imagesFailed: 0, skippedCount: 2,
+      skipped: [{ page: 1, index: 2, reason: 'too_small' }],
+      images: [{ page: 1, index: 1, label: 'fake', score: 0.95, status: 'completed' }],
+    },
+    claude: { status: 'completed', assessment: normalizeClaudeDocumentAssessment({ riskLevel: 'low' }) },
+  });
+  assert.equal(inconsistentCounts.overallStatus, 'suspicious');
+  assert.equal(inconsistentCounts.documentEvidence.resemble.fakeCount, 1);
+  assert.equal(inconsistentCounts.documentEvidence.coverage.status, 'partial');
+  assert.equal(inconsistentCounts.evidenceCoverage, 'two_engine_partial_scope');
+  assert.equal(inconsistentCounts.documentEvidence.coverage.imagesAnalyzed, 1);
+  assert.equal(inconsistentCounts.documentEvidence.coverage.skipped[0].reason, 'too_small');
 });
