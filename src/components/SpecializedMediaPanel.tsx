@@ -38,6 +38,13 @@ function statusLabel(value: string): string {
   return 'Chưa đủ dữ liệu để kết luận';
 }
 
+function resolvedAudioMime(file: File): string {
+  if (file.type) return file.type;
+  const extension = file.name.toLowerCase().split('.').pop() || '';
+  const map: Record<string, string> = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', flac: 'audio/flac', aac: 'audio/aac' };
+  return map[extension] || '';
+}
+
 function fileKindIsValid(file: File, kind: MediaKind): boolean {
   const ext = file.name.toLowerCase().split('.').pop() || '';
   if (kind === 'document') return ext === 'pdf' && (file.type === 'application/pdf' || file.type === '');
@@ -177,7 +184,7 @@ export const SpecializedMediaPanel: React.FC = () => {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'audio'
-          ? { consent: true, mimeType: file.type, fileName: file.name, audioBase64: dataUrl }
+          ? { consent: true, mimeType: resolvedAudioMime(file), fileName: file.name, audioBase64: dataUrl }
           : { consent: true, mimeType: 'application/pdf', fileName: file.name, documentBase64: dataUrl }),
       });
       const payload: ApiResult = await response.json().catch(() => ({}));
