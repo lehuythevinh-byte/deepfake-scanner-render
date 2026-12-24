@@ -61,6 +61,26 @@ Còn phải kiểm chứng thủ công:
 6. Soát trang public để chắc chắn không lộ filename, OCR, URL đầy đủ, email/điện thoại/địa chỉ, nội dung gốc hoặc thông tin tài khoản.
 7. SHA-256 digest xác nhận snapshot chưa đổi so với digest lưu cùng hệ thống; không phải chữ ký số độc lập, không chứng minh tác giả hay tính xác thực của media gốc.
 
+
+## Đợt 6 — Audio, PDF và detector chuyên dụng
+
+Đã thêm trong nhánh triển khai Stage 6 (chưa xem là production cho tới khi CI và Render deploy hoàn tất):
+
+- Audio: endpoint `/api/scan/audio`, giới hạn 15MB; xác thực MIME + phần mở rộng + magic bytes cho MP3/WAV/M4A/OGG/FLAC/AAC; yêu cầu đồng ý trước khi gửi Resemble Detect; nhận nhãn fake/real/uncertain, điểm tổng hợp, consistency và điểm theo đoạn. Không tự động ghi transcript hoặc voiceprint.
+- PDF: endpoint `/api/scan/document`, giới hạn 12MB; kiểm tra chữ ký PDF/header/EOF và một số token cấu trúc; Claude đọc PDF bằng native document block; Resemble Detect rà các hình ảnh nhúng, xử lý bất đồng bộ qua UUID.
+- Job PDF: bảng `specialized_media_jobs` chỉ lưu SHA-256, dung lượng, provider UUID và kết quả đã chuẩn hóa; không ghi tệp PDF gốc vào PostgreSQL. Endpoint polling kiểm tra cả job ID lẫn user ID và hết hạn sau 24 giờ.
+- Báo cáo/SafeBot/Print: chỉ truyền điểm, timestamp, mã tín hiệu, trạng thái provider và nhóm nhận định allowlist; không gửi transcript/OCR thô hoặc nội dung tệp vào snapshot chia sẻ.
+- Khi Resemble chưa có key hoặc provider lỗi, audio không được kết luận; PDF vẫn có thể báo lớp local/Claude nếu các lớp đó chạy thành công và ghi rõ Resemble chưa được thực thi.
+
+Còn phải kiểm chứng:
+- Cấu hình `RESEMBLE_API_KEY` trên Render Dashboard; chạy test API thật cho audio và PDF, kiểm tra quota, billing, quyền dùng dữ liệu và retention theo hợp đồng. Không đưa API key vào GitHub hoặc chat.
+- Thử file audio có codec/metadata khác nhau, sample rate, độ dài, âm thanh nền, tiếng nói nhiều người, tiếng Việt và đoạn rất ngắn; so sánh detector với tập voice giả/thật được gán nhãn độc lập.
+- Thử PDF scan, PDF text/vector, PDF có chữ ký số thực, nhiều revisions, fonts nhúng, OCR lớp ẩn, ảnh nhúng, bảng, hóa đơn tiếng Việt và tệp hỏng/cố ý độc hại trong sandbox.
+- Resemble PDF chỉ phân tích hình ảnh nhúng được chọn và giới hạn số ảnh/trang; không đại diện cho toàn bộ lớp chữ/vector. Claude có thể đọc nội dung nhưng không xác thực tổ chức phát hành, chứng thư hoặc chữ ký số.
+- C2PA validation state của Resemble chỉ xác nhận theo kết quả provider; marker chữ ký PDF tại local parser vẫn là `present_not_verified`. Không mô tả marker như chữ ký đã xác thực.
+- Kiểm tra PDF job sau restart Render, lỗi polling, provider 429/5xx, job hết hạn, hai request đồng thời và quyền truy cập chéo tài khoản.
+- Chưa có bộ dữ liệu audio/PDF gán nhãn độc lập; không công bố precision/recall/accuracy cho Stage 6 trước khi benchmark.
+
 ## Việc nền tảng cần xử lý tiếp
 
 - Benchmark có nhãn người thật: xây dựng tập ảnh/video hợp pháp, cân bằng lớp, có ground truth và tập test giữ riêng; báo cáo confusion matrix, precision, recall, F1, false-positive/false-negative, IoU và khoảng tin cậy.

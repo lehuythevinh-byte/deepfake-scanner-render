@@ -1,5 +1,6 @@
 const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const MAX_IMAGE_BASE64_CHARS = 10 * 1024 * 1024;
+const MAX_DOCUMENT_BASE64_CHARS = 16 * 1024 * 1024;
 
 export function parseAnthropicImageDataUri(imageDataUri) {
   if (typeof imageDataUri !== 'string' || !imageDataUri) return null;
@@ -11,6 +12,16 @@ export function parseAnthropicImageDataUri(imageDataUri) {
   if (!data || data.length % 4 === 1) throw new TypeError('ANTHROPIC_IMAGE_BASE64_INVALID');
   if (data.length > MAX_IMAGE_BASE64_CHARS) throw new RangeError('ANTHROPIC_IMAGE_TOO_LARGE');
   return { type: 'image', source: { type: 'base64', media_type: mediaType, data } };
+}
+
+export function parseAnthropicDocumentDataUri(documentDataUri) {
+  if (typeof documentDataUri !== 'string' || !documentDataUri) return null;
+  const match = documentDataUri.match(/^data:application\/pdf;base64,([A-Za-z0-9+/]*={0,2})$/i);
+  if (!match) throw new TypeError('ANTHROPIC_DOCUMENT_DATA_URI_INVALID');
+  const data = match[1];
+  if (!data || data.length % 4 === 1) throw new TypeError('ANTHROPIC_DOCUMENT_BASE64_INVALID');
+  if (data.length > MAX_DOCUMENT_BASE64_CHARS) throw new RangeError('ANTHROPIC_DOCUMENT_TOO_LARGE');
+  return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } };
 }
 
 export function buildAnthropicRequestBody(options) {
@@ -31,10 +42,13 @@ export function buildAnthropicRequestBody(options) {
     ...(Array.isArray(options?.imageDataUris) ? options.imageDataUris : []),
   ].filter((value) => typeof value === 'string' && value.length > 0);
   if (imageDataUris.length > 6) throw new RangeError('ANTHROPIC_TOO_MANY_IMAGES');
-  if (imageDataUris.length) {
-    const imageBlocks = imageDataUris.map((imageDataUri) => parseAnthropicImageDataUri(imageDataUri));
+  const attachmentBlocks = imageDataUris.map((imageDataUri) => parseAnthropicImageDataUri(imageDataUri));
+  if (options?.documentDataUri) {
+    attachmentBlocks.push(parseAnthropicDocumentDataUri(options.documentDataUri));
+  }
+  if (attachmentBlocks.length) {
     const userMessage = normalizedMessages[lastUserIndex];
-    normalizedMessages[lastUserIndex] = { ...userMessage, content: [...imageBlocks, { type: 'text', text: userMessage.content }] };
+    normalizedMessages[lastUserIndex] = { ...userMessage, content: [...attachmentBlocks, { type: 'text', text: userMessage.content }] };
   }
   return {
     model,

@@ -84,3 +84,33 @@ test("public report snapshot rejects invalid video times instead of clamping the
   assert.deepEqual(snapshot.videoEvidence.frames.map((frame) => frame.frameIndex), [0, 1, 2]);
   assert.deepEqual(snapshot.videoEvidence.frames.map((frame) => frame.timestampSeconds), [null, null, 10.5]);
 });
+
+
+test("public report snapshot exposes bounded audio and PDF evidence, never transcripts or OCR", () => {
+  const snapshot = buildPublicReportSnapshot({
+    overallStatus: "inconclusive",
+    audioEvidence: {
+      status: "completed", verdict: "fake", aggregateScore: 0.9, consistency: 0.8,
+      durationSeconds: 8,
+      chunks: [{ index: 0, startSeconds: 0, endSeconds: 4, score: 0.9 }],
+      transcript: "private transcript@example.com",
+      c2pa: { validationState: "NotPresent" },
+    },
+    documentEvidence: {
+      structure: { valid: true, pageCountEstimate: 2, signatureMarker: "present_not_verified",
+        signals: [{ code: "PDF_ACTIVE_CONTENT", severity: "high", title: "private label" }] },
+      resemble: { status: "completed", pageCount: 2, fakeCount: 1, images: [{ page: 1, index: 1, label: "fake", score: 0.95, status: "completed", rawOcr: "private text" }] },
+      claude: { status: "completed", documentType: "Invoice", riskLevel: "high",
+        observations: [{ category: "amount_mismatch", description: "secret@example.com" }], extractedTextStored: false },
+    },
+  }, { reportId: "DFSCAN-876543", scanMode: "document", createdAt: "2026-12-24T10:00:00.000Z" });
+  const serialized = JSON.stringify(snapshot);
+  for (const forbidden of ["private transcript@example.com", "private label", "private text", "secret@example.com"]) {
+    assert.equal(serialized.includes(forbidden), false);
+  }
+  assert.equal(snapshot.documentEvidence.resemble.fakeCount, 1);
+  assert.equal(snapshot.audioEvidence.verdict, "fake");
+  const html = renderPrintableReportHtml(snapshot, { digest: "b".repeat(64) });
+  assert.match(html, /Giám định âm thanh/);
+  assert.match(html, /Giám định tài liệu PDF/);
+});

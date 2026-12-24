@@ -52,7 +52,7 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
   const allowedFindingStatuses = new Set(['suspected', 'visual_cue', 'needs_external_verification', 'not_observed']);
   const allowedFindingTypes = new Set(['ai_generated_or_ai_edited', 'ai_generated_portrait', 'face_swap_or_deepfake', 'document_manipulation', 'synthetic_voice', 'other']);
   const allowedSources = new Set(['sightengine', 'claude_visual_review', 'native_detector_score', 'unknown']);
-  const allowedModes = new Set(['image', 'video_frame', 'message_scam', 'link_scan', 'unknown']);
+  const allowedModes = new Set(['image', 'video_frame', 'message_scam', 'link_scan', 'audio', 'document', 'unknown']);
   const safeScore = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
   const safeInt = (value, min = 0, max = 600) => Number.isInteger(value) && value >= min && value <= max ? value : null;
   const detector = report?.providerComparison?.sightengine || {};
@@ -62,6 +62,15 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
   const safeBands = new Set(['low', 'review', 'strong', 'unavailable']);
   const safeRiskTypes = new Set(['bullying', 'blackmail', 'privacy_breach', 'financial_loss', 'psychological_pressure', 'misinformation']);
   const safePrivacyCategories = new Set(['Email', 'Số định danh 12 chữ số', 'Số điện thoại', 'Địa chỉ', 'Mã QR có thể chứa dữ liệu riêng tư']);
+  const audio = report?.audioEvidence && typeof report.audioEvidence === 'object' ? report.audioEvidence : {};
+  const audioChunks = Array.isArray(audio.chunks) ? audio.chunks.slice(0, 60) : [];
+  const document = report?.documentEvidence && typeof report.documentEvidence === 'object' ? report.documentEvidence : {};
+  const structure = document.structure && typeof document.structure === 'object' ? document.structure : {};
+  const resembleDocument = document.resemble && typeof document.resemble === 'object' ? document.resemble : {};
+  const documentImages = Array.isArray(resembleDocument.images) ? resembleDocument.images.slice(0, 25) : [];
+  const claudeDocument = document.claude && typeof document.claude === 'object' ? document.claude : {};
+  const safePdfSignalCodes = new Set(['PDF_ACTIVE_CONTENT', 'PDF_INCREMENTAL_REVISIONS', 'PDF_INVISIBLE_TEXT_RENDERING', 'PDF_EMBEDDED_FILES', 'PDF_SIGNATURE_MARKER']);
+  const safeDocCategories = new Set(['amount_mismatch', 'date_mismatch', 'issuer_identity', 'font_inconsistency', 'signature_missing', 'visible_edit_boundary', 'other']);
   return {
     version: 'privacy-minimized-v2',
     scanMode: allowedModes.has(metadata?.scanMode) ? metadata.scanMode : 'unknown',
@@ -93,6 +102,68 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
       detectorBand: safeBands.has(category?.detector?.band) ? category.detector.band : 'unavailable',
       claudeObservationCount: safeInt(category?.claude?.observationCount, 0, 30) ?? 0,
     })),
+    audioEvidence: metadata?.scanMode === 'audio' ? {
+      provider: 'Resemble Detect',
+      status: ['completed', 'failed', 'processing', 'not_configured', 'unavailable'].includes(audio.status) ? audio.status : 'unknown',
+      verdict: ['fake', 'real', 'uncertain', 'unknown'].includes(audio.verdict) ? audio.verdict : 'unknown',
+      aggregateScore: safeScore(audio.aggregateScore),
+      consistency: safeScore(audio.consistency),
+      durationSeconds: typeof audio.durationSeconds === 'number' && Number.isFinite(audio.durationSeconds)
+        && audio.durationSeconds >= 0 && audio.durationSeconds <= 86400 ? audio.durationSeconds : null,
+      chunks: audioChunks.map((chunk, index) => ({
+        index: safeInt(chunk?.index, 0, 59) ?? index,
+        startSeconds: typeof chunk?.startSeconds === 'number' && Number.isFinite(chunk.startSeconds)
+          && chunk.startSeconds >= 0 && chunk.startSeconds <= 86400 ? chunk.startSeconds : null,
+        endSeconds: typeof chunk?.endSeconds === 'number' && Number.isFinite(chunk.endSeconds)
+          && chunk.endSeconds >= 0 && chunk.endSeconds <= 86400 ? chunk.endSeconds : null,
+        score: safeScore(chunk?.score),
+      })),
+      c2paValidationState: ['Valid', 'NotPresent', 'Unavailable', 'unknown'].includes(audio.c2pa?.validationState)
+        ? audio.c2pa.validationState : 'unknown',
+      sourceTracing: ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio'].includes(audio.sourceTracing) ? audio.sourceTracing : null,
+      watermark: audio.watermark && typeof audio.watermark === 'object' ? {
+        status: ['completed', 'failed', 'processing', 'unknown'].includes(audio.watermark.status) ? audio.watermark.status : 'unknown',
+        hasWatermark: typeof audio.watermark.hasWatermark === 'boolean' ? audio.watermark.hasWatermark : null,
+        synthid: typeof audio.watermark.synthid === 'boolean' ? audio.watermark.synthid : null,
+      } : null,
+    } : null,
+    documentEvidence: metadata?.scanMode === 'document' ? {
+      structure: {
+        valid: typeof structure.valid === 'boolean' ? structure.valid : null,
+        code: ['PDF_EMPTY_OR_TRUNCATED', 'PDF_TOO_LARGE', 'PDF_HEADER_INVALID', 'PDF_EOF_MISSING'].includes(structure.code) ? structure.code : null,
+        sizeBytes: safeInt(structure.sizeBytes, 1, 12 * 1024 * 1024),
+        pageCountEstimate: safeInt(structure.pageCountEstimate, 1, 5000),
+        signatureMarker: ['present_not_verified', 'not_found', 'not_checked'].includes(structure.signatureMarker) ? structure.signatureMarker : 'not_checked',
+        signals: (Array.isArray(structure.signals) ? structure.signals : []).slice(0, 12).map((signal) => ({
+          code: safePdfSignalCodes.has(signal?.code) ? signal.code : 'OTHER',
+          severity: ['high', 'medium', 'low'].includes(signal?.severity) ? signal.severity : 'low',
+        })),
+      },
+      resemble: {
+        status: ['completed', 'failed', 'processing', 'not_configured', 'unavailable'].includes(resembleDocument.status) ? resembleDocument.status : 'unknown',
+        pageCount: safeInt(resembleDocument.pageCount, 0, 5000),
+        pagesScanned: safeInt(resembleDocument.pagesScanned, 0, 5000),
+        pagesNotScanned: safeInt(resembleDocument.pagesNotScanned, 0, 5000),
+        imagesAnalyzed: safeInt(resembleDocument.imagesAnalyzed, 0, 5000),
+        fakeCount: safeInt(resembleDocument.fakeCount, 0, 5000),
+        uncertainCount: safeInt(resembleDocument.uncertainCount, 0, 5000),
+        realCount: safeInt(resembleDocument.realCount, 0, 5000),
+        images: documentImages.map((image, index) => ({
+          page: safeInt(image?.page, 1, 5000),
+          index: safeInt(image?.index, 1, 5000) ?? index + 1,
+          label: ['fake', 'real', 'uncertain', 'unknown'].includes(image?.label) ? image.label : 'unknown',
+          score: safeScore(image?.score),
+          status: ['completed', 'failed', 'processing', 'unknown'].includes(image?.status) ? image.status : 'unknown',
+        })),
+      },
+      claude: {
+        status: ['completed', 'failed', 'not_configured', 'unavailable'].includes(claudeDocument.status) ? claudeDocument.status : 'unknown',
+        riskLevel: ['high', 'medium', 'low', 'unknown'].includes(claudeDocument.riskLevel) ? claudeDocument.riskLevel : 'unknown',
+        observationCategories: (Array.isArray(claudeDocument.observations) ? claudeDocument.observations : [])
+          .slice(0, 12).map((item) => safeDocCategories.has(item?.category) ? item.category : 'other'),
+        extractedTextStored: false,
+      },
+    } : null,
     videoEvidence: {
       durationSeconds: typeof report?.videoEvidence?.durationSeconds === 'number'
         && Number.isFinite(report.videoEvidence.durationSeconds)
@@ -149,7 +220,7 @@ export function buildSafeBotReportContext(snapshot = {}) {
   })) : [];
   return {
     version: 'SafeBotReportContext-v1',
-    scanMode: ['image', 'video_frame', 'message_scam', 'link_scan', 'unknown'].includes(snapshot.scanMode) ? snapshot.scanMode : 'unknown',
+    scanMode: ['image', 'video_frame', 'message_scam', 'link_scan', 'audio', 'document', 'unknown'].includes(snapshot.scanMode) ? snapshot.scanMode : 'unknown',
     overallStatus: statuses.has(snapshot.overallStatus) ? snapshot.overallStatus : 'unknown',
     imageAuthenticity: { status: statuses.has(snapshot.imageAuthenticity?.status) ? snapshot.imageAuthenticity.status : 'unknown',
       confidenceLevel: ['low', 'medium', 'high'].includes(snapshot.imageAuthenticity?.confidenceLevel) ? snapshot.imageAuthenticity.confidenceLevel : 'unknown' },
@@ -181,6 +252,63 @@ export function buildSafeBotReportContext(snapshot = {}) {
       sampledFrameCount: frames.length,
       frames,
     },
+    audioEvidence: snapshot.scanMode === 'audio' && snapshot.audioEvidence ? {
+      provider: 'Resemble Detect',
+      status: ['completed', 'failed', 'processing', 'not_configured', 'unavailable', 'unknown'].includes(snapshot.audioEvidence.status) ? snapshot.audioEvidence.status : 'unknown',
+      verdict: ['fake', 'real', 'uncertain', 'unknown'].includes(snapshot.audioEvidence.verdict) ? snapshot.audioEvidence.verdict : 'unknown',
+      aggregateScore: score(snapshot.audioEvidence.aggregateScore),
+      consistency: score(snapshot.audioEvidence.consistency),
+      durationSeconds: typeof snapshot.audioEvidence.durationSeconds === 'number' && Number.isFinite(snapshot.audioEvidence.durationSeconds)
+        && snapshot.audioEvidence.durationSeconds >= 0 && snapshot.audioEvidence.durationSeconds <= 86400 ? snapshot.audioEvidence.durationSeconds : null,
+      chunks: (Array.isArray(snapshot.audioEvidence.chunks) ? snapshot.audioEvidence.chunks : []).slice(0, 60).map((chunk, index) => ({
+        index: Number.isInteger(chunk?.index) && chunk.index >= 0 && chunk.index <= 59 ? chunk.index : index,
+        startSeconds: typeof chunk?.startSeconds === 'number' && Number.isFinite(chunk.startSeconds) && chunk.startSeconds >= 0 && chunk.startSeconds <= 86400 ? chunk.startSeconds : null,
+        endSeconds: typeof chunk?.endSeconds === 'number' && Number.isFinite(chunk.endSeconds) && chunk.endSeconds >= 0 && chunk.endSeconds <= 86400 ? chunk.endSeconds : null,
+        score: score(chunk?.score),
+      })),
+      c2paValidationState: ['Valid', 'NotPresent', 'Unavailable', 'unknown'].includes(snapshot.audioEvidence.c2paValidationState) ? snapshot.audioEvidence.c2paValidationState : 'unknown',
+      sourceTracing: ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio'].includes(snapshot.audioEvidence.sourceTracing) ? snapshot.audioEvidence.sourceTracing : null,
+      watermark: snapshot.audioEvidence.watermark && typeof snapshot.audioEvidence.watermark === 'object' ? {
+        status: ['completed', 'failed', 'processing', 'unknown'].includes(snapshot.audioEvidence.watermark.status) ? snapshot.audioEvidence.watermark.status : 'unknown',
+        hasWatermark: typeof snapshot.audioEvidence.watermark.hasWatermark === 'boolean' ? snapshot.audioEvidence.watermark.hasWatermark : null,
+        synthid: typeof snapshot.audioEvidence.watermark.synthid === 'boolean' ? snapshot.audioEvidence.watermark.synthid : null,
+      } : null,
+    } : null,
+    documentEvidence: snapshot.scanMode === 'document' && snapshot.documentEvidence ? {
+      structure: {
+        valid: typeof snapshot.documentEvidence.structure?.valid === 'boolean' ? snapshot.documentEvidence.structure.valid : null,
+        code: ['PDF_EMPTY_OR_TRUNCATED', 'PDF_TOO_LARGE', 'PDF_HEADER_INVALID', 'PDF_EOF_MISSING'].includes(snapshot.documentEvidence.structure?.code) ? snapshot.documentEvidence.structure.code : null,
+        pageCountEstimate: Number.isInteger(snapshot.documentEvidence.structure?.pageCountEstimate)
+          && snapshot.documentEvidence.structure.pageCountEstimate >= 1 && snapshot.documentEvidence.structure.pageCountEstimate <= 5000
+          ? snapshot.documentEvidence.structure.pageCountEstimate : null,
+        signatureMarker: ['present_not_verified', 'not_found', 'not_checked'].includes(snapshot.documentEvidence.structure?.signatureMarker) ? snapshot.documentEvidence.structure.signatureMarker : 'not_checked',
+        signals: (Array.isArray(snapshot.documentEvidence.structure?.signals) ? snapshot.documentEvidence.structure.signals : []).slice(0, 12).map((signal) => ({
+          code: ['PDF_ACTIVE_CONTENT', 'PDF_INCREMENTAL_REVISIONS', 'PDF_INVISIBLE_TEXT_RENDERING', 'PDF_EMBEDDED_FILES', 'PDF_SIGNATURE_MARKER'].includes(signal?.code) ? signal.code : 'OTHER',
+          severity: ['high', 'medium', 'low'].includes(signal?.severity) ? signal.severity : 'low',
+        })),
+      },
+      resemble: {
+        status: ['completed', 'failed', 'processing', 'not_configured', 'unavailable', 'unknown'].includes(snapshot.documentEvidence.resemble?.status) ? snapshot.documentEvidence.resemble.status : 'unknown',
+        pageCount: Number.isInteger(snapshot.documentEvidence.resemble?.pageCount) && snapshot.documentEvidence.resemble.pageCount >= 0 ? Math.min(5000, snapshot.documentEvidence.resemble.pageCount) : null,
+        pagesScanned: Number.isInteger(snapshot.documentEvidence.resemble?.pagesScanned) && snapshot.documentEvidence.resemble.pagesScanned >= 0 ? Math.min(5000, snapshot.documentEvidence.resemble.pagesScanned) : null,
+        fakeCount: Number.isInteger(snapshot.documentEvidence.resemble?.fakeCount) && snapshot.documentEvidence.resemble.fakeCount >= 0 ? Math.min(5000, snapshot.documentEvidence.resemble.fakeCount) : null,
+        uncertainCount: Number.isInteger(snapshot.documentEvidence.resemble?.uncertainCount) && snapshot.documentEvidence.resemble.uncertainCount >= 0 ? Math.min(5000, snapshot.documentEvidence.resemble.uncertainCount) : null,
+        realCount: Number.isInteger(snapshot.documentEvidence.resemble?.realCount) && snapshot.documentEvidence.resemble.realCount >= 0 ? Math.min(5000, snapshot.documentEvidence.resemble.realCount) : null,
+        images: (Array.isArray(snapshot.documentEvidence.resemble?.images) ? snapshot.documentEvidence.resemble.images : []).slice(0, 25).map((image, index) => ({
+          page: Number.isInteger(image?.page) && image.page >= 1 && image.page <= 5000 ? image.page : null,
+          index: Number.isInteger(image?.index) && image.index >= 1 && image.index <= 5000 ? image.index : index + 1,
+          label: ['fake', 'real', 'uncertain', 'unknown'].includes(image?.label) ? image.label : 'unknown',
+          score: score(image?.score),
+          status: ['completed', 'failed', 'processing', 'unknown'].includes(image?.status) ? image.status : 'unknown',
+        })),
+      },
+      claude: {
+        status: ['completed', 'failed', 'not_configured', 'unavailable', 'unknown'].includes(snapshot.documentEvidence.claude?.status) ? snapshot.documentEvidence.claude.status : 'unknown',
+        riskLevel: ['high', 'medium', 'low', 'unknown'].includes(snapshot.documentEvidence.claude?.riskLevel) ? snapshot.documentEvidence.claude.riskLevel : 'unknown',
+        observationCategories: stringsOnly(snapshot.documentEvidence.claude?.observationCategories)
+          .filter((value) => ['amount_mismatch', 'date_mismatch', 'issuer_identity', 'font_inconsistency', 'signature_missing', 'visible_edit_boundary', 'other'].includes(value)).slice(0, 12),
+      },
+    } : null,
     scamRisk: { detected: typeof snapshot.scamRisk?.detected === 'boolean' ? snapshot.scamRisk.detected : null, riskLevel: safeRisk(snapshot.scamRisk?.riskLevel) },
     impersonationRisk: { detected: typeof snapshot.impersonationRisk?.detected === 'boolean' ? snapshot.impersonationRisk.detected : null, riskLevel: safeRisk(snapshot.impersonationRisk?.riskLevel) },
     youthRisk: {

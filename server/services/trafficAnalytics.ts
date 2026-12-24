@@ -20,7 +20,7 @@ type Dependencies = {
 
 const COOKIE_NAME = 'df_analytics_visitor';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
-const SCAN_MODES = new Set(['image', 'message_scam', 'video_frame']);
+const SCAN_MODES = new Set(['image', 'message_scam', 'video_frame', 'audio', 'document']);
 
 function readCookie(req: Request, name: string): string | null {
   const cookieHeader = req.headers.cookie;
