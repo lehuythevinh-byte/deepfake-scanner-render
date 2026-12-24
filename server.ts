@@ -125,6 +125,7 @@ type AiGenerateOptions = {
   messages: AiMessage[];
   imageDataUri?: string;
   imageDataUris?: string[];
+  documentDataUri?: string;
   modelOverride?: string;
   maxOutputTokens?: number;
   temperature?: number;
@@ -620,6 +621,7 @@ async function requestAiProvider(provider: AiProvider, options: AiGenerateOption
       messages: messages.filter((message) => message.role !== 'system'),
       imageDataUri: options.imageDataUri,
       imageDataUris: options.imageDataUris,
+      documentDataUri: options.documentDataUri,
       // Keep 128k as the global model ceiling, but respect smaller budgets for short tasks.
       // Scanner (6.5k), Threat Intel (7k), message analysis (3k), and SafeBot (900)
       // should not all be allowed to spend a 128k thinking/output budget.
