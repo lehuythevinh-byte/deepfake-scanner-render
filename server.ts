@@ -5021,7 +5021,7 @@ app.post('/api/scan/audio', sameOriginOnly, authRequired, scanRateLimiter, async
       });
     }
     const reportId = 'REP-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + randomBytes(3).toString('hex').toUpperCase();
-    const result = buildAudioForensicResult(provider, { reportId });
+    const result: any = buildAudioForensicResult(provider, { reportId });
     result.analyzedAt = new Date().toISOString();
     result.taskState = 'completed';
     const durationMs = Math.round(performance.now() - startedAt);
@@ -5116,7 +5116,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
     }
 
     const reportId = 'REP-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + randomBytes(3).toString('hex').toUpperCase();
-    let claude = { status: 'not_configured', model: null, assessment: normalizeClaudeDocumentAssessment({}) };
+    let claude: any = { status: 'not_configured', model: null, assessment: normalizeClaudeDocumentAssessment({}) };
     if (getConfiguredAiProviders().includes('anthropic')) {
       try {
         const generated = await generateAiWithFailover({
@@ -5140,7 +5140,7 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
       }
     }
 
-    let resemble = { status: 'not_configured' as const };
+    let resemble: any = { status: 'not_configured' };
     let providerJobId: string | null = null;
     if (hasResembleCredentials()) {
       try {
@@ -5183,14 +5183,14 @@ app.post('/api/scan/document', sameOriginOnly, authRequired, scanRateLimiter, as
         if (!inserted.rows?.[0]) throw Object.assign(new Error('DOCUMENT_JOB_ALREADY_ACTIVE'), { status: 429, code: 'DOCUMENT_JOB_ALREADY_ACTIVE' });
       });
       const durationMs = Math.round(performance.now() - startedAt);
-      await trafficAnalytics.recordScanEvent(req, res, 'scan_queued', 'document', durationMs);
+      await trafficAnalytics.recordScanEvent(req, res, 'scan_started', 'document', durationMs);
       return res.status(202).json({
         success: true, reportId, job: { id: jobId, status: 'running', expiresInHours: 24 },
         data: buildDocumentForensicResult({ reportId, ...auditResult }),
       });
     }
 
-    const data = buildDocumentForensicResult({ reportId, ...auditResult });
+    const data: any = buildDocumentForensicResult({ reportId, ...auditResult });
     data.analyzedAt = new Date().toISOString();
     data.taskState = 'completed';
     const durationMs = Math.round(performance.now() - startedAt);
@@ -5257,7 +5257,7 @@ app.get('/api/scan/document-jobs/:jobId', sameOriginOnly, authRequired, scanRate
       'UPDATE specialized_media_jobs SET status = $3, result_json = $4::jsonb, updated_at = NOW() WHERE id = $1 AND user_id = $2 AND status = \'running\' RETURNING audit_recorded',
       [jobId, user.id, finalStatus, JSON.stringify(final)],
     );
-    const data = buildDocumentForensicResult({ reportId: row.report_id, ...final });
+    const data: any = buildDocumentForensicResult({ reportId: row.report_id, ...final });
     data.analyzedAt = new Date().toISOString();
     data.taskState = 'completed';
     if (stored.rows[0] && stored.rows[0].audit_recorded !== true) {
