@@ -4,7 +4,7 @@ import { isMarketingTab } from '../lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
   ShieldCheck, Menu, X, UserRound, LogOut, ChevronDown,
-  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle,
+  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle, Link2, School,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -28,6 +28,8 @@ const MORE = [
   { id: 'academy' as ActiveTab, label: 'Học viện', icon: BookOpen },
   { id: 'simulator' as ActiveTab, label: 'Tình huống', icon: Gamepad2 },
   { id: 'emergency' as ActiveTab, label: 'Ứng phó khẩn', icon: AlertTriangle },
+  { id: 'link-scanner' as ActiveTab, label: 'Kiểm tra liên kết', icon: Link2 },
+  { id: 'schools' as ActiveTab, label: 'Trường học', icon: School },
 ];
 
 const Brand: React.FC<{ onClick: () => void; siteConfig?: SiteConfig }> = ({ onClick, siteConfig = DEFAULT_SITE_CONFIG }) => (
@@ -69,6 +71,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
               ['features', 'Tính năng'],
               ['how-it-works', 'Cách hoạt động'],
               ['safety-guide', 'Cẩm nang'],
+              ['schools', 'Dành cho trường học'],
+              ['link-scanner', 'Kiểm tra liên kết'],
             ] as const).map(([tab, label]) => (
               <button key={tab} onClick={() => go(tab)} aria-current={activeTab === tab ? 'page' : undefined}
                 className={"rounded-xl px-3 py-2 text-xs font-semibold transition-colors " + (activeTab === tab ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white')}>

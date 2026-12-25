@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Deepfake Scanner – Kiểm tra liên kết",
+  "short_name": "DFS Link Check",
+  "version": "1.0.0",
+  "description": "Mở Deepfake Scanner để kiểm tra URL hiện tại hoặc liên kết được chọn.",
+  "permissions": [
+    "activeTab",
+    "contextMenus"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Kiểm tra liên kết với Deepfake Scanner"
+  },
+  "minimum_chrome_version": "102"
+}
