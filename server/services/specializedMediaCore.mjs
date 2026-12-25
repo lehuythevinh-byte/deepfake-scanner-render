@@ -387,7 +387,8 @@ export function buildDocumentForensicResult(input = {}) {
     || (imagesFailed !== null && imagesFailed > 0)
     || imageCoverageIsPartial
     || (skippedCount !== null && skippedCount > 0);
-  const pageCoverageKnown = pageCount !== null && pagesScanned !== null;
+  const pageCoverageKnown = pageCount !== null && pagesScanned !== null
+    && pagesNotScanned !== null && pagesMissing !== null;
   const imageCoverageKnown = imagesFound !== null && imagesAnalyzed !== null;
   const skipCoverageKnown = imagesFailed !== null && skippedCount !== null;
   const coverageCountersKnown = pageCoverageKnown && imageCoverageKnown && skipCoverageKnown;
@@ -415,7 +416,8 @@ export function buildDocumentForensicResult(input = {}) {
         : 'Chưa đủ căn cứ xác thực tài liệu',
     summary,
     evidenceCoverage: twoEnginesCompleted
-      ? coverageStatus === 'complete' ? 'two_engine_review' : 'two_engine_partial_scope'
+      ? coverageStatus === 'complete' ? 'two_engine_review'
+        : coverageStatus === 'partial' ? 'two_engine_partial_scope' : 'partial_review'
       : coverage.length ? 'partial_review' : 'insufficient',
     documentEvidence: {
       coverage: {
