@@ -96,7 +96,7 @@ test("public report snapshot exposes bounded audio and PDF evidence, never trans
       chunks: [{ index: 0, startSeconds: 0, endSeconds: 4, score: 0.9 }],
       transcript: "private transcript@example.com",
       c2pa: { validationState: "NotPresent" },
-      sourceTracing: "real",
+      sourceTracing: "elevenlabs",
     },
     documentEvidence: {
       coverage: {
