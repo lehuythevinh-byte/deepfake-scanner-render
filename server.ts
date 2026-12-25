@@ -39,6 +39,7 @@ import { createLearningTracking } from './server/services/learningTracking';
 import { normalizeAccountEmail, validateAccountEmail, validateAccountPassword, isAccountEmailDeliveryConfigured, sendAccountVerificationEmail } from './server/services/authEmail';
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 import { normalizeLegacySiteConfig } from './server/services/siteConfigCopyCore.mjs';
+import { createBoundedRateLimiter, applySecurityHeaders } from './server/services/requestGuards.mjs';
 
 dotenv.config();
 
@@ -46,7 +47,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(applySecurityHeaders);
 const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '45mb' }));
@@ -1227,49 +1230,29 @@ async function authRequired(req: express.Request, res: express.Response, next: e
   }
 }
 
-const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
-function authRateLimit(req: express.Request, res: express.Response, next: express.NextFunction): void {
-  const key = `${String(req.ip || req.socket.remoteAddress || 'unknown')}:${req.path}`;
-  const now = Date.now();
-  const current = authRateBuckets.get(key);
-  if (!current || current.resetAt <= now) {
-    authRateBuckets.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
-    next();
-    return;
-  }
-  current.count += 1;
-  if (current.count > 12) {
-    res.status(429).json({ error: 'TOO_MANY_ATTEMPTS', message: 'Bạn thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.' });
-    return;
-  }
-  next();
-}
+const authRateLimit = createBoundedRateLimiter({
+  name: 'auth',
+  limit: 12,
+  windowMs: 15 * 60 * 1000,
+  maxEntries: 20000,
+  sweepEvery: 128,
+  keySuffix: (req: express.Request) => req.path,
+  errorCode: 'TOO_MANY_ATTEMPTS',
+  message: () => 'Bạn thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.',
+});
 
-const apiRateBuckets = new Map<string, { count: number; resetAt: number }>();
 function createRateLimiter(maxRequests: number, windowMs: number, name: string) {
-  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const rawIp = String(req.ip || req.socket.remoteAddress || 'unknown');
-    const key = `${name}:${rawIp}`;
-    const now = Date.now();
-    const record = apiRateBuckets.get(key);
-
-    if (!record || now > record.resetAt) {
-      apiRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-
-    if (record.count >= maxRequests) {
-      const retryAfterSec = Math.ceil((record.resetAt - now) / 1000);
-      res.setHeader('Retry-After', retryAfterSec);
-      return res.status(429).json({
-        error: 'RATE_LIMIT_EXCEEDED',
-        message: `Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (${record.count}/${maxRequests} lượt). Vui lòng thử lại sau ${retryAfterSec} giây.`,
-      });
-    }
-
-    record.count++;
-    next();
-  };
+  return createBoundedRateLimiter({
+    name,
+    limit: maxRequests,
+    windowMs,
+    maxEntries: 20000,
+    sweepEvery: 128,
+    errorCode: 'RATE_LIMIT_EXCEEDED',
+    includeRetryAfter: true,
+    message: (count: number, retryAfterSec: number) =>
+      `Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (${count}/${maxRequests} lượt). Vui lòng thử lại sau ${retryAfterSec} giây.`,
+  });
 }
 
 const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'scan');
