@@ -85,6 +85,10 @@ export function applySecurityHeaders(req, res, next) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  // Report-only first: collect real violation telemetry without blocking user flows.
+  // Tighten remote origins / inline directives only after a review of production reports.
+  res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' wss:; worker-src 'self' blob:; frame-src 'self' https:; report-uri /api/csp-report");
+
 
   const forwardedProto = String(req.headers?.['x-forwarded-proto'] || '')
     .split(',')[0].trim().toLowerCase();
