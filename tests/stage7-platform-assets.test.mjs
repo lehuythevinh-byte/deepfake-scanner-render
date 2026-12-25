@@ -12,7 +12,7 @@ test('service worker refuses to cache APIs and authorization requests',()=>{
  const sw=fs.readFileSync('public/sw.js','utf8');
  assert.match(sw,/url\.pathname\.startsWith\('\/api\/'\)/);
  assert.match(sw,/req\.headers\.get\('authorization'\)/);
- assert.match(sw,/request-mode-placeholder|req\.mode==='navigate'/);
+ assert.match(sw,/req\\.mode\\s*===\\s*'navigate'/);
  assert.match(sw,/offline\.html/);
 });
 test('extension has a minimal permission set and no content script',()=>{
