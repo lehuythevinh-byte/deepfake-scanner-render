@@ -80,7 +80,7 @@ test('extension privacy policy discloses URL handoff and optional data recipient
   assert.match(policy, /Google Web Risk/);
   assert.match(policy, /Claude/);
   assert.match(policy, /không tự chạy kiểm tra/);
-  assert.match(policy, /không đọc DOM, cookie, lịch sử duyệt web/i);
+  assert.match(policy, /không đọc nội dung trang.*DOM.*cookie.*lịch sử duyệt web/i);
 });
 
 test('extension popup and URL scanner surface the privacy policy before scanning', async () => {
