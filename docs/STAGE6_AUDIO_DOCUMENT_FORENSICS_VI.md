@@ -38,6 +38,21 @@ Không cộng hoặc lấy trung bình điểm giữa các engine. Nhãn detecto
 - Điểm detector không phải xác suất pháp lý. Không có kết quả âm tính nào bảo đảm nội dung là thật.
 - Chưa có tập audio/PDF gán nhãn độc lập, nên chưa được công bố độ chính xác.
 
+## Gia cố chất lượng sau rà soát thuật toán
+
+Bản hardening bổ sung các quy tắc sau; chỉ trở thành production sau khi CI và deploy thành công:
+
+- Trước khi gọi dịch vụ tính phí, máy chủ tạo reservation PDF duy nhất theo tài khoản trong PostgreSQL. Yêu cầu đồng thời bị chặn trước khi gọi Claude/Resemble; reservation lỗi hoặc kết quả đồng bộ được giải phóng.
+- Claude và Resemble được gọi song song vì hai phép phân tích độc lập. Kết quả từng engine vẫn tách biệt, không gộp điểm.
+- Polling kết thúc job đối với lỗi provider mang tính vĩnh viễn (quyền truy cập, job không tồn tại, input bị từ chối) và job quá 30 phút; 429/5xx/tạm mất mạng tiếp tục retry trong giới hạn.
+- PDF report đọc riêng các bộ đếm page/image, phạm vi trang, ảnh lỗi và danh sách mục bỏ qua. Chỉ ghi nhận độ phủ `complete` khi bộ đếm thiết yếu được provider trả về và không có dấu hiệu thiếu; thiếu dữ liệu được ghi là `unknown`, có phần bỏ qua được ghi `partial`.
+- Số fake trong document tổng hợp được đối chiếu với các ảnh riêng lẻ đã hoàn tất; không để số tổng bằng 0 lấn át một ảnh chi tiết đã có nhãn fake.
+- `real` chỉ là verdict audio, không được diễn giải như nhà cung cấp/source tracing.
+- Lớp history, SafeBot, report share và bản in chỉ giữ bộ đếm/nhãn allowlist; không chuyển nguyên văn mô tả tùy ý từ provider sang public report.
+- Giao diện PDF hiện độ phủ, trang/ảnh đã phân tích và lý do bỏ qua ở dạng mã đã chuẩn hóa. Polling giảm nhịp khi server bận.
+
+Những điểm này tăng tính nhất quán của luồng và cách diễn giải, không thay thế kiểm thử provider thật hoặc benchmark độc lập.
+
 ## Cấu hình Render
 
 Thêm trong Render Dashboard → Environment:
