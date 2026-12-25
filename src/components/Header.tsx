@@ -67,17 +67,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <Brand onClick={() => go('home')} siteConfig={siteConfig} />
           <nav className="hidden md:flex items-center gap-1" aria-label="Khám phá nền tảng">
-            {([
-              ['features', 'Tính năng'],
-              ['how-it-works', 'Cách hoạt động'],
-              ['safety-guide', 'Cẩm nang'],
-              ['schools', 'Dành cho trường học'],
-              ['link-scanner', 'Kiểm tra liên kết'],
-            ] as const).map(([tab, label]) => (
-              <button key={tab} onClick={() => go(tab)} aria-current={activeTab === tab ? 'page' : undefined}
-                className={"rounded-xl px-3 py-2 text-xs font-semibold transition-colors " + (activeTab === tab ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white')}>
+            {[
+              ['/features', 'Tính năng'],
+              ['/how-it-works', 'Cách hoạt động'],
+              ['/safety-guide', 'Cẩm nang'],
+              ['/schools.html', 'Dành cho trường học'],
+              ['/link-scanner.html', 'Kiểm tra liên kết'],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white">
                 {label}
-              </button>
+              </a>
             ))}
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -116,6 +115,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
                 {MORE.map(({ id, label, icon: Icon }) => (
                   <button key={id} role="menuitem" onClick={() => go(id)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5 text-left"><Icon className="w-4 h-4 text-slate-400" />{label}</button>
                 ))}
+                <a role="menuitem" href="/link-scanner.html" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5"><Link2 className="w-4 h-4 text-slate-400" />Kiểm tra liên kết</a>
+                <a role="menuitem" href="/schools.html" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5"><School className="w-4 h-4 text-slate-400" />Trường học</a>
               </div>
             )}
           </div>
@@ -141,6 +142,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
           {[...PRIMARY, ...MORE].map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => go(id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium ${activeTab === id ? 'bg-[#172941] text-[#55DDF2]' : 'text-slate-300 hover:bg-white/5'}`}><Icon className="w-4 h-4" />{label}</button>
           ))}
+          <a href="/link-scanner.html" className="flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/5"><Link2 className="w-4 h-4" />Kiểm tra liên kết</a>
+          <a href="/schools.html" className="flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/5"><School className="w-4 h-4" />Trường học</a>
           <div className="border-t border-white/5 pt-2 mt-2 space-y-1">
             <button onClick={() => go('account')} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/5">{isAdmin ? <ShieldCheck className="w-4 h-4 text-emerald-400" /> : <UserRound className="w-4 h-4" />}{isAdmin ? 'Quản trị & Tài khoản' : 'Tài khoản'}</button>
             <button onClick={() => { setMobileOpen(false); onLogout?.(); }} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-slate-300 hover:bg-white/5"><LogOut className="w-4 h-4" />Đăng xuất</button>
