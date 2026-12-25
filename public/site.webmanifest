@@ -1,10 +1,30 @@
 {
+  "id": "/",
   "name": "Deepfake Scanner | Trung tâm An toàn số",
   "short_name": "Deepfake Scanner",
   "description": "Công cụ hỗ trợ kiểm chứng nội dung số và nhận diện dấu hiệu Deepfake.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#081426",
   "theme_color": "#081426",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "lang": "vi-VN",
+  "dir": "ltr",
+  "categories": [
+    "security",
+    "education",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
