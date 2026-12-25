@@ -127,7 +127,7 @@ test("public report snapshot exposes bounded audio and PDF evidence, never trans
   assert.equal(snapshot.documentEvidence.coverage.skipped[0].reason, "too_small");
   assert.equal(snapshot.evidenceCoverage, "two_engine_partial_scope");
   assert.equal(snapshot.audioEvidence.verdict, "fake");
-  assert.equal(snapshot.audioEvidence.sourceTracing, "real");
+  assert.equal(snapshot.audioEvidence.sourceTracing, "elevenlabs");
   assert.equal(serialized.includes("PRIVATE COVERAGE TEXT SHOULD NOT APPEAR"), false);
   const html = renderPrintableReportHtml(snapshot, { digest: "b".repeat(64) });
   assert.match(html, /Giám định âm thanh/);
