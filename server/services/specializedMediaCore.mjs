@@ -3,11 +3,16 @@ const AUDIO_MIME_EXTENSIONS = Object.freeze({
   'audio/mp3': ['mp3'],
   'audio/wav': ['wav'],
   'audio/x-wav': ['wav'],
+  'audio/wave': ['wav'],
   'audio/mp4': ['m4a'],
   'audio/x-m4a': ['m4a'],
+  'audio/m4a': ['m4a'],
   'audio/ogg': ['ogg'],
+  'application/ogg': ['ogg'],
   'audio/flac': ['flac'],
+  'audio/x-flac': ['flac'],
   'audio/aac': ['aac'],
+  'audio/x-aac': ['aac'],
 });
 
 const ALLOWED_PDF_LIMIT = 12 * 1024 * 1024;
@@ -20,19 +25,19 @@ function extensionOf(fileName) {
 
 function audioSignatureMatches(buffer, mimeType) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 8) return false;
-  if (mimeType === 'audio/wav' || mimeType === 'audio/x-wav') {
+  if (mimeType === 'audio/wav' || mimeType === 'audio/x-wav' || mimeType === 'audio/wave') {
     return buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WAVE';
   }
   if (mimeType === 'audio/mpeg' || mimeType === 'audio/mp3') {
     return buffer.toString('ascii', 0, 3) === 'ID3'
       || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0);
   }
-  if (mimeType === 'audio/mp4' || mimeType === 'audio/x-m4a') {
+  if (mimeType === 'audio/mp4' || mimeType === 'audio/x-m4a' || mimeType === 'audio/m4a') {
     return buffer.toString('ascii', 4, 8) === 'ftyp';
   }
-  if (mimeType === 'audio/ogg') return buffer.toString('ascii', 0, 4) === 'OggS';
-  if (mimeType === 'audio/flac') return buffer.toString('ascii', 0, 4) === 'fLaC';
-  if (mimeType === 'audio/aac') return buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0;
+  if (mimeType === 'audio/ogg' || mimeType === 'application/ogg') return buffer.toString('ascii', 0, 4) === 'OggS';
+  if (mimeType === 'audio/flac' || mimeType === 'audio/x-flac') return buffer.toString('ascii', 0, 4) === 'fLaC';
+  if (mimeType === 'audio/aac' || mimeType === 'audio/x-aac') return buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0;
   return false;
 }
 
@@ -46,9 +51,13 @@ export function validateAudioUpload({ buffer, mimeType, fileName, maxBytes = ALL
   if (!audioSignatureMatches(buffer, normalizedMime)) return { valid: false, code: 'AUDIO_SIGNATURE_MISMATCH' };
   return {
     valid: true,
-    mimeType: normalizedMime === 'audio/x-wav' ? 'audio/wav'
-      : normalizedMime === 'audio/x-m4a' || normalizedMime === 'audio/mp3' ? (normalizedMime === 'audio/mp3' ? 'audio/mpeg' : 'audio/mp4')
-        : normalizedMime,
+    mimeType: ['audio/x-wav', 'audio/wave'].includes(normalizedMime) ? 'audio/wav'
+      : ['audio/x-m4a', 'audio/m4a'].includes(normalizedMime) ? 'audio/mp4'
+        : normalizedMime === 'audio/mp3' ? 'audio/mpeg'
+          : normalizedMime === 'application/ogg' ? 'audio/ogg'
+            : normalizedMime === 'audio/x-flac' ? 'audio/flac'
+              : normalizedMime === 'audio/x-aac' ? 'audio/aac'
+                : normalizedMime,
     extension,
     sizeBytes: buffer.length,
   };
