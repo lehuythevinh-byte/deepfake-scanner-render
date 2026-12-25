@@ -2,8 +2,9 @@
   "manifest_version": 3,
   "name": "Deepfake Scanner – Kiểm tra liên kết",
   "short_name": "DFS Link Check",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mở Deepfake Scanner để kiểm tra URL hiện tại hoặc liên kết được chọn.",
+  "homepage_url": "https://deepfake-scanner-safety-center.onrender.com/",
   "permissions": [
     "activeTab",
     "contextMenus"

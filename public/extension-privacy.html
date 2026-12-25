@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081426">
+  <meta name="robots" content="index,follow">
+  <meta name="description" content="Chính sách quyền riêng tư của tiện ích Deepfake Scanner dành cho Chrome và Microsoft Edge.">
+  <link rel="canonical" href="https://deepfake-scanner-safety-center.onrender.com/extension-privacy.html">
+  <title>Chính sách quyền riêng tư của tiện ích | Deepfake Scanner</title>
+  <style>
+    :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#081426;color:#eef4fb;font:15px/1.75 system-ui,sans-serif}.wrap{max-width:900px;margin:auto;padding:34px 20px 64px}.eyebrow{color:#55ddf2;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:12px 0}h2{font-size:21px;margin:32px 0 8px;color:#fff}p,li{color:#c4d0df}a{color:#55ddf2}.meta{font-size:13px;color:#8fa2b9}.card{background:#101c32;border:1px solid #2b405c;border-radius:16px;padding:18px 20px;margin:20px 0}.strong{color:#fff;font-weight:700}.footer{border-top:1px solid #29405d;margin-top:36px;padding-top:18px;font-size:13px;color:#91a4bb}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <div class="eyebrow">Deepfake Scanner · Browser Extension</div>
+  <h1>Chính sách quyền riêng tư của tiện ích</h1>
+  <p class="meta">Phiên bản 1.0.1 · Có hiệu lực từ ngày 25/12/2026 · Cập nhật lần cuối: 25/12/2026</p>
+  <section class="card">
+    <p class="strong">Phạm vi chính sách</p>
+    <p>Chính sách này áp dụng cho tiện ích Deepfake Scanner – Kiểm tra liên kết dành cho Chrome và Microsoft Edge. Tiện ích chỉ mở công cụ URL Reputation của Deepfake Scanner sau thao tác chủ động của người dùng. Chính sách này không thay thế điều khoản riêng của website đối với các chức năng tài khoản, tải ảnh/video/âm thanh/PDF hoặc báo cáo chia sẻ.</p>
+  </section>
+
+  <h2>1. Dữ liệu tiện ích có thể truy cập</h2>
+  <p>Khi người dùng nhấn nút trong popup hoặc chọn lệnh trong menu chuột phải, tiện ích có thể đọc đúng URL của tab đang hoạt động hoặc URL của liên kết mà người dùng đã chọn. Tiện ích chỉ chấp nhận URL HTTP/HTTPS và từ chối URL chứa username/password.</p>
+  <p>Tiện ích không đọc nội dung trang, DOM, trường nhập, biểu mẫu, văn bản, hình ảnh, cookie, mật khẩu, lịch sử duyệt web, danh sách tab, tệp tải lên hoặc dữ liệu clipboard. Tiện ích không chạy content script, không dùng quyền truy cập mọi website, không quét nền và không tự động kiểm tra URL.</p>
+  <p>Tiện ích không lưu URL hoặc lịch sử duyệt web vào bộ nhớ riêng của tiện ích. Mã tiện ích không sử dụng analytics, quảng cáo hoặc cơ chế theo dõi của bên thứ ba.</p>
+
+  <h2>2. URL được chuyển tới công cụ như thế nào?</h2>
+  <p>Sau thao tác của người dùng, tiện ích mở một tab Deepfake Scanner và đặt URL được chọn trong phần fragment của địa chỉ trang (phần bắt đầu bằng <code>#</code>). Fragment không được gửi trong yêu cầu HTTP ban đầu tới máy chủ. JavaScript của trang công cụ dùng giá trị đó để điền sẵn ô URL rồi xóa fragment khỏi thanh địa chỉ. Việc mở trang <span class="strong">không tự chạy kiểm tra</span>.</p>
+  <p>URL chỉ được gửi tới API của Deepfake Scanner khi người dùng tự bấm nút <span class="strong">Kiểm tra liên kết</span>. Người dùng có thể sửa hoặc xóa URL trước khi gửi.</p>
+
+  <h2>3. Dữ liệu được xử lý sau khi người dùng bấm kiểm tra</h2>
+  <ul>
+    <li><span class="strong">Deepfake Scanner:</span> nhận URL trong yêu cầu kiểm tra để xác thực cú pháp, phân tích cấu trúc URL và trả kết quả. Công cụ không mở website đích, không theo chuyển hướng và không tải nội dung HTML/JavaScript của website đích.</li>
+    <li><span class="strong">Tra cứu DNS:</span> chỉ thực hiện khi người dùng bật riêng tùy chọn DNS. Tên miền có thể được gửi tới bộ phân giải DNS đang được hạ tầng máy chủ sử dụng để lấy địa chỉ IP và kiểm tra IP riêng/công khai.</li>
+    <li><span class="strong">VirusTotal và Google Web Risk:</span> URL đầy đủ có thể được gửi tới một hoặc cả hai nhà cung cấp khi người dùng bật tùy chọn đối chiếu nguồn bên ngoài, đồng thời bật DNS và các câu trả lời DNS đều là IP công khai. Hệ thống chặn tra cứu ngoài nếu phát hiện token, thông tin đăng nhập, email, số điện thoại hoặc dấu hiệu dữ liệu nhạy cảm trong URL, kể cả khi người dùng đã bật tùy chọn.</li>
+    <li><span class="strong">Claude của Anthropic:</span> chỉ được gọi khi người dùng bật riêng tùy chọn phân tích Claude. Mô hình nhận dữ liệu URL đã được giảm thiểu/chuẩn hóa cùng các tín hiệu và kết quả nguồn; không nhận URL thô đầy đủ từ luồng URL Reputation.</li>
+  </ul>
+  <p>Các tùy chọn DNS, nguồn ngoài và Claude đều tắt theo mặc định. Trạng thái “không có kết quả khớp” không chứng minh URL an toàn.</p>
+
+  <h2>4. Lưu trữ, cookie và nhà cung cấp hạ tầng</h2>
+  <p>Theo thiết kế của endpoint URL Reputation, URL thô và phản hồi reputation của nhà cung cấp không được ghi vào lịch sử quét hoặc cơ sở dữ liệu ứng dụng. Dữ liệu URL được xử lý trong quá trình yêu cầu; nhà cung cấp bên ngoài có thể xử lý/lưu dữ liệu theo điều khoản và chính sách riêng của họ. Hạ tầng lưu trữ website có thể xử lý metadata kết nối thông thường để vận hành, bảo mật và khắc phục sự cố.</p>
+  <p>Trang công cụ gửi yêu cầu cùng miền. Nếu người dùng đã đăng nhập website, trình duyệt có thể tự đính kèm cookie phiên của chính website theo cơ chế cookie của trình duyệt. Tiện ích không đọc, truy xuất hoặc chuyển cookie này.</p>
+  <p>Tiện ích không bán dữ liệu, không sử dụng URL để quảng cáo cá nhân hóa và không chia sẻ URL với nhà cung cấp ngoài nếu người dùng không chủ động bật tùy chọn tương ứng. Việc xử lý của VirusTotal, Google, Anthropic và nhà cung cấp hạ tầng tuân theo chính sách riêng của từng bên.</p>
+
+  <h2>5. Cách bảo vệ thông tin của bạn</h2>
+  <ul>
+    <li>Không dùng tiện ích với URL đặt lại mật khẩu, liên kết đăng nhập cá nhân, mã OTP, token truy cập, liên kết mời riêng tư hoặc URL chứa thông tin nhận dạng.</li>
+    <li>Đọc kỹ cảnh báo trên trang kiểm tra trước khi bật DNS, nguồn reputation hoặc Claude.</li>
+    <li>Chỉ kiểm tra URL mà bạn có quyền xử lý; không đưa URL hoặc dữ liệu cá nhân của học sinh/người khác vào công cụ khi chưa có căn cứ và sự cho phép phù hợp.</li>
+    <li>Không coi kết quả của AI hoặc nguồn reputation là kết luận pháp lý hay bảo đảm an toàn tuyệt đối.</li>
+  </ul>
+
+  <h2>6. Trẻ em và môi trường trường học</h2>
+  <p>Tiện ích không được thiết kế để thu thập hồ sơ học sinh, theo dõi hoạt động học tập hoặc đánh giá/kỷ luật học sinh. Hướng dẫn trường học hiện là tài liệu pilot do giáo viên hướng dẫn; không gửi URL riêng tư, tài khoản học sinh hoặc dữ liệu nhận dạng trẻ em qua tiện ích.</p>
+
+  <h2>7. Thay đổi chính sách và liên hệ</h2>
+  <p>Chính sách có thể được cập nhật khi chức năng, nhà cung cấp hoặc cách xử lý dữ liệu thay đổi. Phiên bản mới và ngày cập nhật sẽ được đăng tại chính URL này.</p>
+  <p>Nhà vận hành dự án: <span class="strong">Deepfake Scanner – Trung tâm An toàn số</span>. Kênh dự án: <a href="https://github.com/lehuythevinh-byte/deepfake-scanner-render">GitHub repository</a>. Không đăng URL riêng tư, token, dữ liệu tài khoản hoặc thông tin cá nhân lên issue công khai. Trước khi phát hành cửa hàng, nhà phát hành cần cấu hình một địa chỉ email hỗ trợ riêng tư và hiển thị địa chỉ đó trong hồ sơ nhà phát hành.</p>
+
+  <div class="footer">
+    <p>Đây là chính sách dành riêng cho tiện ích kiểm tra liên kết. <a href="/link-scanner.html">Mở công cụ kiểm tra URL</a> · <a href="/">Về Deepfake Scanner</a></p>
+  </div>
+</main>
+</body>
+</html>
