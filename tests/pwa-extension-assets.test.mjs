@@ -39,7 +39,8 @@ test('PWA manifest declares real 192px and 512px PNG icons', async () => {
 test('HTML links the manifest and an iOS home-screen icon', async () => {
   const html = await readText('index.html');
   assert.match(html, /rel="manifest"\s+href="\/site\.webmanifest"/);
-  assert.match(html, /rel="apple-touch-icon"\s+sizes="192x192"\s+href="\/icons\/pwa-icon-192\.png"/);
+  assert.match(html, /rel="apple-touch-icon"\s+sizes="180x180"\s+href="\/icons\/apple-touch-icon\.png"/);
+  await readPng('public/icons/apple-touch-icon.png', 180);
 });
 
 test('service worker caches only allowlisted static assets and keeps private APIs out', async () => {

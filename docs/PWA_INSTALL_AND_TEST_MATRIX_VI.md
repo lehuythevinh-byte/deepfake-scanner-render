@@ -3,7 +3,7 @@
 ## What CI can verify
 - Manifest JSON parses and declares real 192×192 and 512×512 PNG icons.
 - PNG file signatures and dimensions match the manifest.
-- The iOS home-screen icon link points to the 192×192 PNG.
+- The iOS home-screen icon link points to a dedicated 180×180 PNG.
 - The service worker caches the icons as public static resources, while excluding API and authenticated requests.
 - The browser extension remains Manifest V3 and requests only `activeTab` and `contextMenus`; no host-wide access or content scripts.
 
