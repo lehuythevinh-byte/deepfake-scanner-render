@@ -88,8 +88,9 @@ export const SpecializedMediaPanel: React.FC = () => {
     setBusy(true);
     setJobState('running');
     setProgress('Đang chờ detector PDF xử lý hình ảnh nhúng…');
+    let retryDelayMs = 2000;
     for (let attempt = 0; attempt < 180; attempt += 1) {
-      await wait(2000);
+      await wait(retryDelayMs);
       if (!mountedRef.current) return;
       let response: Response;
       try {
@@ -105,9 +106,11 @@ export const SpecializedMediaPanel: React.FC = () => {
       }
       const payload: ApiResult = await response.json().catch(() => ({}));
       if (response.status === 429 || response.status >= 500) {
-        setProgress('Detector đang bận hoặc tạm thời không phản hồi. Hệ thống sẽ thử kiểm tra lại trạng thái.');
+        retryDelayMs = 5000;
+        setProgress('Detector đang bận hoặc tạm thời không phản hồi. Hệ thống sẽ giảm nhịp kiểm tra và thử lại.');
         continue;
       }
+      retryDelayMs = 2000;
       if (!response.ok || !payload.success) {
         setError(payload.message || 'Không thể lấy trạng thái tiến trình PDF.');
         setBusy(false);
@@ -218,6 +221,17 @@ export const SpecializedMediaPanel: React.FC = () => {
   const chunks = Array.isArray(audio?.chunks) ? audio.chunks : [];
   const docSignals = Array.isArray(documentEvidence?.structure?.signals) ? documentEvidence.structure.signals : [];
   const embeddedImages = Array.isArray(documentEvidence?.resemble?.images) ? documentEvidence.resemble.images : [];
+  const docCoverage = documentEvidence?.coverage || {};
+  const skippedMedia = Array.isArray(docCoverage.skipped) ? docCoverage.skipped : [];
+  const skipReasonLabels: Record<string, string> = {
+    too_small: 'Ảnh quá nhỏ',
+    duplicate: 'Ảnh trùng lặp',
+    unsupported: 'Không hỗ trợ định dạng',
+    extraction_failed: 'Không trích xuất được ảnh',
+    page_not_selected: 'Trang không nằm trong phạm vi chọn',
+    image_limit_reached: 'Vượt giới hạn số ảnh',
+    unknown: 'Không rõ lý do',
+  };
 
   return (
     <section className="mt-6 rounded-2xl border border-cyan-400/20 bg-[#101c32]/80 p-4 sm:p-5 space-y-4" aria-labelledby="stage6-title">
@@ -299,6 +313,30 @@ export const SpecializedMediaPanel: React.FC = () => {
                 <div className="rounded-lg bg-slate-900 p-3"><div className="text-[10px] text-slate-500">Claude</div><div className="mt-1 text-sm font-bold text-white">{documentEvidence.claude?.status || 'unknown'}</div></div>
                 <div className="rounded-lg bg-slate-900 p-3"><div className="text-[10px] text-slate-500">Resemble PDF</div><div className="mt-1 text-sm font-bold text-white">{documentEvidence.resemble?.status || 'unknown'}</div></div>
                 <div className="rounded-lg bg-slate-900 p-3"><div className="text-[10px] text-slate-500">Ảnh gắn nhãn fake</div><div className="mt-1 text-sm font-bold text-white">{documentEvidence.resemble?.fakeCount ?? '—'}</div></div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-white">Độ phủ kiểm tra</div>
+                  <span className="text-[10px] text-cyan-200">{docCoverage.label || 'Chưa xác định được độ phủ'}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                  <div><div className="text-slate-500">Trang đã quét</div><div className="mt-1 font-semibold text-white">{docCoverage.pagesScanned ?? '—'} / {docCoverage.pageCount ?? documentEvidence.resemble?.pageCount ?? '—'}</div></div>
+                  <div><div className="text-slate-500">Trang chưa quét</div><div className="mt-1 font-semibold text-white">{docCoverage.pagesNotScanned ?? '—'}</div></div>
+                  <div><div className="text-slate-500">Ảnh đã phân tích</div><div className="mt-1 font-semibold text-white">{docCoverage.imagesAnalyzed ?? documentEvidence.resemble?.imagesAnalyzed ?? '—'} / {docCoverage.imagesFound ?? documentEvidence.resemble?.imagesFound ?? '—'}</div></div>
+                  <div><div className="text-slate-500">Ảnh lỗi / bỏ qua</div><div className="mt-1 font-semibold text-white">{docCoverage.imagesFailed ?? '—'} / {docCoverage.skippedCount ?? '—'}</div></div>
+                </div>
+                {docCoverage.pagesSelected && <p className="text-[10px] text-slate-400">Phạm vi trang gửi detector: {docCoverage.pagesSelected}</p>}
+                {skippedMedia.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-semibold text-amber-200">Một số mục bị bỏ qua</div>
+                    {skippedMedia.slice(0, 8).map((entry: any, index: number) => (
+                      <div key={(entry.page ?? 'x') + '-' + (entry.index ?? index) + '-' + index} className="text-[10px] text-slate-400">
+                        Trang {entry.page ?? '—'} · ảnh {entry.index ?? '—'} · {skipReasonLabels[entry.reason] || skipReasonLabels.unknown}
+                      </div>
+                    ))}
+                    {skippedMedia.length > 8 && <div className="text-[10px] text-slate-500">Còn {skippedMedia.length - 8} mục khác đã được rút gọn.</div>}
+                  </div>
+                )}
               </div>
               {docSignals.length > 0 && <div className="space-y-2"><div className="text-xs font-semibold text-white">Tín hiệu cấu trúc PDF</div>{docSignals.map((signal: any, index: number) => <div key={signal.code + index} className="rounded-lg bg-slate-900 p-3"><div className="text-xs font-semibold text-amber-200">{signal.title}</div><div className="mt-1 text-[11px] text-slate-300">{signal.explanation}</div><div className="mt-1 text-[10px] text-slate-500">{signal.limitation}</div></div>)}</div>}
               {documentEvidence.claude?.observations?.length > 0 && <div className="space-y-2"><div className="text-xs font-semibold text-white">Claude · nội dung cần đối chiếu</div>{documentEvidence.claude.observations.map((observation: any, index: number) => <div key={index} className="rounded-lg bg-slate-900 p-3"><div className="text-xs font-semibold text-cyan-200">{observation.category} · trang {observation.page ?? '—'}</div><div className="mt-1 text-[11px] text-slate-300">{observation.description}</div></div>)}</div>}

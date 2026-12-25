@@ -89,17 +89,29 @@ test("public report snapshot rejects invalid video times instead of clamping the
 test("public report snapshot exposes bounded audio and PDF evidence, never transcripts or OCR", () => {
   const snapshot = buildPublicReportSnapshot({
     overallStatus: "inconclusive",
+    evidenceCoverage: "two_engine_partial_scope",
     audioEvidence: {
       status: "completed", verdict: "fake", aggregateScore: 0.9, consistency: 0.8,
       durationSeconds: 8,
       chunks: [{ index: 0, startSeconds: 0, endSeconds: 4, score: 0.9 }],
       transcript: "private transcript@example.com",
       c2pa: { validationState: "NotPresent" },
+      sourceTracing: "elevenlabs",
     },
     documentEvidence: {
-      structure: { valid: true, pageCountEstimate: 2, signatureMarker: "present_not_verified",
+      coverage: {
+        status: "partial", label: "PRIVATE COVERAGE TEXT SHOULD NOT APPEAR",
+        pageCount: 4, pagesSelected: "1-2", pagesSelectedCount: 2,
+        pagesScanned: 2, pagesNotScanned: 2, pagesMissing: 0,
+        imagesFound: 5, imagesAnalyzed: 2, imagesFailed: 1, skippedCount: 2,
+        skipped: [{ page: 1, index: 2, reason: "too_small" }, { page: 2, index: 1, reason: "duplicate" }],
+      },
+      structure: { valid: true, pageCountEstimate: 4, signatureMarker: "present_not_verified",
         signals: [{ code: "PDF_ACTIVE_CONTENT", severity: "high", title: "private label" }] },
-      resemble: { status: "completed", pageCount: 2, fakeCount: 1, images: [{ page: 1, index: 1, label: "fake", score: 0.95, status: "completed", rawOcr: "private text" }] },
+      resemble: { status: "completed", pageCount: 4, pagesSelected: "1-2", pagesScanned: 2,
+        pagesNotScanned: 2, pagesMissing: 0, imagesFound: 5, imagesAnalyzed: 2, imagesFailed: 1,
+        skippedCount: 2, skipped: [{ page: 1, index: 2, reason: "too_small" }],
+        fakeCount: 1, images: [{ page: 1, index: 1, label: "fake", score: 0.95, status: "completed", rawOcr: "private text" }] },
       claude: { status: "completed", documentType: "Invoice", riskLevel: "high",
         observations: [{ category: "amount_mismatch", description: "secret@example.com" }], extractedTextStored: false },
     },
@@ -109,8 +121,17 @@ test("public report snapshot exposes bounded audio and PDF evidence, never trans
     assert.equal(serialized.includes(forbidden), false);
   }
   assert.equal(snapshot.documentEvidence.resemble.fakeCount, 1);
+  assert.equal(snapshot.documentEvidence.coverage.status, "partial");
+  assert.equal(snapshot.documentEvidence.coverage.imagesFound, 5);
+  assert.equal(snapshot.documentEvidence.coverage.imagesAnalyzed, 2);
+  assert.equal(snapshot.documentEvidence.coverage.skipped[0].reason, "too_small");
+  assert.equal(snapshot.evidenceCoverage, "two_engine_partial_scope");
   assert.equal(snapshot.audioEvidence.verdict, "fake");
+  assert.equal(snapshot.audioEvidence.sourceTracing, "elevenlabs");
+  assert.equal(serialized.includes("PRIVATE COVERAGE TEXT SHOULD NOT APPEAR"), false);
   const html = renderPrintableReportHtml(snapshot, { digest: "b".repeat(64) });
   assert.match(html, /Giám định âm thanh/);
   assert.match(html, /Giám định tài liệu PDF/);
+  assert.match(html, /Độ phủ kiểm tra PDF/);
+  assert.match(html, /Ảnh đã phân tích/);
 });

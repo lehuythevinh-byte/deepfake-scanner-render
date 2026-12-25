@@ -76,6 +76,7 @@ test('media audit and SafeBot context do not clamp invalid timestamps into false
 test('audio and PDF audit snapshots preserve allowlisted evidence but exclude transcript, OCR and private narratives', () => {
   const report = {
     overallStatus: 'inconclusive',
+    evidenceReport: { evidenceCoverage: 'two_engine_partial_scope', sources: [] },
     audioEvidence: {
       provider: 'Resemble Detect', status: 'completed', verdict: 'fake',
       aggregateScore: 0.91, consistency: 0.8, durationSeconds: 8,
@@ -86,13 +87,22 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
       watermark: { status: 'completed', hasWatermark: true, synthid: false },
     },
     documentEvidence: {
+      coverage: {
+        status: 'partial', label: 'Öffentliche Freitext-Notiz soll nicht durchgereicht werden',
+        pageCount: 2, pagesSelected: '1-2', pagesScanned: 2, pagesNotScanned: 0,
+        pagesMissing: 0, imagesFound: 3, imagesAnalyzed: 2, imagesFailed: 0,
+        skippedCount: 1, skipped: [{ page: 2, index: 2, reason: 'too_small' }],
+      },
       structure: {
         valid: true, code: null, sizeBytes: 5000, pageCountEstimate: 2,
         signatureMarker: 'present_not_verified',
         signals: [{ code: 'PDF_ACTIVE_CONTENT', severity: 'high', title: 'private title', explanation: 'private explanation' }],
       },
       resemble: {
-        status: 'completed', pageCount: 2, pagesScanned: 2, fakeCount: 1, uncertainCount: 0, realCount: 2,
+        status: 'completed', pageCount: 2, pagesSelected: '1-2', pagesScanned: 2, pagesNotScanned: 0,
+        pagesMissing: 0, imagesFound: 3, imagesAnalyzed: 2, imagesFailed: 0, skippedCount: 1,
+        skipped: [{ page: 2, index: 2, reason: 'too_small' }],
+        fakeCount: 1, uncertainCount: 0, realCount: 2,
         images: [{ page: 1, index: 1, label: 'fake', score: 0.95, status: 'completed', rawText: 'private' }],
       },
       claude: {
@@ -110,8 +120,14 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
     assert.equal(serialized.includes(forbidden), false);
   }
   assert.equal(safe.documentEvidence.resemble.fakeCount, 1);
+  assert.equal(safe.documentEvidence.coverage.status, 'partial');
+  assert.equal(safe.documentEvidence.coverage.imagesFound, 3);
+  assert.equal(safe.documentEvidence.coverage.imagesAnalyzed, 2);
+  assert.equal(safe.documentEvidence.coverage.skipped[0].reason, 'too_small');
+  assert.equal(serialized.includes('Öffentliche Freitext-Notiz'), false);
   assert.equal(safe.documentEvidence.structure.signatureMarker, 'present_not_verified');
   assert.equal(safe.documentEvidence.claude.riskLevel, 'high');
+  assert.equal(safe.evidenceCoverage, 'two_engine_partial_scope');
   assert.deepEqual(safe.documentEvidence.claude.observationCategories, ['amount_mismatch']);
 
   const audio = buildPrivacySafeMediaAuditSnapshot(report, { scanMode: 'audio' });
@@ -121,4 +137,8 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
   const safeBot = buildSafeBotReportContext(audio);
   assert.equal(safeBot.audioEvidence.verdict, 'fake');
   assert.equal(safeBot.audioEvidence.chunks[0].score, 0.9);
+  const documentSafeBot = buildSafeBotReportContext(safe);
+  assert.equal(documentSafeBot.documentEvidence.coverage.status, 'partial');
+  assert.equal(documentSafeBot.documentEvidence.resemble.imagesAnalyzed, 2);
+  assert.equal(documentSafeBot.evidenceCoverage, 'two_engine_partial_scope');
 });

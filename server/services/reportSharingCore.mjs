@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 const ALLOWED_MODES = new Set(["image", "video_frame", "message_scam", "link_scan", "audio", "document"]);
 const ALLOWED_STATUSES = new Set(["suspicious", "inconclusive", "no_obvious_anomalies", "insufficient_data"]);
-const ALLOWED_COVERAGE = new Set(["two_engine_review", "partial_review", "insufficient"]);
+const ALLOWED_COVERAGE = new Set(["two_engine_review", "two_engine_partial_scope", "partial_review", "insufficient"]);
 const ALLOWED_RELATIONS = new Set(["both_signal", "detector_only", "claude_observation_only", "neither_observed", "partial_data", "insufficient_data"]);
 const ALLOWED_SCORE_BANDS = new Set(["low", "review", "strong", "unavailable"]);
 const ALLOWED_PROVIDERS = new Set(["Sightengine", "Anthropic", "Claude", "unknown"]);
@@ -122,6 +122,30 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
       transcriptStored: false,
     } : null,
     documentEvidence: source.documentEvidence && typeof source.documentEvidence === "object" ? {
+      coverage: {
+        status: enumValue(source.documentEvidence.coverage?.status, new Set(["complete", "partial", "unknown", "unavailable"]), "unknown"),
+        label: ({
+          complete: "Độ phủ provider đầy đủ trong phạm vi đã chọn",
+          partial: "Độ phủ chưa đầy đủ",
+          unavailable: "Detector chưa hoàn thành",
+          unknown: "Chưa xác định được độ phủ",
+        })[enumValue(source.documentEvidence.coverage?.status, new Set(["complete", "partial", "unknown", "unavailable"]), "unknown")],
+        pageCount: safeOptionalCount(source.documentEvidence.coverage?.pageCount, 5000),
+        pagesSelected: typeof source.documentEvidence.coverage?.pagesSelected === "string" && /^[0-9,\s-]{1,120}$/.test(source.documentEvidence.coverage.pagesSelected) ? source.documentEvidence.coverage.pagesSelected : null,
+        pagesSelectedCount: safeOptionalCount(source.documentEvidence.coverage?.pagesSelectedCount, 5000),
+        pagesScanned: safeOptionalCount(source.documentEvidence.coverage?.pagesScanned, 5000),
+        pagesNotScanned: safeOptionalCount(source.documentEvidence.coverage?.pagesNotScanned, 5000),
+        pagesMissing: safeOptionalCount(source.documentEvidence.coverage?.pagesMissing, 5000),
+        imagesFound: safeOptionalCount(source.documentEvidence.coverage?.imagesFound, 5000),
+        imagesAnalyzed: safeOptionalCount(source.documentEvidence.coverage?.imagesAnalyzed, 5000),
+        imagesFailed: safeOptionalCount(source.documentEvidence.coverage?.imagesFailed, 5000),
+        skippedCount: safeOptionalCount(source.documentEvidence.coverage?.skippedCount, 5000),
+        skipped: (Array.isArray(source.documentEvidence.coverage?.skipped) ? source.documentEvidence.coverage.skipped : []).slice(0, 100).map((entry) => ({
+          page: safeOptionalCount(entry?.page, 5000),
+          index: safeOptionalCount(entry?.index, 5000),
+          reason: typeof entry?.reason === "string" && /^[a-z0-9_-]{1,40}$/i.test(entry.reason) ? entry.reason : "unknown",
+        })),
+      },
       structure: {
         valid: typeof source.documentEvidence.structure?.valid === "boolean" ? source.documentEvidence.structure.valid : null,
         code: enumValue(source.documentEvidence.structure?.code, new Set(["PDF_EMPTY_OR_TRUNCATED", "PDF_TOO_LARGE", "PDF_HEADER_INVALID", "PDF_EOF_MISSING"]), null),
@@ -137,7 +161,19 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
       resemble: {
         status: enumValue(source.documentEvidence.resemble?.status, new Set(["completed", "failed", "processing", "not_configured", "unavailable", "unknown"]), "unknown"),
         pageCount: safeOptionalCount(source.documentEvidence.resemble?.pageCount, 5000),
+        pagesSelected: typeof source.documentEvidence.resemble?.pagesSelected === "string" && /^[0-9,\s-]{1,120}$/.test(source.documentEvidence.resemble.pagesSelected) ? source.documentEvidence.resemble.pagesSelected : null,
         pagesScanned: safeOptionalCount(source.documentEvidence.resemble?.pagesScanned, 5000),
+        pagesNotScanned: safeOptionalCount(source.documentEvidence.resemble?.pagesNotScanned, 5000),
+        pagesMissing: safeOptionalCount(source.documentEvidence.resemble?.pagesMissing, 5000),
+        imagesFound: safeOptionalCount(source.documentEvidence.resemble?.imagesFound, 5000),
+        imagesAnalyzed: safeOptionalCount(source.documentEvidence.resemble?.imagesAnalyzed, 5000),
+        imagesFailed: safeOptionalCount(source.documentEvidence.resemble?.imagesFailed, 5000),
+        skippedCount: safeOptionalCount(source.documentEvidence.resemble?.skippedCount, 5000),
+        skipped: (Array.isArray(source.documentEvidence.resemble?.skipped) ? source.documentEvidence.resemble.skipped : []).slice(0, 100).map((entry) => ({
+          page: safeOptionalCount(entry?.page, 5000),
+          index: safeOptionalCount(entry?.index, 5000),
+          reason: typeof entry?.reason === "string" && /^[a-z0-9_-]{1,40}$/i.test(entry.reason) ? entry.reason : "unknown",
+        })),
         fakeCount: safeOptionalCount(source.documentEvidence.resemble?.fakeCount, 5000),
         uncertainCount: safeOptionalCount(source.documentEvidence.resemble?.uncertainCount, 5000),
         realCount: safeOptionalCount(source.documentEvidence.resemble?.realCount, 5000),
@@ -191,7 +227,8 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
     insufficient_data: "Thiếu dữ liệu",
   };
   const coverageLabels = {
-    two_engine_review: "Hai engine có dữ liệu",
+    two_engine_review: "Hai engine có dữ liệu trong phạm vi đã chọn",
+    two_engine_partial_scope: "Hai engine đã chạy nhưng độ phủ một phần",
     partial_review: "Đánh giá một phần",
     insufficient: "Chưa đủ dữ liệu",
   };
@@ -221,6 +258,15 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
   const framesRows = snapshot.videoEvidence.frames.length ? snapshot.videoEvidence.frames.map((item) => "<tr><td>" + String(item.frameIndex + 1) + "</td><td>" + (item.timestampSeconds === null ? "—" : item.timestampSeconds.toFixed(2) + "s") + "</td><td>" + escape(pct(item.aiGeneratedScore)) + "</td><td>" + escape(pct(item.deepfakeScore)) + "</td></tr>").join("") : "";
   const audioSection = snapshot.audioEvidence ? "<h2>Giám định âm thanh · Resemble Detect</h2><p><strong>Trạng thái:</strong> " + escape(snapshot.audioEvidence.status) + " · <strong>Nhãn detector:</strong> " + escape(snapshot.audioEvidence.verdict) + " · <strong>Điểm tổng hợp:</strong> " + escape(pct(snapshot.audioEvidence.aggregateScore)) + " · <strong>Consistency:</strong> " + escape(pct(snapshot.audioEvidence.consistency)) + "</p><p class=\"muted\">Nhãn detector không xác minh danh tính người nói hoặc nguồn ghi âm. Không có transcript được lưu.</p><div class=\"table-wrap\"><table><thead><tr><th>Đoạn</th><th>Bắt đầu</th><th>Kết thúc</th><th>Điểm</th></tr></thead><tbody>" + (snapshot.audioEvidence.chunks.length ? snapshot.audioEvidence.chunks.map((item) => "<tr><td>" + (item.index + 1) + "</td><td>" + (item.startSeconds === null ? "—" : item.startSeconds.toFixed(2) + "s") + "</td><td>" + (item.endSeconds === null ? "—" : item.endSeconds.toFixed(2) + "s") + "</td><td>" + escape(pct(item.score)) + "</td></tr>").join("") : "<tr><td colspan=\"4\">Không có điểm theo đoạn.</td></tr>") + "</tbody></table></div>" : "";
   const documentSection = snapshot.documentEvidence ? "<h2>Giám định tài liệu PDF</h2><p><strong>Ước lượng số trang:</strong> " + (snapshot.documentEvidence.structure.pageCountEstimate ?? "—") + " · <strong>Marker chữ ký:</strong> " + escape(snapshot.documentEvidence.structure.signatureMarker) + " · <strong>Xác thực chữ ký:</strong> Chưa thực hiện.</p><p><strong>Claude:</strong> " + escape(snapshot.documentEvidence.claude.status) + " · <strong>Loại tài liệu:</strong> " + escape(snapshot.documentEvidence.claude.documentType || "Chưa xác định") + " · <strong>Mức cần rà soát:</strong> " + escape(snapshot.documentEvidence.claude.riskLevel) + "</p><p><strong>Resemble ảnh nhúng:</strong> " + escape(snapshot.documentEvidence.resemble.status) + " · Fake: " + (snapshot.documentEvidence.resemble.fakeCount ?? "—") + " · Uncertain: " + (snapshot.documentEvidence.resemble.uncertainCount ?? "—") + " · Real: " + (snapshot.documentEvidence.resemble.realCount ?? "—") + "</p><p class=\"muted\">Resemble chỉ phân tích hình ảnh đủ điều kiện được nhúng trong PDF; không đại diện cho toàn bộ lớp chữ/vector. Không có OCR thô hoặc nội dung tệp được lưu trong báo cáo này.</p>" + (snapshot.documentEvidence.structure.signals.length ? "<ul>" + snapshot.documentEvidence.structure.signals.map((signal) => "<li>" + escape(signal.code) + " · " + escape(signal.severity) + "</li>").join("") + "</ul>" : "") : "";
+  const documentCoverageSection = snapshot.documentEvidence
+    ? "<h2>Độ phủ kiểm tra PDF</h2><p>" + escape(snapshot.documentEvidence.coverage.label) +
+      " · Trang đã quét: " + (snapshot.documentEvidence.coverage.pagesScanned ?? "—") + "/" + (snapshot.documentEvidence.coverage.pageCount ?? "—") +
+      " · Ảnh đã phân tích: " + (snapshot.documentEvidence.coverage.imagesAnalyzed ?? snapshot.documentEvidence.resemble.imagesAnalyzed ?? "—") +
+      "/" + (snapshot.documentEvidence.coverage.imagesFound ?? snapshot.documentEvidence.resemble.imagesFound ?? "—") +
+      " · Trang chưa quét: " + (snapshot.documentEvidence.coverage.pagesNotScanned ?? "—") +
+      " · Trang thiếu: " + (snapshot.documentEvidence.coverage.pagesMissing ?? "—") +
+      " · Ảnh lỗi: " + (snapshot.documentEvidence.coverage.imagesFailed ?? "—") +
+      " · Mục bỏ qua: " + (snapshot.documentEvidence.coverage.skippedCount ?? "—") + "</p>" : "";
   const limitations = snapshot.limitations.map((item) => "<li>" + escape(item) + "</li>").join("");
   const qrBlock = options.qrSvg
     ? "<section class=\"qr\"><div><h2>Kiểm tra báo cáo trực tuyến</h2><p>Quét mã QR để mở bản báo cáo chia sẻ và kiểm tra trạng thái thu hồi/hết hạn cùng mã SHA-256.</p><p><a href=\"" + escape(options.verifyUrl || "") + "\">Mở trang xác minh</a></p></div><div class=\"qr-image\">" + options.qrSvg + "</div></section>"
@@ -241,7 +287,7 @@ export function renderPrintableReportHtml(snapshot, options = {}) {
     + scoreCards
     + "<h2>Trạng thái các engine</h2><div class=\"table-wrap\"><table><thead><tr><th>Engine</th><th>Thực thi</th><th>Độ phủ điểm</th><th>Số frame</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
     + "<h2>Các nhóm tín hiệu đã lọc</h2><div class=\"table-wrap\"><table><thead><tr><th>Nhóm tín hiệu</th><th>Trạng thái</th><th>Nguồn</th></tr></thead><tbody>" + findingRows + "</tbody></table></div>"
-    + agreementTable + audioSection + documentSection + framesTable
+    + agreementTable + audioSection + documentSection + documentCoverageSection + framesTable
     + "<h2>Giới hạn khi diễn giải</h2><ul class=\"limitations\">" + limitations + "</ul>"
     + qrBlock
     + "<div class=\"hash\"><strong>SHA-256 · Bản dữ liệu báo cáo</strong><br>" + digest + "</div>"

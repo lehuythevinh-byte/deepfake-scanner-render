@@ -81,6 +81,20 @@ Còn phải kiểm chứng:
 - Kiểm tra PDF job sau restart Render, lỗi polling, provider 429/5xx, job hết hạn, hai request đồng thời và quyền truy cập chéo tài khoản.
 - Chưa có bộ dữ liệu audio/PDF gán nhãn độc lập; không công bố precision/recall/accuracy cho Stage 6 trước khi benchmark.
 
+### Gia cố Đợt 6 trong nhánh review
+
+Đã sửa trong nhánh review riêng, chưa coi là production cho tới khi PR/CI/Render xác nhận:
+
+- Reservation PDF duy nhất theo user được tạo trước khi gọi Claude/Resemble; chặn yêu cầu song song trước khi phát sinh lượt gọi tính phí.
+- Hai engine PDF chạy song song; kết quả và giới hạn từng engine không bị trộn điểm.
+- Polling đóng job với lỗi provider vĩnh viễn hoặc quá 30 phút; lỗi tạm thời 429/5xx vẫn cho retry.
+- Chuẩn hóa PDF nhận page/image counts, trang được chọn, missing/not-scanned, ảnh lỗi và lý do bỏ qua; trạng thái độ phủ không rõ ràng không được nâng thành complete.
+- Đối chiếu fake-count tổng với ảnh riêng lẻ, tránh bỏ qua một ảnh fake đã hoàn tất khi bộ đếm tổng provider không nhất quán.
+- SafeBot, history, public snapshot và printable report giữ lại trạng thái độ phủ partial/unknown; public report chỉ dùng các trường số/mã đã allowlist.
+- Tách nhãn audio `real` khỏi source tracing; verdict không bị hiển thị nhầm thành tên nguồn tạo âm thanh.
+
+Còn phải nghiệm thu: CI đầy đủ, build production, triển khai Render, kiểm thử API thật với `RESEMBLE_API_KEY`, PDF/audio benchmark có ground truth, polling sau restart và kiểm thử hai tài khoản. Không có benchmark độc lập thì không công bố accuracy/precision/recall.
+
 ## Việc nền tảng cần xử lý tiếp
 
 - Benchmark có nhãn người thật: xây dựng tập ảnh/video hợp pháp, cân bằng lớp, có ground truth và tập test giữ riêng; báo cáo confusion matrix, precision, recall, F1, false-positive/false-negative, IoU và khoảng tin cậy.
