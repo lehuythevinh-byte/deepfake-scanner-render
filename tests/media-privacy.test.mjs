@@ -76,6 +76,7 @@ test('media audit and SafeBot context do not clamp invalid timestamps into false
 test('audio and PDF audit snapshots preserve allowlisted evidence but exclude transcript, OCR and private narratives', () => {
   const report = {
     overallStatus: 'inconclusive',
+    evidenceReport: { evidenceCoverage: 'two_engine_partial_scope', sources: [] },
     audioEvidence: {
       provider: 'Resemble Detect', status: 'completed', verdict: 'fake',
       aggregateScore: 0.91, consistency: 0.8, durationSeconds: 8,
@@ -126,6 +127,7 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
   assert.equal(serialized.includes('Öffentliche Freitext-Notiz'), false);
   assert.equal(safe.documentEvidence.structure.signatureMarker, 'present_not_verified');
   assert.equal(safe.documentEvidence.claude.riskLevel, 'high');
+  assert.equal(safe.evidenceCoverage, 'two_engine_partial_scope');
   assert.deepEqual(safe.documentEvidence.claude.observationCategories, ['amount_mismatch']);
 
   const audio = buildPrivacySafeMediaAuditSnapshot(report, { scanMode: 'audio' });
@@ -138,4 +140,5 @@ test('audio and PDF audit snapshots preserve allowlisted evidence but exclude tr
   const documentSafeBot = buildSafeBotReportContext(safe);
   assert.equal(documentSafeBot.documentEvidence.coverage.status, 'partial');
   assert.equal(documentSafeBot.documentEvidence.resemble.imagesAnalyzed, 2);
+  assert.equal(documentSafeBot.evidenceCoverage, 'two_engine_partial_scope');
 });
