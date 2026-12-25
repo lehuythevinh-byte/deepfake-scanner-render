@@ -106,6 +106,13 @@ test('Resemble PDF normalizer keeps only bounded embedded-image findings', () =>
   assert.equal(result.imagesFound, 3);
   assert.equal(result.skippedCount, 2);
   assert.equal(result.skipped[0].reason, 'too_small');
+  const badSelection = normalizeResemblePdfResult({
+    status: 'completed',
+    document: { page_count: 4, pages_selected: '1-9', pages_scanned: 4 },
+  });
+  assert.equal(badSelection.pagesSelected, null);
+  assert.equal(badSelection.pagesSelectedCount, null);
+  assert.equal(badSelection.allPagesSelected, null);
   assert.equal(result.images[0].label, 'fake');
   assert.equal(result.images[1].page, null);
   assert.equal(result.images[1].score, null);
@@ -192,4 +199,5 @@ test('PDF structure cues alone never establish forgery or authenticity', () => {
     claude: { status: 'completed', assessment: normalizeClaudeDocumentAssessment({ riskLevel: 'low' }) },
   });
   assert.equal(unknownCoverageCounters.documentEvidence.coverage.status, 'unknown');
+  assert.equal(unknownCoverageCounters.evidenceCoverage, 'partial_review');
 });
