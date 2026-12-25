@@ -120,7 +120,7 @@ export function buildPrivacySafeMediaAuditSnapshot(report = {}, metadata = {}) {
       })),
       c2paValidationState: ['Valid', 'NotPresent', 'Unavailable', 'unknown'].includes(audio.c2pa?.validationState)
         ? audio.c2pa.validationState : 'unknown',
-      sourceTracing: ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'real'].includes(audio.sourceTracing) ? audio.sourceTracing : null,
+      sourceTracing: ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio'].includes(audio.sourceTracing) ? audio.sourceTracing : null,
       watermark: audio.watermark && typeof audio.watermark === 'object' ? {
         status: ['completed', 'failed', 'processing', 'unknown'].includes(audio.watermark.status) ? audio.watermark.status : 'unknown',
         hasWatermark: typeof audio.watermark.hasWatermark === 'boolean' ? audio.watermark.hasWatermark : null,
@@ -258,7 +258,7 @@ export function buildSafeBotReportContext(snapshot = {}) {
     overallStatus: statuses.has(snapshot.overallStatus) ? snapshot.overallStatus : 'unknown',
     imageAuthenticity: { status: statuses.has(snapshot.imageAuthenticity?.status) ? snapshot.imageAuthenticity.status : 'unknown',
       confidenceLevel: ['low', 'medium', 'high'].includes(snapshot.imageAuthenticity?.confidenceLevel) ? snapshot.imageAuthenticity.confidenceLevel : 'unknown' },
-    evidenceCoverage: ['two_engine_review', 'partial_review', 'insufficient'].includes(snapshot.evidenceCoverage) ? snapshot.evidenceCoverage : 'insufficient',
+    evidenceCoverage: ['two_engine_review', 'two_engine_partial_scope', 'partial_review', 'insufficient'].includes(snapshot.evidenceCoverage) ? snapshot.evidenceCoverage : 'insufficient',
     providers: (Array.isArray(snapshot.providers) ? snapshot.providers : []).slice(0, 6).map((item) => ({
       provider: ['Sightengine', 'Anthropic', 'Claude', 'unknown'].includes(item?.provider) ? item.provider : 'unknown',
       status: ['completed', 'failed', 'unavailable', 'not_configured', 'partial', 'unknown'].includes(item?.status) ? item.status : 'unknown',
