@@ -165,7 +165,7 @@ function safeLabel(value) {
 }
 function safeSourceTracingLabel(value) {
   const label = String(value || '').trim().toLowerCase();
-  return ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'real', 'unknown'].includes(label) ? label : null;
+  return ['resemble_ai', 'elevenlabs', 'openai', 'google', 'suno', 'udio', 'unknown'].includes(label) ? label : null;
 }
 
 export function normalizeResembleAudioResult(item = {}, frameLengthSeconds = 4) {
@@ -377,8 +377,9 @@ export function buildDocumentForensicResult(input = {}) {
   const imagesFailed = Number.isSafeInteger(resemble.imagesFailed) ? resemble.imagesFailed : null;
   const skippedCount = Number.isSafeInteger(resemble.skippedCount) ? resemble.skippedCount : null;
   const selectionIsPartial = resemble.allPagesSelected === false;
-  const pageCoverageIsPartial = pageCount !== null && pagesScanned !== null && pagesScanned < pageCount
-    && resemble.pagesSelected == null && pagesNotScanned === 0 && pagesMissing === 0;
+  const pageCoverageIsPartial = (pageCount !== null && pagesScanned !== null && pagesScanned < pageCount
+    && resemble.pagesSelected == null && pagesNotScanned === 0 && pagesMissing === 0)
+    || (Number.isSafeInteger(resemble.pagesSelectedCount) && pagesScanned !== null && pagesScanned < resemble.pagesSelectedCount);
   const imageCoverageIsPartial = imagesFound !== null && imagesAnalyzed !== null && imagesAnalyzed < imagesFound;
   const hasIncompleteCoverage = selectionIsPartial || pageCoverageIsPartial
     || (pagesNotScanned !== null && pagesNotScanned > 0)
@@ -387,9 +388,8 @@ export function buildDocumentForensicResult(input = {}) {
     || imageCoverageIsPartial
     || (skippedCount !== null && skippedCount > 0);
   const pageCoverageKnown = pageCount !== null && pagesScanned !== null;
-  const imageCoverageKnown = (imagesFound === null && imagesAnalyzed === null)
-    || (imagesFound !== null && imagesAnalyzed !== null);
-  const skipCoverageKnown = imagesFailed !== null || skippedCount !== null;
+  const imageCoverageKnown = imagesFound !== null && imagesAnalyzed !== null;
+  const skipCoverageKnown = imagesFailed !== null && skippedCount !== null;
   const coverageCountersKnown = pageCoverageKnown && imageCoverageKnown && skipCoverageKnown;
   const coverageStatus = resemble.status !== 'completed' ? 'unavailable'
     : hasIncompleteCoverage ? 'partial'
