@@ -53,7 +53,7 @@ app.set('trust proxy', 1);
 app.use(applySecurityHeaders);
 const PORT = Number(process.env.PORT) || 3000;
 
-app.use(express.json({ limit: '45mb', type: (req) => req.path !== '/api/csp-report' }));
+app.use(express.json({ limit: '45mb', type: (req) => (req.url || '').split('?')[0] !== '/api/csp-report' }));
 app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
