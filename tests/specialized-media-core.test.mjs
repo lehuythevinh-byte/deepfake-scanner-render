@@ -81,7 +81,7 @@ test('Resemble audio normalizer bounds scores, timestamps and provider labels', 
   }, 4);
   assert.equal(shortDuration.chunks.length, 1);
   assert.deepEqual(shortDuration.chunks[0], { index: 0, startSeconds: 0, endSeconds: 2, score: 0.1 });
-  assert.equal(shortDuration.sourceTracing, 'real');
+  assert.equal(shortDuration.sourceTracing, null); // 'real' is a verdict, never a generator/source label.
 });
 
 test('Resemble PDF normalizer keeps only bounded embedded-image findings', () => {
@@ -173,4 +173,23 @@ test('PDF structure cues alone never establish forgery or authenticity', () => {
   assert.equal(inconsistentCounts.evidenceCoverage, 'two_engine_partial_scope');
   assert.equal(inconsistentCounts.documentEvidence.coverage.imagesAnalyzed, 1);
   assert.equal(inconsistentCounts.documentEvidence.coverage.skipped[0].reason, 'too_small');
+
+  const allCoverageCountersPresent = buildDocumentForensicResult({
+    structural: { valid: true, pageCountEstimate: 2, signals: [] },
+    resemble: {
+      status: 'completed', fakeCount: 0, pageCount: 2, pagesSelected: '1-2',
+      pagesSelectedCount: 2, allPagesSelected: true, pagesScanned: 2,
+      pagesNotScanned: 0, pagesMissing: 0, imagesFound: 0, imagesAnalyzed: 0,
+      imagesFailed: 0, skippedCount: 0, images: [],
+    },
+    claude: { status: 'completed', assessment: normalizeClaudeDocumentAssessment({ riskLevel: 'low' }) },
+  });
+  assert.equal(allCoverageCountersPresent.documentEvidence.coverage.status, 'complete');
+
+  const unknownCoverageCounters = buildDocumentForensicResult({
+    structural: { valid: true, pageCountEstimate: 2, signals: [] },
+    resemble: { status: 'completed', fakeCount: 0, pageCount: 2, pagesScanned: 2, images: [] },
+    claude: { status: 'completed', assessment: normalizeClaudeDocumentAssessment({ riskLevel: 'low' }) },
+  });
+  assert.equal(unknownCoverageCounters.documentEvidence.coverage.status, 'unknown');
 });
