@@ -32,6 +32,17 @@ test('audio upload requires matching extension, MIME, signature and size', () =>
     assert.equal(result.valid, true, extension);
   }
   assert.equal(validateAudioUpload({ buffer: audioFixtures.mp3, mimeType: 'audio/wav', fileName: 'voice.wav' }).valid, false);
+  for (const [mimeType, extension, fixture, canonicalMime] of [
+    ['audio/wave', 'wav', audioFixtures.wav, 'audio/wav'],
+    ['audio/m4a', 'm4a', audioFixtures.m4a, 'audio/mp4'],
+    ['application/ogg', 'ogg', audioFixtures.ogg, 'audio/ogg'],
+    ['audio/x-flac', 'flac', audioFixtures.flac, 'audio/flac'],
+    ['audio/x-aac', 'aac', audioFixtures.aac, 'audio/aac'],
+  ]) {
+    const alias = validateAudioUpload({ buffer: fixture, mimeType, fileName: 'alias.' + extension });
+    assert.equal(alias.valid, true, mimeType);
+    assert.equal(alias.mimeType, canonicalMime, mimeType);
+  }
   assert.equal(validateAudioUpload({ buffer: audioFixtures.mp3, mimeType: 'audio/mpeg', fileName: 'voice.txt' }).code, 'AUDIO_TYPE_MISMATCH');
   assert.equal(validateAudioUpload({ buffer: Buffer.from('not-audio'), mimeType: 'audio/mpeg', fileName: 'voice.mp3' }).code, 'AUDIO_SIGNATURE_MISMATCH');
   assert.equal(validateAudioUpload({ buffer: audioFixtures.mp3, mimeType: 'audio/mpeg', fileName: 'voice.mp3', maxBytes: 2 }).code, 'AUDIO_TOO_LARGE');
