@@ -40,6 +40,7 @@ import { normalizeAccountEmail, validateAccountEmail, validateAccountPassword, i
 import { DEFAULT_SITE_CONFIG, SITE_CONFIG_BOOLEAN_KEYS, SITE_CONFIG_TEXT_LIMITS, SiteConfig } from './src/lib/siteConfig';
 import { normalizeLegacySiteConfig } from './server/services/siteConfigCopyCore.mjs';
 import { createBoundedRateLimiter, applySecurityHeaders } from './server/services/requestGuards.mjs';
+import { normalizeCspReportBatch } from './server/services/cspReportCore.mjs';
 
 dotenv.config();
 
@@ -1259,6 +1260,25 @@ const scanRateLimiter = createRateLimiter(30, 60 * 1000, 'scan');
 const chatRateLimiter = createRateLimiter(60, 60 * 1000, 'chat');
 const analyticsTrackLimiter = createRateLimiter(180, 60 * 1000, 'analytics-track');
 const learningRecordLimiter = createRateLimiter(90, 60 * 1000, 'learning-record');
+
+const cspReportRateLimiter = createRateLimiter(60, 60 * 1000, 'csp-report');
+
+// CSP reports contain attacker-controlled URLs. Normalize to origins/directive names only;
+// never log full paths, query strings, snippets, cookies, document contents or raw reports.
+app.post(
+  '/api/csp-report',
+  express.json({ limit: '12kb', type: ['application/csp-report', 'application/reports+json', 'application/json'] }),
+  cspReportRateLimiter,
+  (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const reports = normalizeCspReportBatch(req.body);
+    if (reports.length) {
+      console.info('[CSP-Report]', JSON.stringify({ count: reports.length, reports }));
+    }
+    res.status(204).end();
+  },
+);
+
 
 async function recordScanAudit(
   req: express.Request,
