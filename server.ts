@@ -1236,7 +1236,7 @@ const authRateLimit = createBoundedRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxEntries: 20000,
   sweepEvery: 128,
-  keySuffix: (req) => req.path,
+  keySuffix: (req: express.Request) => req.path,
   errorCode: 'TOO_MANY_ATTEMPTS',
   message: () => 'Bạn thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.',
 });
@@ -1250,7 +1250,7 @@ function createRateLimiter(maxRequests: number, windowMs: number, name: string) 
     sweepEvery: 128,
     errorCode: 'RATE_LIMIT_EXCEEDED',
     includeRetryAfter: true,
-    message: (count, retryAfterSec) =>
+    message: (count: number, retryAfterSec: number) =>
       `Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (${count}/${maxRequests} lượt). Vui lòng thử lại sau ${retryAfterSec} giây.`,
   });
 }
