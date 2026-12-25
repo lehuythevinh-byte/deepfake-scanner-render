@@ -220,7 +220,7 @@ function parseSelectedPdfPages(value, pageCount) {
   const selected = new Set();
   for (const token of value.split(',')) {
     const part = token.trim();
-    const range = part.match(/^(\\d{1,4})(?:-(\\d{1,4}))?$/);
+    const range = part.match(/^(\d{1,4})(?:-(\d{1,4}))?$/);
     if (!range) return { pagesSelected: null, pagesSelectedCount: null, allPagesSelected: null };
     const first = Number(range[1]);
     const last = Number(range[2] || range[1]);
