@@ -113,7 +113,7 @@ export function buildPublicReportSnapshot(source = {}, metadata = {}) {
         score: validScore(chunk?.score),
       })),
       c2paValidationState: enumValue(source.audioEvidence.c2pa?.validationState, new Set(["Valid", "NotPresent", "Unavailable", "unknown"]), "unknown"),
-      sourceTracing: enumValue(source.audioEvidence.sourceTracing, new Set(["resemble_ai", "elevenlabs", "openai", "google", "suno", "udio", "real"]), null),
+      sourceTracing: enumValue(source.audioEvidence.sourceTracing, new Set(["resemble_ai", "elevenlabs", "openai", "google", "suno", "udio"]), null),
       watermark: source.audioEvidence.watermark && typeof source.audioEvidence.watermark === "object" ? {
         status: enumValue(source.audioEvidence.watermark.status, new Set(["completed", "failed", "processing", "unknown"]), "unknown"),
         hasWatermark: typeof source.audioEvidence.watermark.hasWatermark === "boolean" ? source.audioEvidence.watermark.hasWatermark : null,
