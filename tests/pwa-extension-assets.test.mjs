@@ -71,3 +71,24 @@ test('browser extension validates URLs and opens the scanner using a fragment', 
   assert.match(background, /link-scanner\.html#url=/);
   assert.doesNotMatch(background, /<all_urls>|cookies|history/);
 });
+
+test('extension privacy policy discloses URL handoff and optional data recipients', async () => {
+  const policy = await readText('public/extension-privacy.html');
+  assert.match(policy, /fragment/);
+  assert.match(policy, /không được gửi trong yêu cầu HTTP ban đầu/);
+  assert.match(policy, /VirusTotal/);
+  assert.match(policy, /Google Web Risk/);
+  assert.match(policy, /Claude/);
+  assert.match(policy, /không tự chạy kiểm tra/);
+  assert.match(policy, /không đọc nội dung trang.*DOM.*cookie.*lịch sử duyệt web/i);
+});
+
+test('extension popup and URL scanner surface the privacy policy before scanning', async () => {
+  const popup = await readText('browser-extension/popup.html');
+  const scanner = await readText('public/link-scanner.html');
+  const manifest = JSON.parse(await readText('browser-extension/manifest.json'));
+  assert.match(popup, /\/extension-privacy\.html/);
+  assert.match(scanner, /href="\/extension-privacy\.html"/);
+  assert.equal(manifest.version, '1.0.1');
+  assert.equal(manifest.homepage_url, 'https://deepfake-scanner-safety-center.onrender.com/');
+});
