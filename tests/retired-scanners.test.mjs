@@ -10,15 +10,16 @@ test('retired scanner modules are no longer part of the application tree', () =>
   assert.equal(existsSync(new URL('../server/services/urlAnalysisCore.d.ts', import.meta.url)), false);
 });
 
-test('Link Scanner has no navigation entry, lazy import, route or API endpoint', () => {
+test('legacy Link Scanner stays retired while the standalone URL reputation page is available', () => {
   const app = read('../src/App.tsx');
   const header = read('../src/components/Header.tsx');
   const routes = read('../src/lib/routes.ts');
   const server = read('../server.ts');
 
   assert.doesNotMatch(app, /LinkScannerModule|link-scanner/);
-  assert.doesNotMatch(header, /Link Scanner|link-scanner|Link2/);
-  assert.doesNotMatch(routes, /link-scanner|\/link-scanner/);
+  assert.match(header, /\\/link-scanner\\.html/);
+  assert.match(header, /\\/schools\\.html/);
+  assert.doesNotMatch(routes, /link-scanner|LinkScannerModule/);
   assert.doesNotMatch(server, /\/api\/link-scan|urlAnalysisCore\.mjs/);
 });
 

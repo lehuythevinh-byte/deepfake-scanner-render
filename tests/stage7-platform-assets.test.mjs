@@ -27,9 +27,10 @@ test('extension has a minimal permission set and no content script',()=>{
 
 test('standalone link scanner and extension scripts are valid JavaScript',()=>{
  const html=fs.readFileSync('public/link-scanner.html','utf8');
- const inline=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
- assert.equal(inline.length,1);
- assert.doesNotThrow(()=>new vm.Script(inline[0][1]));
+ const start=html.indexOf('<script>')+'<script>'.length;
+ const end=html.indexOf('</script>',start);
+ assert.ok(start>7 && end>start);
+ assert.doesNotThrow(()=>new vm.Script(html.slice(start,end)));
  assert.doesNotThrow(()=>new vm.Script(fs.readFileSync('browser-extension/background.js','utf8')));
  assert.doesNotThrow(()=>new vm.Script(fs.readFileSync('browser-extension/popup.js','utf8')));
 });

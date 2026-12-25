@@ -29,7 +29,7 @@ const params=new URLSearchParams(location.hash.replace(/^#/,''));
 const handoff=params.get('url')||'';
 try{const parsed=new URL(handoff);if(['http:','https:'].includes(parsed.protocol)&&handoff.length<=2048)input.value=handoff;}catch{}
 if(location.hash.includes('url='))history.replaceState({},'',location.pathname+location.search);
-const esc=(s)=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const esc=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={blocked:'Đã chặn kiểm tra sâu',malicious:'Có kết quả độc hại',suspicious:'Có dấu hiệu đáng ngờ',no_known_threats:'Nguồn đã truy vấn chưa ghi nhận mối đe dọa đã biết',limited_coverage:'Độ phủ nguồn còn hạn chế',needs_review:'Cần kiểm tra thêm',inconclusive:'Chưa đủ dữ liệu kết luận'};
 form.addEventListener('submit',async event=>{
  event.preventDefault();output.innerHTML='';submit.disabled=true;submit.textContent='Đang kiểm tra…';
