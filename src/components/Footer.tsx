@@ -20,8 +20,8 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
               <Shield className="w-5 h-5" />
             </div>
             <div>
-              <p className="font-bold text-white text-sm">QUY TRÌNH AN TOÀN SỐ 4 BƯỚC CHO HỌC SINH THCS</p>
-              <p className="text-[#A9D8F0] text-xs">Hãy biến 4 bước này thành phản xạ tự nhiên khi gặp bất kỳ thông tin bất thường nào</p>
+              <p className="font-bold text-white text-sm">QUY TRÌNH KIỂM CHỨNG 4 BƯỚC</p>
+              <p className="text-[#A9D8F0] text-xs">Dừng lại, kiểm tra nguồn độc lập, bảo vệ dữ liệu và tìm sự hỗ trợ phù hợp.</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-center text-xs">
@@ -47,10 +47,10 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
               <span className="font-bold text-white text-sm tracking-wide">{siteConfig.siteName}</span>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-300">
-              Sản phẩm hỗ trợ học sinh trung học cơ sở nhận biết và phòng tránh một số rủi ro từ Deepfake khi sử dụng mạng xã hội.
+              Nền tảng AI hỗ trợ phân tích dấu hiệu Deepfake, kiểm tra liên kết và nhận diện rủi ro lừa đảo trực tuyến.
             </p>
             <p className="text-[11px] text-slate-400">
-              Mục tiêu: Bảo vệ trẻ em trên không gian mạng và phát triển năng lực tư duy phản biện số.
+              Mục tiêu: Minh bạch bằng chứng, tôn trọng quyền riêng tư và hỗ trợ quyết định có cơ sở.
             </p>
           </div>
 
