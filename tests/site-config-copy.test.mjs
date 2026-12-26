@@ -14,8 +14,7 @@ test('known obsolete public copy is normalized to current providers and truthful
     faqA3: 'Không. Toàn bộ nền tảng được phát triển phục vụ đề tài nghiên cứu khoa học an toàn số học đường, hoàn toàn miễn phí, không thu phí và không có quảng cáo thương mại.',
   };
   const normalized = normalizeLegacySiteConfig(legacy);
-  assert.match(normalized.featuresDescription, /Claude \(Anthropic\)/);
-  assert.match(normalized.featuresDescription, /Sightengine/);
+  assert.equal(normalized.featuresDescription, "Phân tích ảnh và video, kiểm tra danh tiếng liên kết, đối chiếu bằng chứng và nhận hướng dẫn xử lý trong một nền tảng thống nhất.");
   assert.equal(normalized.featuresTitle, 'Bộ công cụ AI Security & Digital Safety');
   assert.equal(normalized.faqQ3, 'Nền tảng có thu phí truy cập không?');
   assert.doesNotMatch(normalized.feature3Title, /24\/7/);
@@ -92,5 +91,15 @@ test('persisted homepage defaults are updated by exact match while administrator
   assert.equal(result.backgroundColor, '#07111F');
 
   const custom = { heroTitle: 'Cổng bảo vệ dữ liệu của doanh nghiệp' };
+  assert.deepEqual(normalizeLegacySiteConfig(custom), custom);
+});
+
+test('persisted intermediate Claude/Sightengine overview copy is normalized to the current product scope', () => {
+  const legacy = {
+    featuresDescription: 'Kết hợp phân tích của Claude (Anthropic) với tín hiệu nhận diện chuyên biệt từ Sightengine cho ảnh/video khi dịch vụ tương ứng sẵn sàng.',
+  };
+  const result = normalizeLegacySiteConfig(legacy);
+  assert.equal(result.featuresDescription, "Phân tích ảnh và video, kiểm tra danh tiếng liên kết, đối chiếu bằng chứng và nhận hướng dẫn xử lý trong một nền tảng thống nhất.");
+  const custom = { featuresDescription: 'Mô tả do quản trị viên tự viết.' };
   assert.deepEqual(normalizeLegacySiteConfig(custom), custom);
 });
