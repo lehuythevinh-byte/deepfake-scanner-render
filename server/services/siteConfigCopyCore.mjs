@@ -41,8 +41,8 @@ const LEGACY_COPY_REPLACEMENTS = Object.freeze({
     'Bộ công cụ AI Security & Digital Safety',
   ],
   featuresDescription: [
-    'Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
-    'Kết hợp phân tích của Claude (Anthropic) với tín hiệu nhận diện chuyên biệt từ Sightengine cho ảnh/video khi dịch vụ tương ứng sẵn sàng.',
+    ['Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.', "Phân tích ảnh và video, kiểm tra danh tiếng liên kết, đối chiếu bằng chứng và nhận hướng dẫn xử lý trong một nền tảng thống nhất."],
+    ['Kết hợp phân tích của Claude (Anthropic) với tín hiệu nhận diện chuyên biệt từ Sightengine cho ảnh/video khi dịch vụ tương ứng sẵn sàng.', "Phân tích ảnh và video, kiểm tra danh tiếng liên kết, đối chiếu bằng chứng và nhận hướng dẫn xử lý trong một nền tảng thống nhất."],
   ],
   feature3Title: [
     ['SafeBot — Trợ Lý An Toàn 24/7', 'SafeBot AI'],
