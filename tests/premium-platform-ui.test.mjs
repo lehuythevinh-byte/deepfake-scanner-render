@@ -7,42 +7,58 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readText = relative => readFile(path.join(ROOT, relative), 'utf8');
 
-test('public navigation exposes the main product destinations and keeps school navigation hidden', async () => {
+test('primary navigation is compact, consistent and keeps the existing destinations', async () => {
   const header = await readText('src/components/Header.tsx');
+  assert.match(header, /Trang chủ/);
   assert.match(header, /Quét AI/);
-  assert.match(header, /Báo cáo & lịch sử/);
-  assert.match(header, /SafeBot/);
   assert.match(header, /Kiểm tra liên kết/);
+  assert.match(header, /Lịch sử/);
+  assert.match(header, /SafeBot/);
   assert.match(header, /Hướng dẫn/);
-  assert.doesNotMatch(header, /schools\.html|Trường học|Học viện|school/i);
+  assert.match(header, /aria-current/);
+  assert.match(header, /aria-expanded/);
+  assert.doesNotMatch(header, /schools\.html|Trường học|Dành cho trường học|\bSchool\b/i);
 });
 
-test('features, how-it-works and safety-guide are distinct route experiences', async () => {
+test('features, how-it-works and safety-guide retain their distinct public routes', async () => {
   const landing = await readText('src/components/LandingPage.tsx');
   const app = await readText('src/App.tsx');
+  const routes = await readText('src/lib/routes.ts');
   assert.match(app, /<LandingPage\s+activeTab=\{activeTab\}/);
   assert.match(landing, /activeTab !== 'home' && activeTab !== 'landing'/);
   assert.match(landing, /Một nền tảng\. Năm lớp công cụ an toàn số/);
   assert.match(landing, /Từ dữ liệu đầu vào đến báo cáo có căn cứ/);
   assert.match(landing, /Dừng lại\. Kiểm chứng\. Bảo vệ\./);
-  assert.match(landing, /window\.location\.origin \+ window\.location\.pathname/);
+  assert.match(routes, /features: '\/features'/);
+  assert.match(routes, /'how-it-works': '\/how-it-works'/);
+  assert.match(routes, /'safety-guide': '\/safety-guide'/);
 });
 
-test('homepage feature cards connect to real product destinations and retain admin copy fields', async () => {
+test('homepage follows a short hierarchy and does not repeat the tool catalogue in cards', async () => {
   const landing = await readText('src/components/LandingPage.tsx');
-  assert.equal((landing.match(/df-feature-card df-feature-card-premium/g) || []).length, 5);
-  assert.match(landing, /siteConfig\.feature1Title/);
-  assert.match(landing, /siteConfig\.feature2Title/);
-  assert.match(landing, /siteConfig\.feature3Title/);
-  assert.match(landing, /href="\/link-scanner\.html"/);
-  assert.match(landing, /handleStartScan\('evidence-lab'\)/);
-  assert.match(landing, /handleStartScan\('safebot'\)/);
+  const config = await readText('src/lib/siteConfig.ts');
+  const header = await readText('src/components/Header.tsx');
+  const footer = await readText('src/components/Footer.tsx');
+  assert.match(landing, /df-home-title/);
+  assert.ok(config.includes("heroTitle: 'Kiểm chứng nội dung số.'"));
+  assert.ok(config.includes("heroAccentTitle: 'An tâm trong thế giới AI.'"));
+  assert.match(landing, /df-home-tools/);
+  assert.match(landing, /df-home-tool-list/);
+  assert.match(landing, /df-home-evidence/);
+  assert.match(landing, /Evidence Lab/);
+  assert.match(landing, /df-home-privacy/);
+  assert.match(landing, /extension-privacy\.html/);
+  assert.doesNotMatch(landing, /df-feature-card df-feature-card-premium/);
+  assert.doesNotMatch(landing, /Audio Scanner|Trường học|học đường/i);
+  assert.match(header, /href="\/link-scanner\.html"/);
+  assert.match(footer, /Chính sách quyền riêng tư/);
+  assert.doesNotMatch(footer, /học sinh THCS|học đường|nhà trường/i);
 });
 
-test('audio remains integrated under the media scanner and not marketed as a separate app', async () => {
+test('audio stays integrated within the media workflow and is not promoted as a standalone tool', async () => {
   const landing = await readText('src/components/LandingPage.tsx');
   const scanner = await readText('src/components/ScannerModule.tsx');
-  assert.match(landing, /Âm thanh được tích hợp trong cùng khu vực phân tích đa phương tiện/);
+  assert.match(landing, /Âm thanh được hỗ trợ bên trong khu vực phân tích đa phương tiện/);
   assert.match(scanner, /Âm thanh/);
   assert.match(scanner, /<SpecializedMediaPanel showDocument=\{false\} \/>/);
   assert.doesNotMatch(landing, /Audio Scanner/);
@@ -59,18 +75,16 @@ test('Trust & Security Center reads actual server configuration and avoids claim
   assert.doesNotMatch(trust, /Đang hoạt động 100%|100% online|live guaranteed/i);
 });
 
-test('legacy school and Academy surfaces are no longer rendered from the app router', async () => {
+test('legacy school surface stays hidden and URL aliases remain available', async () => {
   const app = await readText('src/App.tsx');
   const routes = await readText('src/lib/routes.ts');
-  const footer = await readText('src/components/Footer.tsx');
   const schools = await readText('public/schools.html');
   assert.doesNotMatch(app, /AcademyModule|activeTab === 'academy'/);
   assert.match(routes, /'\/academy': 'safety-guide'/);
-  assert.doesNotMatch(footer, /học sinh THCS|học đường|nhà trường/i);
   assert.match(schools, /name="robots" content="noindex, nofollow"/);
 });
 
-test('SEO metadata and sitemap cover the public product pages without listing school or protected app routes', async () => {
+test('SEO metadata and sitemap continue to cover the existing public pages', async () => {
   const index = await readText('index.html');
   const robots = await readText('public/robots.txt');
   const sitemap = await readText('public/sitemap.xml');
@@ -82,8 +96,9 @@ test('SEO metadata and sitemap cover the public product pages without listing sc
   assert.doesNotMatch(sitemap, /schools\.html|\/academy/);
 });
 
-test('reduced motion preference is respected on new product surfaces', async () => {
+test('reduced motion preference is respected by the shared design system', async () => {
   const css = await readText('src/index.css');
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
-  assert.match(css, /df-route-feature-card:hover \{transform:none!important/);
+  assert.match(css, /df-home-tool/);
+  assert.match(css, /df-media-subnav-button\.is-active/);
 });

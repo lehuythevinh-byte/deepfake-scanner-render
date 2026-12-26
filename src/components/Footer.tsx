@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, PhoneCall, ExternalLink, HeartHandshake, Lock } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Bot, History, Link2, ShieldCheck } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 
@@ -9,138 +9,60 @@ interface FooterProps {
   siteConfig?: SiteConfig;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, siteConfig = DEFAULT_SITE_CONFIG }) => {
-  return (
-    <footer className="df-site-footer bg-[#0b1322] border-t border-[#172941] text-slate-400 text-xs mt-16">
-      {/* 4-Step Quick Action Banner */}
-      <div className="df-footer-banner bg-[#172941]/70 border-b border-[#1f3554] py-7 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="df-footer-mark w-10 h-10 rounded-2xl bg-[#55DDF2]/10 border border-[#55DDF2]/30 flex items-center justify-center text-[#55DDF2]">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="font-bold text-white text-sm">QUY TRÌNH KIỂM CHỨNG 4 BƯỚC</p>
-              <p className="text-[#A9D8F0] text-xs">Dừng lại, kiểm tra nguồn độc lập, bảo vệ dữ liệu và tìm sự hỗ trợ phù hợp.</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap justify-center text-xs">
-            <span className="px-3 py-1.5 rounded bg-[#101C32] border border-slate-700 text-slate-200 font-semibold">1. DỪNG LẠI</span>
-            <span className="text-[#55DDF2]">→</span>
-            <span className="px-3 py-1.5 rounded bg-[#101C32] border border-slate-700 text-slate-200 font-semibold">2. KIỂM CHỨNG</span>
-            <span className="text-[#55DDF2]">→</span>
-            <span className="px-3 py-1.5 rounded bg-[#101C32] border border-slate-700 text-slate-200 font-semibold">3. BẢO VỆ</span>
-            <span className="text-[#55DDF2]">→</span>
-            <span className="px-3 py-1.5 rounded bg-[#CF5B65]/20 border border-[#CF5B65]/40 text-[#CF5B65] font-semibold">4. TÌM SỰ TRỢ GIÚP</span>
-          </div>
+export const Footer: React.FC<FooterProps> = ({
+  onTabChange,
+  signedIn = false,
+  siteConfig = DEFAULT_SITE_CONFIG,
+}) => (
+  <footer className="df-site-footer mt-auto border-t text-xs text-slate-400">
+    <div className="mx-auto grid max-w-[1320px] grid-cols-2 gap-x-7 gap-y-8 px-4 py-9 sm:px-6 md:grid-cols-4 md:py-11">
+      <div className="col-span-2 space-y-3 md:col-span-1">
+        <div className="flex items-center gap-2.5">
+          <span className="df-footer-mark flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-300/20 bg-[#10243a] text-cyan-200">
+            <ShieldCheck className="h-[18px] w-[18px]" />
+          </span>
+          <span className="font-bold tracking-[.055em] text-white">{siteConfig.siteName}</span>
         </div>
+        <p className="max-w-xs text-[11px] leading-6 text-slate-400">
+          Hỗ trợ kiểm chứng nội dung số bằng phân tích, bằng chứng và hướng dẫn rõ ràng.
+        </p>
+        <p className="text-[10px] text-slate-500">
+          {signedIn ? 'Quản lý các lượt kiểm tra trong tài khoản của bạn.' : 'Kiểm chứng trước khi tin tưởng hoặc chia sẻ.'}
+        </p>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Col 1: About Project */}
-          <div className="space-y-3 md:col-span-1">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#55DDF2]/20 flex items-center justify-center text-[#55DDF2]">
-                <Shield className="w-4 h-4" />
-              </div>
-              <span className="font-bold text-white text-sm tracking-wide">{siteConfig.siteName}</span>
-            </div>
-            <p className="text-[11px] leading-relaxed text-slate-300">
-              Nền tảng AI hỗ trợ phân tích dấu hiệu Deepfake, kiểm tra liên kết và nhận diện rủi ro lừa đảo trực tuyến.
-            </p>
-            <p className="text-[11px] text-slate-400">
-              Mục tiêu: Minh bạch bằng chứng, tôn trọng quyền riêng tư và hỗ trợ quyết định có cơ sở.
-            </p>
-          </div>
-
-          {/* Col 2: internal modules are listed for signed-in users only */}
-          {signedIn ? (
-          <div className="space-y-2">
-            <p className="font-semibold text-white uppercase tracking-wider text-[11px] text-[#55DDF2]">Hệ thống phân hệ</p>
-            <ul className="space-y-1.5 text-[11px]">
-              <li>
-                <button onClick={() => onTabChange('scanner')} className="hover:text-white transition-colors">
-                  AI Scanner (Ảnh, video & âm thanh)
-                </button>
-              </li>
-              <li>
-                <button onClick={() => onTabChange('evidence-lab')} className="hover:text-white transition-colors">
-                  Phòng kiểm chứng thông tin (Evidence Lab)
-                </button>
-              </li>
-              <li>
-                <button onClick={() => onTabChange('simulator')} className="hover:text-white transition-colors">
-                  Mô phỏng tình huống (Safety Simulator)
-                </button>
-              </li>
-              <li>
-                <button onClick={() => onTabChange('safebot')} className="hover:text-white transition-colors">
-                  Trợ lý an toàn số SafeBot AI
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          ) : (
-          <div className="space-y-2">
-            <p className="font-semibold uppercase tracking-wider text-[11px] text-[#55DDF2]">Bắt đầu</p>
-            <p className="text-[11px]">Tạo tài khoản miễn phí để sử dụng các công cụ phân tích an toàn số.</p>
-            <button onClick={() => onTabChange('register')} className="text-[11px] font-semibold text-[#55DDF2] hover:underline">Tạo tài khoản →</button>
-          </div>
-          )}
-
-          {/* Col 3: Hotlines */}
-          <div className="space-y-2">
-            <p className="font-semibold text-white uppercase tracking-wider text-[11px] text-[#55DDF2]">Kênh hỗ trợ khẩn cấp</p>
-            <div className="space-y-2 text-[11px]">
-              <div className="p-2.5 rounded-lg bg-[#172941]/50 border border-[#1f3554]">
-                <div className="flex items-center gap-2 font-bold text-white">
-                  <PhoneCall className="w-3.5 h-3.5 text-[#55DDF2]" />
-                  <span>Tổng đài 111 (Miễn phí 24/7)</span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">Tổng đài Quốc gia Bảo vệ Trẻ em tại Việt Nam</p>
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#172941]/50 border border-[#1f3554]">
-                <div className="flex items-center gap-2 font-bold text-white">
-                  <PhoneCall className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Tổng đài 156 (Bộ TT&TT)</span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">Tiếp nhận phản ánh cuộc gọi rác, tin nhắn lừa đảo</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Col 4: Privacy & AI Disclaimer */}
-          <div className="space-y-2">
-            <p className="font-semibold text-white uppercase tracking-wider text-[11px] text-[#55DDF2]">Nguyên tắc & Cam kết</p>
-            <div className="p-3 rounded-lg bg-[#172941]/40 border border-[#1f3554] space-y-1.5 text-[10px] leading-relaxed text-slate-300">
-              <div className="flex items-center gap-1.5 text-[#41866C] font-semibold">
-                <Lock className="w-3 h-3" />
-                <span>Bảo vệ quyền riêng tư</span>
-              </div>
-              <p>
-                Khi dùng tài khoản, lịch sử hoặc báo cáo, hệ thống lưu một số dữ liệu tài khoản, metadata lượt quét và tóm tắt kết quả. Một số chức năng gửi dữ liệu cần thiết tới nhà cung cấp phân tích bên ngoài; loại dữ liệu và nhà cung cấp tùy mô-đun. Không tải lên nội dung riêng tư hoặc dữ liệu nhạy cảm nếu không có quyền phù hợp.
-              </p>
-              <div className="pt-1 border-t border-slate-700/50 text-[10px] text-amber-300/90">
-                <strong>Giới hạn của AI:</strong> Kết quả AI chỉ mang tính tham khảo kỹ thuật, không thay thế việc kiểm chứng nguồn độc lập.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom copyright & attribution */}
-        <div className="mt-8 pt-6 border-t border-[#172941] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
-          <p>© 2026 {siteConfig.siteName} — Công cụ hỗ trợ kiểm chứng nội dung và giáo dục an toàn số.</p>
-          <div className="flex items-center gap-4 text-[10px]">
-            <span>Hỗ trợ giáo dục THCS</span>
-            <span>·</span>
-            <button onClick={() => onTabChange('emergency')} className="text-[#CF5B65] hover:underline font-medium">
-              Hướng dẫn ứng phó khẩn
-            </button>
-          </div>
-        </div>
+      <div className="space-y-3">
+        <h2 className="font-semibold text-slate-100">Sản phẩm</h2>
+        <button type="button" onClick={() => onTabChange('scanner')} className="df-footer-link flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5" />Quét AI</button>
+        <a href="/link-scanner.html" className="df-footer-link flex items-center gap-2"><Link2 className="h-3.5 w-3.5" />Kiểm tra liên kết</a>
+        <button type="button" onClick={() => onTabChange('history')} className="df-footer-link flex items-center gap-2"><History className="h-3.5 w-3.5" />Lịch sử</button>
+        <button type="button" onClick={() => onTabChange('safebot')} className="df-footer-link flex items-center gap-2"><Bot className="h-3.5 w-3.5" />SafeBot</button>
       </div>
-    </footer>
-  );
-};
+
+      <div className="space-y-3">
+        <h2 className="font-semibold text-slate-100">Hướng dẫn</h2>
+        <button type="button" onClick={() => onTabChange('safety-guide')} className="df-footer-link flex items-center gap-2"><BookOpen className="h-3.5 w-3.5" />Cẩm nang an toàn số</button>
+        <button type="button" onClick={() => onTabChange('features')} className="df-footer-link">Các công cụ hiện có</button>
+        <button type="button" onClick={() => onTabChange('how-it-works')} className="df-footer-link">Cách hoạt động</button>
+      </div>
+
+      <div className="space-y-3">
+        <h2 className="font-semibold text-slate-100">Quyền riêng tư & hỗ trợ</h2>
+        <a href="/extension-privacy.html" className="df-footer-link">Chính sách quyền riêng tư</a>
+        <button type="button" onClick={() => onTabChange('emergency')} className="df-footer-link">Kênh hỗ trợ khẩn cấp</button>
+        <p className="pt-1 text-[10px] leading-5 text-slate-500">
+          Kết quả AI chỉ mang tính hỗ trợ; hãy đối chiếu nguồn độc lập trước quyết định quan trọng.
+        </p>
+      </div>
+    </div>
+
+    <div className="border-t border-white/[.07]">
+      <div className="mx-auto flex max-w-[1320px] flex-col gap-2 px-4 py-4 text-[10px] text-slate-500 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
+        <span>© 2026 {siteConfig.siteName}. All rights reserved.</span>
+        <a href="/extension-privacy.html" className="inline-flex items-center gap-1 hover:text-cyan-200">
+          Thông tin dữ liệu & bảo mật <ArrowUpRight className="h-3 w-3" />
+        </a>
+      </div>
+    </div>
+  </footer>
+);
