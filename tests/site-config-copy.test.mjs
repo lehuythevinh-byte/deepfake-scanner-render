@@ -58,3 +58,39 @@ test('legacy persisted school-oriented feature and pricing copy is replaced only
   const custom = { featuresTitle: 'Học viện Cybersecurity doanh nghiệp' };
   assert.deepEqual(normalizeLegacySiteConfig(custom), custom);
 });
+
+test('persisted homepage defaults are updated by exact match while administrator copy is preserved', () => {
+  const legacy = {
+    heroEyebrow: 'AI-ASSISTED DIGITAL SAFETY',
+    heroTitle: 'Tin tưởng có cơ sở.',
+    heroAccentTitle: 'An toàn trong thế giới số.',
+    heroDescription: 'Phát hiện dấu hiệu đáng ngờ trong nội dung số, kiểm tra liên kết và học cách bảo vệ bản thân trước các chiêu trò lừa đảo trực tuyến.',
+    secondaryCtaLabel: 'Khám phá nền tảng',
+    aboutTitle: 'Giúp bạn dừng lại, kiểm tra và quyết định có cơ sở.',
+    aboutDescription: 'DEEPFAKE SCANNER là trung tâm an toàn số hỗ trợ nhận diện tín hiệu đáng ngờ trong ảnh, video, tin nhắn và liên kết, đồng thời cung cấp kiến thức để người dùng tự bảo vệ mình.',
+    introCard3Title: 'Học an toàn số',
+    feature1Title: 'Quét Ảnh & Khung Hình Video',
+    feature1Description: 'Rà soát các bất thường thị giác: đồng tử không đều, biên mặt mờ nhòe, ánh sáng phi lý, văn bản cắt ghép và thủ đoạn mạo danh người thân.',
+    feature1ActionLabel: 'Mở máy quét ảnh →',
+    feature2Title: 'Máy Quét Liên Kết & Lừa Đảo',
+    feature2Description: 'Phát hiện liên kết giả mạo ngân hàng, mạng xã hội, tên miền đồng hình Punycode, link rút gọn giấu mặt và lộ mã OTP nguy hiểm.',
+    feature2ActionLabel: 'Kiểm tra đường link →',
+    feature3Title: 'SafeBot — Trợ lý an toàn số',
+    accentColor: '#55DDF2',
+    backgroundColor: '#101C32',
+  };
+  const result = normalizeLegacySiteConfig(legacy);
+  assert.equal(result.heroTitle, 'Nhìn thấy dấu hiệu giả mạo.');
+  assert.equal(result.heroAccentTitle, 'Hiểu rõ bằng chứng. Bảo vệ chính mình.');
+  assert.equal(result.secondaryCtaLabel, 'Kiểm tra liên kết');
+  assert.equal(result.aboutTitle, 'Phân tích có trách nhiệm. Bằng chứng rõ ràng. Quyết định có cơ sở.');
+  assert.equal(result.introCard3Title, 'Kiến thức an toàn số');
+  assert.equal(result.feature1Title, 'AI Image Analysis');
+  assert.equal(result.feature2Title, 'URL Reputation Scanner');
+  assert.equal(result.feature3Title, 'SafeBot AI');
+  assert.equal(result.accentColor, '#22D3EE');
+  assert.equal(result.backgroundColor, '#07111F');
+
+  const custom = { heroTitle: 'Cổng bảo vệ dữ liệu của doanh nghiệp' };
+  assert.deepEqual(normalizeLegacySiteConfig(custom), custom);
+});

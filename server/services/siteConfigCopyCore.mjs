@@ -4,6 +4,38 @@
  * one of the legacy strings listed below.
  */
 const LEGACY_COPY_REPLACEMENTS = Object.freeze({
+  heroEyebrow: ['AI-ASSISTED DIGITAL SAFETY', 'PREMIUM AI SECURITY PLATFORM'],
+  heroTitle: ['Tin tưởng có cơ sở.', 'Nhìn thấy dấu hiệu giả mạo.'],
+  heroAccentTitle: ['An toàn trong thế giới số.', 'Hiểu rõ bằng chứng. Bảo vệ chính mình.'],
+  heroDescription: [
+    'Phát hiện dấu hiệu đáng ngờ trong nội dung số, kiểm tra liên kết và học cách bảo vệ bản thân trước các chiêu trò lừa đảo trực tuyến.',
+    'Nền tảng AI hỗ trợ phân tích ảnh, video và phát hiện dấu hiệu bất thường trong nội dung số. Kiểm chứng trước khi tin tưởng hoặc chia sẻ.',
+  ],
+  secondaryCtaLabel: ['Khám phá nền tảng', 'Kiểm tra liên kết'],
+  aboutTitle: [
+    'Giúp bạn dừng lại, kiểm tra và quyết định có cơ sở.',
+    'Phân tích có trách nhiệm. Bằng chứng rõ ràng. Quyết định có cơ sở.',
+  ],
+  aboutDescription: [
+    'DEEPFAKE SCANNER là trung tâm an toàn số hỗ trợ nhận diện tín hiệu đáng ngờ trong ảnh, video, tin nhắn và liên kết, đồng thời cung cấp kiến thức để người dùng tự bảo vệ mình.',
+    'DEEPFAKE SCANNER kết hợp phân tích đa phương tiện, kiểm tra danh tiếng URL và hướng dẫn kiểm chứng độc lập. Mỗi kết quả được trình bày cùng nguồn dữ liệu, trạng thái engine và giới hạn cần lưu ý.',
+  ],
+  introCard3Title: ['Học an toàn số', 'Kiến thức an toàn số'],
+  feature1Title: ['Quét Ảnh & Khung Hình Video', 'AI Image Analysis'],
+  feature1Description: [
+    'Rà soát các bất thường thị giác: đồng tử không đều, biên mặt mờ nhòe, ánh sáng phi lý, văn bản cắt ghép và thủ đoạn mạo danh người thân.',
+    'Phân tích ảnh PNG, JPEG và WEBP để tìm dấu hiệu AI tạo sinh, Face Swap, chỉnh sửa cục bộ và vùng cần xác minh.',
+  ],
+  feature1ActionLabel: ['Mở máy quét ảnh →', 'Mở phân tích ảnh →'],
+  feature2Title: ['Máy Quét Liên Kết & Lừa Đảo', 'URL Reputation Scanner'],
+  feature2Description: [
+    'Phát hiện liên kết giả mạo ngân hàng, mạng xã hội, tên miền đồng hình Punycode, link rút gọn giấu mặt và lộ mã OTP nguy hiểm.',
+    'Phân tích cấu trúc URL, DNS và các nguồn reputation VirusTotal / Google Web Risk theo sự đồng ý và cấu hình quyền sử dụng.',
+  ],
+  feature2ActionLabel: ['Kiểm tra đường link →', 'Kiểm tra URL →'],
+  feature3Title: ['SafeBot — Trợ lý an toàn số', 'SafeBot AI'],
+  accentColor: ['#55DDF2', '#22D3EE'],
+  backgroundColor: ['#101C32', '#07111F'],
   featuresTitle: [
     'Bộ Công Cụ Phòng Vệ Toàn Diện Cho Học Đường',
     'Bộ công cụ AI Security & Digital Safety',
@@ -12,7 +44,10 @@ const LEGACY_COPY_REPLACEMENTS = Object.freeze({
     'Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
     'Kết hợp phân tích của Claude (Anthropic) với tín hiệu nhận diện chuyên biệt từ Sightengine cho ảnh/video khi dịch vụ tương ứng sẵn sàng.',
   ],
-  feature3Title: ['SafeBot — Trợ Lý An Toàn 24/7', 'SafeBot — Trợ lý an toàn số'],
+  feature3Title: [
+    ['SafeBot — Trợ Lý An Toàn 24/7', 'SafeBot AI'],
+    ['SafeBot — Trợ lý an toàn số', 'SafeBot AI'],
+  ],
   feature3Description: [
     'Tư vấn tâm lý, hướng dẫn bình tĩnh khi gặp tin nhắn đe dọa, tống tiền bằng ảnh ghép và hướng dẫn liên hệ cha mẹ, thầy cô đúng cách.',
     'Hỗ trợ phân tích tình huống an toàn số, đề xuất các bước xử lý và hướng dẫn tìm người đáng tin cậy. Không thay thế chuyên gia tâm lý hoặc dịch vụ khẩn cấp.',
@@ -41,8 +76,14 @@ const LEGACY_COPY_REPLACEMENTS = Object.freeze({
 export function normalizeLegacySiteConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const normalized = { ...value };
-  for (const [key, [legacyText, currentText]] of Object.entries(LEGACY_COPY_REPLACEMENTS)) {
-    if (normalized[key] === legacyText) normalized[key] = currentText;
+  for (const [key, replacements] of Object.entries(LEGACY_COPY_REPLACEMENTS)) {
+    const pairs = Array.isArray(replacements[0]) ? replacements : [replacements];
+    for (const [legacyText, currentText] of pairs) {
+      if (normalized[key] === legacyText) {
+        normalized[key] = currentText;
+        break;
+      }
+    }
   }
   return normalized;
 }
