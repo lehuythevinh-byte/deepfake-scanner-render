@@ -26,6 +26,7 @@ import {
   Sparkles,
   MessageSquare,
   Image as ImageIcon,
+  Mic,
   Quote,
   ShieldAlert,
   UserCheck,
@@ -907,23 +908,23 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
             cancelSelection();
           }}
           className={`df-scan-mode-card df-scan-mode-image p-4 rounded-2xl border text-left transition-all flex items-start gap-3.5 ${
-            scanMode === 'image'
+            (scanMode === 'image' || scanMode === 'audio')
               ? 'bg-[#172941] border-[#55DDF2] ring-1 ring-[#55DDF2]/40 shadow-lg text-white'
               : 'bg-[#101C32] border-[#1f3554] text-slate-400 hover:text-white hover:border-slate-700'
           }`}
         >
           <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            scanMode === 'image' ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
+            (scanMode === 'image' || scanMode === 'audio') ? 'bg-[#55DDF2]/20 text-[#55DDF2]' : 'bg-slate-800 text-slate-400'
           }`}>
             <ImageIcon className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ A</span>
+              <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">PHÂN TÍCH ĐA PHƯƠNG TIỆN</span>
             </div>
-            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Image Scanner</p>
+            <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Ảnh, video & âm thanh</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Soi dấu vết AI tạo sinh, hoán đổi khuôn mặt (Face Swap), tính nhất quán quang học và đọc chữ (OCR).
+              Một khu vực phân tích đa phương tiện: nhận diện ảnh/video AI, Face Swap và tín hiệu âm thanh tổng hợp theo từng đoạn.
             </p>
           </div>
         </button>
@@ -947,7 +948,7 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ C</span>
+              <span className="text-[10px] font-mono uppercase font-bold text-[#55DDF2]">CHẾ ĐỘ B</span>
             </div>
             <p className="text-xs sm:text-sm font-bold text-white mt-0.5">Message & Transaction Scanner</p>
             <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
@@ -957,11 +958,31 @@ export const ScannerModule: React.FC<ScannerModuleProps> = ({ onTabChange }) => 
         </button>
       </div>
 
-      {/* Stage 6 · Audio and document specialized detectors */}
-      <SpecializedMediaPanel />
+      {(scanMode === 'image' || scanMode === 'audio') && (
+        <div className="df-media-subnav flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0d1b2e]/80 p-3 sm:p-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-cyan-200">Cùng một bộ phân tích đa phương tiện</p>
+            <p className="mt-1 text-xs text-slate-400">Chọn loại tệp cần kiểm tra; kết quả và bằng chứng được tách theo detector.</p>
+          </div>
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Loại nội dung đa phương tiện">
+            <button type="button" role="tab" aria-selected={scanMode === 'image'} onClick={() => { setScanMode('image'); setMessagePrivacyConsent(false); cancelSelection(); }}
+              className={`df-media-subnav-button ${scanMode === 'image' ? 'is-active' : ''}`}>
+              <ImageIcon className="h-4 w-4" /> Ảnh & video
+            </button>
+            <button type="button" role="tab" aria-selected={scanMode === 'audio'} onClick={() => { setScanMode('audio'); setMessagePrivacyConsent(false); cancelSelection(); }}
+              className={`df-media-subnav-button ${scanMode === 'audio' ? 'is-active' : ''}`}>
+              <Mic className="h-4 w-4" /> Âm thanh
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className={scanMode === 'audio' ? 'block' : 'hidden'}>
+        <SpecializedMediaPanel showDocument={false} />
+      </div>
 
       {/* Main Analysis Input Form & Results Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-start ${scanMode === 'audio' ? 'hidden' : ''}`} aria-hidden={scanMode === 'audio'}>
         {/* Left Column: Input Form */}
         <div className="lg:col-span-5 space-y-6">
           <div className="df-scan-panel df-scan-input-panel p-6 rounded-2xl bg-[#172941]/80 border border-[#1f3554] space-y-5">

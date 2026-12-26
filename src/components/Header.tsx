@@ -4,7 +4,7 @@ import { isMarketingTab } from '../lib/routes';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
   ShieldCheck, Menu, X, UserRound, LogOut, ChevronDown,
-  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle, Link2, School,
+  LayoutDashboard, Search, Bot, Clock, CheckSquare, BookOpen, Gamepad2, AlertTriangle, Link2,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -28,8 +28,6 @@ const MORE = [
   { id: 'academy' as ActiveTab, label: 'Học viện', icon: BookOpen },
   { id: 'simulator' as ActiveTab, label: 'Tình huống', icon: Gamepad2 },
   { id: 'emergency' as ActiveTab, label: 'Ứng phó khẩn', icon: AlertTriangle },
-  { id: 'link-scanner' as ActiveTab, label: 'Kiểm tra liên kết', icon: Link2 },
-  { id: 'schools' as ActiveTab, label: 'Trường học', icon: School },
 ];
 
 const Brand: React.FC<{ onClick: () => void; siteConfig?: SiteConfig }> = ({ onClick, siteConfig = DEFAULT_SITE_CONFIG }) => (
@@ -71,7 +69,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
               ['/features', 'Tính năng'],
               ['/how-it-works', 'Cách hoạt động'],
               ['/safety-guide', 'Cẩm nang'],
-              ['/schools.html', 'Dành cho trường học'],
               ['/link-scanner.html', 'Kiểm tra liên kết'],
             ].map(([href, label]) => (
               <a key={href} href={href} className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white">
@@ -108,6 +105,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
           {PRIMARY.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => go(id)} aria-current={activeTab === id ? 'page' : undefined} className={linkCls(activeTab === id)}><Icon className="w-3.5 h-3.5" />{label}</button>
           ))}
+          <a href="/link-scanner.html" className={linkCls(false)}><Link2 className="w-3.5 h-3.5" />Kiểm tra liên kết</a>
           <div className="relative" ref={moreRef}>
             <button onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen} aria-haspopup="menu" className={linkCls(MORE.some((m) => m.id === activeTab))}>Thêm <ChevronDown className="w-3.5 h-3.5" /></button>
             {moreOpen && (
@@ -115,8 +113,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
                 {MORE.map(({ id, label, icon: Icon }) => (
                   <button key={id} role="menuitem" onClick={() => go(id)} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5 text-left"><Icon className="w-4 h-4 text-slate-400" />{label}</button>
                 ))}
-                <a role="menuitem" href="/link-scanner.html" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5"><Link2 className="w-4 h-4 text-slate-400" />Kiểm tra liên kết</a>
-                <a role="menuitem" href="/schools.html" className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/5"><School className="w-4 h-4 text-slate-400" />Trường học</a>
               </div>
             )}
           </div>
@@ -142,8 +138,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, onTabChange, aiConfig
           {[...PRIMARY, ...MORE].map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => go(id)} className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium ${activeTab === id ? 'bg-[#172941] text-[#55DDF2]' : 'text-slate-300 hover:bg-white/5'}`}><Icon className="w-4 h-4" />{label}</button>
           ))}
-          <a href="/link-scanner.html" className="flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/5"><Link2 className="w-4 h-4" />Kiểm tra liên kết</a>
-          <a href="/schools.html" className="flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/5"><School className="w-4 h-4" />Trường học</a>
+          <a href="/link-scanner.html" className="flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-semibold text-slate-100 bg-cyan-400/[.07] border border-cyan-300/15 hover:bg-cyan-400/10"><Link2 className="w-4 h-4 text-cyan-200" />Kiểm tra liên kết</a>
           <div className="border-t border-white/5 pt-2 mt-2 space-y-1">
             <button onClick={() => go('account')} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-semibold text-slate-200 hover:bg-white/5">{isAdmin ? <ShieldCheck className="w-4 h-4 text-emerald-400" /> : <UserRound className="w-4 h-4" />}{isAdmin ? 'Quản trị & Tài khoản' : 'Tài khoản'}</button>
             <button onClick={() => { setMobileOpen(false); onLogout?.(); }} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-slate-300 hover:bg-white/5"><LogOut className="w-4 h-4" />Đăng xuất</button>

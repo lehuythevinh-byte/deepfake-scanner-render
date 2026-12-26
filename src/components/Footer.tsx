@@ -61,7 +61,7 @@ export const Footer: React.FC<FooterProps> = ({ onTabChange, signedIn = false, s
             <ul className="space-y-1.5 text-[11px]">
               <li>
                 <button onClick={() => onTabChange('scanner')} className="hover:text-white transition-colors">
-                  AI Scanner (Phân tích tệp hình ảnh/video)
+                  AI Scanner (Ảnh, video & âm thanh)
                 </button>
               </li>
               <li>

@@ -36,7 +36,7 @@ const modeNames: Record<ScanMode, string> = {
   video_frame: 'Video',
   message_scam: 'Tin nhắn',
   audio: 'Âm thanh',
-  document: 'Tài liệu PDF',
+  document: 'Tệp đã phân tích',
 };
 
 const statusCopy: Record<ThreatScanResult['overallStatus'], {

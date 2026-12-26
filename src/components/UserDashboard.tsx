@@ -114,10 +114,10 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
               </svg>
             </div>
             <h3 className="text-base font-bold text-white mb-1.5 group-hover:text-blue-300 transition-colors">
-              Máy Quét Deepfake & Ảnh Lừa Đảo
+              Phân tích đa phương tiện
             </h3>
             <p className="text-xs text-slate-400 leading-relaxed mb-4">
-              Nhận diện ảnh giả mạo, trích xuất khung hình video mẫu, rà soát chiêu trò đòi tiền khẩn cấp hoặc trộm OTP.
+              Phân tích ảnh, video và âm thanh để tìm dấu hiệu AI tạo sinh, Face Swap hoặc giả giọng; tin nhắn và giao dịch được kiểm tra ở chế độ riêng.
             </p>
             <div className="text-xs font-semibold text-blue-400 flex items-center gap-1">
               Khởi động máy quét →
