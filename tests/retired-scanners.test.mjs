@@ -18,7 +18,9 @@ test('legacy Link Scanner stays retired while the standalone URL reputation page
 
   assert.doesNotMatch(app, /LinkScannerModule|link-scanner/);
   assert.ok(header.includes('link-scanner.html'));
-  assert.ok(header.includes('schools.html'));
+  const schools = read('../public/schools.html');
+  assert.doesNotMatch(header, /schools\\.html|Trường học/);
+  assert.match(schools, /name="robots" content="noindex, nofollow"/);
   assert.doesNotMatch(routes, /link-scanner|LinkScannerModule/);
   assert.doesNotMatch(server, /\/api\/link-scan|urlAnalysisCore\.mjs/);
 });
