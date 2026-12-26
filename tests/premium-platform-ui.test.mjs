@@ -89,7 +89,14 @@ test('Trust & Security Center reads actual server configuration and avoids claim
   assert.match(trust, /sightengineConfigured/);
   assert.match(trust, /resembleConfigured/);
   assert.match(trust, /Đã cấu hình/);
-  assert.match(trust, /không chứng minh mọi yêu cầu tới provider đều thành công/);
+  assert.match(trust, /không chứng minh mọi yêu cầu tới nhà cung cấp đều thành công/);
+  assert.ok(!trust.includes('Backend health: OK'));
+  assert.ok(!trust.includes('Database configuration is present.'));
+  assert.ok(!trust.includes('TRUST & SECURITY CENTER'));
+  assert.ok(!trust.includes('URL reputation không tự mở website'));
+  assert.ok(!trust.includes('Lịch sử có thể lưu metadata và tóm tắt'));
+  assert.ok(!trust.includes('tới provider đều thành công'));
+  assert.ok(!trust.includes('Lỗi, quota hoặc kết quả thiếu dữ liệu'));
   assert.doesNotMatch(trust, /Đang hoạt động 100%|100% online|live guaranteed/i);
 });
 
@@ -106,7 +113,7 @@ test('SEO metadata and sitemap continue to cover the existing public pages', asy
   const index = await readText('index.html');
   const robots = await readText('public/robots.txt');
   const sitemap = await readText('public/sitemap.xml');
-  assert.match(index, /Premium AI Security Platform/);
+  assert.ok(index.includes('<title>Deepfake Scanner | Kiểm chứng nội dung số</title>'));
   assert.match(index, /og:description/);
   assert.match(robots, /Disallow: \/app/);
   assert.match(sitemap, /<loc>https:\/\/deepfake-scanner-safety-center\.onrender\.com\/features<\/loc>/);
