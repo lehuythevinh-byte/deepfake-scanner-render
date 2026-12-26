@@ -4,6 +4,9 @@ import { normalizeLegacySiteConfig } from '../server/services/siteConfigCopyCore
 
 test('known obsolete public copy is normalized to current providers and truthful disclosures', () => {
   const legacy = {
+    featuresTitle: 'Bộ Công Cụ Phòng Vệ Toàn Diện Cho Học Đường',
+    faqQ3: 'Học sinh THCS và phụ huynh có phải trả phí để sử dụng không?',
+    faqA4: 'Hãy lập tức giữ bình tĩnh, chụp ảnh màn hình lưu bằng chứng, không làm theo lời đe dọa, chia sẻ ngay với cha mẹ/thầy cô và gọi đến Tổng đài Quốc gia Bảo vệ Trẻ em 111 hoặc đầu số 156/5656.',
     featuresDescription: 'Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
     feature3Title: 'SafeBot — Trợ Lý An Toàn 24/7',
     faqA1: 'Tuyệt đối không. Hệ thống tuân thủ chính sách quyền riêng tư nghiêm ngặt: hình ảnh và khung hình video chỉ được nén tạm thời trên bộ nhớ đệm trình duyệt để đối chiếu và không bao giờ được lưu vĩnh viễn trong cơ sở dữ liệu.',

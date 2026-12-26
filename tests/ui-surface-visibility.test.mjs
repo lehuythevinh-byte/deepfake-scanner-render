@@ -18,9 +18,10 @@ test('link scanner is a first-level navigation link, not a broken app tab', asyn
   const header = await readText('src/components/Header.tsx');
   assert.match(header, /href="\/link-scanner\.html"/);
   assert.doesNotMatch(header, /id: 'link-scanner' as ActiveTab/);
-  const appNav = header.slice(header.indexOf('<nav className="hidden lg:flex items-center gap-1"'));
+  const appNavStart = header.indexOf('aria-label="Điều hướng ứng dụng"');
+  const appNav = header.slice(appNavStart, header.indexOf('</nav>', appNavStart));
   const scannerLinkIndex = appNav.indexOf('href="/link-scanner.html"');
-  const moreMenuIndex = appNav.indexOf('<div className="relative" ref={moreRef}>');
+  const moreMenuIndex = appNav.indexOf('ref={moreRef}');
   assert.ok(scannerLinkIndex >= 0 && moreMenuIndex > scannerLinkIndex, 'Link Scanner must appear before the More dropdown');
 });
 
