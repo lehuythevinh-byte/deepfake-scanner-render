@@ -36,10 +36,12 @@ test('features, how-it-works and safety-guide retain their distinct public route
 
 test('homepage follows a short hierarchy and does not repeat the tool catalogue in cards', async () => {
   const landing = await readText('src/components/LandingPage.tsx');
+  const config = await readText('src/lib/siteConfig.ts');
   const header = await readText('src/components/Header.tsx');
   const footer = await readText('src/components/Footer.tsx');
-  assert.match(landing, /Kiểm chứng nội dung số/);
-  assert.match(landing, /An tâm trong thế giới AI/);
+  assert.match(landing, /df-home-title/);
+  assert.match(config, /heroTitle: 'Kiểm chứng nội dung số\\.'/);
+  assert.match(config, /heroAccentTitle: 'An tâm trong thế giới AI\\.'/);
   assert.match(landing, /df-home-tools/);
   assert.match(landing, /df-home-tool-list/);
   assert.match(landing, /df-home-evidence/);

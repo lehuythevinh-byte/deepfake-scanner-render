@@ -58,7 +58,7 @@ export const Footer: React.FC<FooterProps> = ({
 
     <div className="border-t border-white/[.07]">
       <div className="mx-auto flex max-w-[1320px] flex-col gap-2 px-4 py-4 text-[10px] text-slate-500 sm:px-6 sm:flex-row sm:items-center sm:justify-between">
-        <span>© 2026 {siteConfig.siteName}. All rights reserved.</span>
+        <span>© 2026 {siteConfig.siteName}. Bảo lưu mọi quyền.</span>
         <a href="/extension-privacy.html" className="inline-flex items-center gap-1 hover:text-cyan-200">
           Thông tin dữ liệu & bảo mật <ArrowUpRight className="h-3 w-3" />
         </a>

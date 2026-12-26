@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  BookOpen, Bot, ChevronDown, Clock3, Gamepad2, History, Home, Link2,
+  BookOpen, Bot, ChevronDown, Gamepad2, History, Home, Link2,
   LogIn, LogOut, Menu, Search, ShieldCheck, UserRound, UserPlus, X,
   CheckSquare, AlertTriangle,
 } from 'lucide-react';
