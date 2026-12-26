@@ -110,6 +110,40 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   showFaq: true,
 };
 
+/**
+ * Convert only known pre-redesign default copy for public presentation.
+ * Site Customizer values that differ from the previous defaults remain untouched.
+ * This UI compatibility layer does not write to storage or change API data.
+ */
+export const normalizePublicSiteCopy = (config: SiteConfig): SiteConfig => {
+  const next = { ...config };
+  const legacyCopy: Array<{ key: keyof SiteConfig; previous: string; current: string }> = [
+    { key: 'heroEyebrow', previous: 'PREMIUM AI SECURITY PLATFORM', current: 'KIỂM CHỨNG NỘI DUNG SỐ' },
+    { key: 'heroTitle', previous: 'Nhìn thấy dấu hiệu giả mạo.', current: 'Kiểm chứng nội dung số.' },
+    { key: 'heroAccentTitle', previous: 'Hiểu rõ bằng chứng. Bảo vệ chính mình.', current: 'An tâm trong thế giới AI.' },
+    { key: 'heroDescription', previous: 'Nền tảng AI hỗ trợ phân tích ảnh, video và phát hiện dấu hiệu bất thường trong nội dung số. Kiểm chứng trước khi tin tưởng hoặc chia sẻ.', current: 'Nền tảng hỗ trợ nhận diện dấu hiệu giả mạo và cung cấp thông tin giúp bạn đưa ra quyết định có cơ sở.' },
+    { key: 'primaryCtaLabel', previous: 'Bắt đầu ngay', current: 'Bắt đầu phân tích' },
+    { key: 'aboutEyebrow', previous: 'MỤC TIÊU', current: 'VỀ NỀN TẢNG' },
+    { key: 'aboutTitle', previous: 'Phân tích có trách nhiệm. Bằng chứng rõ ràng. Quyết định có cơ sở.', current: 'Công cụ rõ ràng. Bằng chứng dễ đọc.' },
+    { key: 'aboutDescription', previous: 'DEEPFAKE SCANNER kết hợp phân tích đa phương tiện, kiểm tra danh tiếng URL và hướng dẫn kiểm chứng độc lập. Mỗi kết quả được trình bày cùng nguồn dữ liệu, trạng thái engine và giới hạn cần lưu ý.', current: 'Deepfake Scanner hỗ trợ kiểm chứng ảnh, video và liên kết đáng ngờ. Thông tin được trình bày theo hướng dễ hiểu để bạn cân nhắc bước tiếp theo.' },
+    { key: 'featuresEyebrow', previous: 'Tính năng cốt lõi', current: 'CÔNG CỤ HIỆN CÓ' },
+    { key: 'featuresTitle', previous: 'Bộ công cụ AI Security & Digital Safety', current: 'Công cụ cần thiết, trong một không gian.' },
+    { key: 'feature1Title', previous: 'AI Image Analysis', current: 'Phân tích ảnh & video' },
+    { key: 'feature1Description', previous: 'Phân tích ảnh PNG, JPEG và WEBP để tìm dấu hiệu AI tạo sinh, Face Swap, chỉnh sửa cục bộ và vùng cần xác minh.', current: 'Tìm dấu hiệu ảnh AI, Face Swap, chỉnh sửa và các khung hình video cần kiểm chứng.' },
+    { key: 'feature1ActionLabel', previous: 'Mở phân tích ảnh →', current: 'Mở phân tích →' },
+    { key: 'feature2Title', previous: 'URL Reputation Scanner', current: 'Kiểm tra liên kết' },
+    { key: 'feature2Description', previous: 'Phân tích cấu trúc URL, DNS và các nguồn reputation VirusTotal / Google Web Risk theo sự đồng ý và cấu hình quyền sử dụng.', current: 'Kiểm tra cấu trúc địa chỉ web và đối chiếu nguồn cảnh báo liên kết khi được phép.' },
+    { key: 'feature2ActionLabel', previous: 'Kiểm tra URL →', current: 'Kiểm tra liên kết →' },
+    { key: 'feature3Title', previous: 'SafeBot AI', current: 'SafeBot' },
+  ];
+  for (const item of legacyCopy) {
+    if (next[item.key] === item.previous) {
+      (next as unknown as Record<string, unknown>)[item.key] = item.current;
+    }
+  }
+  return next;
+};
+
 export const SITE_CONFIG_TEXT_LIMITS: Partial<Record<keyof SiteConfig, number>> = {
   siteName: 60,
   brandSubtitle: 80,

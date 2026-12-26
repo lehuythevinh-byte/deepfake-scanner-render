@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
 import {
-  BookOpen, Bot, ChevronDown, Clock3, Gamepad2, History, Home, Link2,
+  BookOpen, Bot, ChevronDown, Gamepad2, History, Home, Link2,
   LogIn, LogOut, Menu, Search, ShieldCheck, UserRound, UserPlus, X,
   CheckSquare, AlertTriangle,
 } from 'lucide-react';
@@ -103,7 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-3 px-4 sm:px-6">
         <Brand onClick={() => go('home')} siteConfig={siteConfig} />
 
-        <nav className="hidden items-center gap-1 xl:flex" aria-label="Điều hướng ứng dụng">
+        <nav className="df-primary-navigation hidden items-center gap-1 xl:flex" aria-label="Điều hướng ứng dụng">
           {mainNav.slice(0, 2).map(({ id, label, icon: Icon }) => (
             <button
               key={id}

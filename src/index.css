@@ -1781,3 +1781,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   }
   .df-home-tool:hover, .df-home-primary:hover { transform: none !important; }
 }
+
+
+/* Keep desktop and mobile navigation mutually exclusive at every width. */
+.df-primary-navigation { display: none !important; }
+.df-menu-toggle { display: inline-flex !important; }
+@media (min-width: 1280px) {
+  .df-primary-navigation { display: flex !important; }
+  .df-menu-toggle { display: none !important; }
+  .df-mobile-navigation { display: none !important; }
+}
+@media (max-width: 1279.98px) {
+  .df-primary-navigation { display: none !important; }
+  .df-menu-toggle { display: inline-flex !important; }
+}

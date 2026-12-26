@@ -55,6 +55,24 @@ test('homepage follows a short hierarchy and does not repeat the tool catalogue 
   assert.doesNotMatch(footer, /học sinh THCS|học đường|nhà trường/i);
 });
 
+test('legacy saved homepage defaults are normalized only for public display', async () => {
+  const landing = await readText('src/components/LandingPage.tsx');
+  const config = await readText('src/lib/siteConfig.ts');
+  assert.ok(landing.includes('normalizePublicSiteCopy(siteConfig)'));
+  assert.ok(config.includes('Site Customizer values that differ from the previous defaults remain untouched.'));
+  assert.ok(config.includes("previous: 'Nhìn thấy dấu hiệu giả mạo.'"));
+  assert.ok(config.includes("current: 'Kiểm chứng nội dung số.'"));
+  assert.ok(config.includes("previous: 'Hiểu rõ bằng chứng. Bảo vệ chính mình.'"));
+  assert.ok(config.includes("current: 'An tâm trong thế giới AI.'"));
+});
+test('responsive navigation explicitly keeps desktop and mobile controls mutually exclusive', async () => {
+  const header = await readText('src/components/Header.tsx');
+  const css = await readText('src/index.css');
+  assert.match(header, /df-primary-navigation/);
+  assert.ok(css.includes('@media (min-width: 1280px)'));
+  assert.ok(css.includes('@media (max-width: 1279.98px)'));
+});
+
 test('audio stays integrated within the media workflow and is not promoted as a standalone tool', async () => {
   const landing = await readText('src/components/LandingPage.tsx');
   const scanner = await readText('src/components/ScannerModule.tsx');
