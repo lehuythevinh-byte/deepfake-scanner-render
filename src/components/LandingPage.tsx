@@ -31,8 +31,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     const pages: Partial<Record<ActiveTab, { title: string; description: string }>> = {
       home: { title: 'Deepfake Scanner | Kiểm chứng nội dung số', description: 'Nền tảng hỗ trợ nhận diện dấu hiệu giả mạo và cung cấp thông tin giúp bạn đưa ra quyết định có cơ sở.' },
       landing: { title: 'Deepfake Scanner | Kiểm chứng nội dung số', description: 'Nền tảng hỗ trợ nhận diện dấu hiệu giả mạo và cung cấp thông tin giúp bạn đưa ra quyết định có cơ sở.' },
-      features: { title: 'Tính năng AI Security | Deepfake Scanner', description: 'Khám phá phân tích ảnh AI, video Deepfake, URL Reputation, Evidence Lab và SafeBot của Deepfake Scanner.' },
-      'how-it-works': { title: 'Cách hoạt động | Deepfake Scanner', description: 'Tìm hiểu quy trình tải tệp có sự đồng ý, phân tích đa engine, đối chiếu bằng chứng và đọc kết quả có giới hạn.' },
+      features: { title: 'Công cụ hiện có | Deepfake Scanner', description: 'Khám phá phân tích ảnh và video, kiểm tra liên kết, Evidence Lab và SafeBot của Deepfake Scanner.' },
+      'how-it-works': { title: 'Cách hoạt động | Deepfake Scanner', description: 'Tìm hiểu quy trình gửi tệp có sự đồng ý, phân tích qua nhiều hệ thống, đối chiếu bằng chứng và đọc kết quả có giới hạn.' },
       'safety-guide': { title: 'Cẩm nang kiểm chứng an toàn số | Deepfake Scanner', description: 'Các bước kiểm chứng nguồn, bảo vệ tài khoản, xử lý liên kết đáng ngờ và ứng phó khi gặp nội dung giả mạo.' },
     };
     const metadata = pages[activeTab] || pages.home!;
@@ -68,7 +68,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {isFeatures ? 'Một nền tảng. Năm lớp công cụ an toàn số.' : isProcess ? 'Từ dữ liệu đầu vào đến báo cáo có căn cứ.' : 'Dừng lại. Kiểm chứng. Bảo vệ.'}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
-              {isFeatures ? 'Đi thẳng vào các công cụ đang có trong sản phẩm. Mỗi chức năng được kết nối tới luồng xử lý thực tế, không phải bản demo giả lập.' : isProcess ? 'Các bước bên dưới mô tả luồng xử lý hiện tại. Provider có thể không khả dụng ở từng lượt; hệ thống phải giữ riêng trạng thái lỗi và không biến lỗi thành kết luận an toàn.' : 'Một checklist ngắn để xử lý nội dung số đáng ngờ, kể cả khi chưa có đủ dữ liệu để kết luận.'}
+              {isFeatures ? 'Đi thẳng vào các công cụ đang có trong sản phẩm. Mỗi chức năng được kết nối tới luồng xử lý thực tế, không phải bản demo giả lập.' : isProcess ? 'Các bước bên dưới mô tả quy trình hiện tại. Nhà cung cấp dịch vụ có thể tạm thời không khả dụng; trạng thái lỗi được hiển thị riêng và không được xem là kết luận an toàn.' : 'Một checklist ngắn để xử lý nội dung số đáng ngờ, kể cả khi chưa có đủ dữ liệu để kết luận.'}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <button onClick={() => handleStartScan('scanner')} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 text-xs font-extrabold text-[#07111F] shadow-lg shadow-cyan-500/10 transition hover:-translate-y-0.5 hover:bg-cyan-200">
@@ -129,7 +129,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <section className="grid gap-4 md:grid-cols-2" aria-label="Quy trình phân tích">
             {[
               ['01', 'Chọn nội dung & xác nhận', 'Chọn ảnh, video hoặc âm thanh trong khu vực đa phương tiện. Xem định dạng, giới hạn dung lượng và đồng ý trước khi gửi dữ liệu cần thiết đến máy chủ/provider.'],
-              ['02', 'Chuẩn bị dữ liệu', 'Ảnh được kiểm tra định dạng và tối ưu phía trình duyệt; video được lấy khung hình có timestamp theo giới hạn xử lý. Công cụ không tự mở URL hoặc tải nội dung trang đích.'],
+              ['02', 'Chuẩn bị dữ liệu', 'Ảnh được kiểm tra định dạng và tối ưu phía trình duyệt; video được lấy khung hình kèm mốc thời gian theo giới hạn xử lý. Công cụ không tự mở URL hoặc tải nội dung trang đích.'],
               ['03', 'Phân tích từng engine', 'Claude và Sightengine cung cấp các lớp phân tích ảnh/video khi được cấu hình; âm thanh dùng Resemble Detect. Trạng thái từng provider được giữ riêng.'],
               ['04', 'Đối chiếu & đọc báo cáo', 'Evidence Lab tổng hợp tín hiệu, bằng chứng, giới hạn và hướng dẫn. “Không có kết quả khớp” hoặc provider lỗi không được hiểu là nội dung an toàn.'],
             ].map(([number, title, description]) => (

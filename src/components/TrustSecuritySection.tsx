@@ -44,10 +44,10 @@ export const TrustSecuritySection: React.FC = () => {
   }, []);
 
   const rows = [
-    { label: 'Claude / Anthropic API', state: toConfigState(health?.aiConfigured), detail: health?.aiModel || health?.aiProvider || 'Chưa có thông tin model' },
+    { label: 'Claude / Anthropic', state: toConfigState(health?.aiConfigured), detail: health?.aiModel || health?.aiProvider || 'Chưa có thông tin model' },
     { label: 'Sightengine', state: toConfigState(health?.sightengineConfigured), detail: 'Phân tích tín hiệu ảnh và video' },
-    { label: 'Resemble Detect', state: toConfigState(health?.resembleConfigured), detail: 'Detector âm thanh chuyên dụng' },
-    { label: 'Pipeline Claude + Sightengine', state: toConfigState(health?.dualEngineReady), detail: 'Hai lớp phân tích được cấu hình song song' },
+    { label: 'Resemble Detect', state: toConfigState(health?.resembleConfigured), detail: 'Bộ phân tích âm thanh chuyên dụng' },
+    { label: 'Phân tích song song Claude + Sightengine', state: toConfigState(health?.dualEngineReady), detail: 'Hai lớp phân tích được cấu hình song song' },
     { label: 'Cơ sở dữ liệu', state: toConfigState(health?.databaseConfigured), detail: 'Phục vụ tài khoản và lịch sử khi được bật' },
   ];
 
@@ -55,13 +55,13 @@ export const TrustSecuritySection: React.FC = () => {
     <section className="df-trust-center mx-auto max-w-6xl px-4" aria-labelledby="df-trust-title">
       <div className="df-trust-heading">
         <div>
-          <p className="df-route-eyebrow">TRUST & SECURITY CENTER</p>
+          <p className="df-route-eyebrow">TRUNG TÂM TIN CẬY & BẢO MẬT</p>
           <h2 id="df-trust-title">Minh bạch về cấu hình và giới hạn</h2>
           <p>Trạng thái được đọc từ health endpoint của máy chủ. Không hiển thị khóa API hoặc dữ liệu riêng tư.</p>
         </div>
         <span className={`df-trust-health ${health?.status === 'ok' ? 'is-ok' : failed ? 'is-unknown' : ''}`}>
           <Activity className="h-4 w-4" />
-          {health?.status === 'ok' ? 'Backend health: OK' : failed ? 'Chưa lấy được trạng thái' : 'Đang kiểm tra'}
+          {health?.status === 'ok' ? 'Máy chủ hoạt động bình thường' : failed ? 'Chưa lấy được trạng thái' : 'Đang kiểm tra'}
         </span>
       </div>
       <div className="df-trust-grid">
@@ -79,12 +79,12 @@ export const TrustSecuritySection: React.FC = () => {
       <div className="df-trust-footnote">
         <Eye className="h-4 w-4 shrink-0 text-cyan-200" />
         <p>
-          <strong>Quyền riêng tư:</strong> Tệp chỉ được gửi khi người dùng chủ động chọn và xác nhận. Lịch sử có thể lưu metadata và tóm tắt; tệp gốc không được đưa vào lịch sử quét. URL reputation không tự mở website, và dữ liệu URL nhạy cảm bị chặn trước khi gửi nguồn ngoài.
-        <br /><strong>Giới hạn hiển thị:</strong> “Đã cấu hình” chỉ xác nhận máy chủ có cấu hình cho dịch vụ. Nó không chứng minh mọi yêu cầu tới provider đều thành công ở thời điểm quét. Lỗi, quota hoặc kết quả thiếu dữ liệu phải được hiển thị riêng; không được xem là kết luận an toàn.
+          <strong>Quyền riêng tư:</strong> Tệp chỉ được gửi khi người dùng chủ động chọn và xác nhận. Lịch sử có thể lưu thông tin kỹ thuật và tóm tắt; tệp gốc không được đưa vào lịch sử quét. Công cụ kiểm tra danh tiếng liên kết không tự mở website, và dữ liệu URL nhạy cảm bị chặn trước khi gửi nguồn ngoài.
+        <br /><strong>Giới hạn hiển thị:</strong> “Đã cấu hình” chỉ xác nhận máy chủ có cấu hình cho dịch vụ. Nó không chứng minh mọi yêu cầu tới nhà cung cấp đều thành công ở thời điểm quét. Lỗi, hết hạn mức hoặc kết quả thiếu dữ liệu phải được hiển thị riêng; không được xem là kết luận an toàn.
         </p>
       </div>
       {health?.databaseConfigured === true && (
-        <div className="sr-only"><Database /> Database configuration is present.</div>
+        <div className="sr-only"><Database /> Cơ sở dữ liệu đã được cấu hình.</div>
       )}
     </section>
   );

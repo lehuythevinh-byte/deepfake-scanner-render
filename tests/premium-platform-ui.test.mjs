@@ -89,7 +89,8 @@ test('Trust & Security Center reads actual server configuration and avoids claim
   assert.match(trust, /sightengineConfigured/);
   assert.match(trust, /resembleConfigured/);
   assert.match(trust, /Đã cấu hình/);
-  assert.match(trust, /không chứng minh mọi yêu cầu tới provider đều thành công/);
+  assert.match(trust, /không chứng minh mọi yêu cầu tới nhà cung cấp đều thành công/);
+  assert.doesNotMatch(trust, /Backend health: OK|Database configuration is present|TRUST & SECURITY CENTER|URL reputation|metadata|provider|quota/i);
   assert.doesNotMatch(trust, /Đang hoạt động 100%|100% online|live guaranteed/i);
 });
 
