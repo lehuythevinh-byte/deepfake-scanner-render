@@ -478,7 +478,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Quy Tắc 4 Bước Xử Lý Khi Nghi Ngờ Deepfake & Lừa Đảo
               </h3>
               <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-                Quy trình gợi ý cho mục đích giáo dục và phòng ngừa. Hãy đối chiếu nguồn độc lập và tìm sự trợ giúp phù hợp với từng tình huống.
+                Quy trình gợi ý để xử lý nội dung đáng ngờ. Hãy đối chiếu nguồn độc lập và tìm sự trợ giúp phù hợp với từng tình huống.
               </p>
             </div>
             <button
@@ -500,11 +500,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div className="p-4 rounded-xl bg-[#0e1728] border border-slate-700/60">
               <div className="text-blue-400 font-bold text-xs uppercase mb-1">Bước 3: BẢO VỆ (PROTECT)</div>
-              <p className="text-xs text-slate-300">Bật xác thực 2 lớp (2FA), đặt mật khẩu gia đình bí mật, không gửi ảnh riêng tư.</p>
+              <p className="text-xs text-slate-300">Bật xác thực đa yếu tố, đổi mật khẩu đã lộ và không chia sẻ hình ảnh riêng tư.</p>
             </div>
             <div className="p-4 rounded-xl bg-[#0e1728] border border-slate-700/60">
               <div className="text-emerald-400 font-bold text-xs uppercase mb-1">Bước 4: TÌM SỰ TRỢ GIÚP</div>
-              <p className="text-xs text-slate-300">Nói ngay với cha mẹ, thầy cô, thông báo tài khoản giả mạo cho nền tảng và gọi Tổng đài 111 (miễn phí).</p>
+              <p className="text-xs text-slate-300">Liên hệ người thân đáng tin cậy, báo cáo tài khoản giả mạo cho nền tảng hoặc cơ quan phù hợp; gọi 111 nếu trẻ em có nguy cơ bị xâm hại.</p>
             </div>
           </div>
         </div>
