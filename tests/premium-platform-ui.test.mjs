@@ -40,8 +40,8 @@ test('homepage follows a short hierarchy and does not repeat the tool catalogue 
   const header = await readText('src/components/Header.tsx');
   const footer = await readText('src/components/Footer.tsx');
   assert.match(landing, /df-home-title/);
-  assert.match(config, /heroTitle: 'Kiểm chứng nội dung số\\.'/);
-  assert.match(config, /heroAccentTitle: 'An tâm trong thế giới AI\\.'/);
+  assert.ok(config.includes("heroTitle: 'Kiểm chứng nội dung số.'"));
+  assert.ok(config.includes("heroAccentTitle: 'An tâm trong thế giới AI.'"));
   assert.match(landing, /df-home-tools/);
   assert.match(landing, /df-home-tool-list/);
   assert.match(landing, /df-home-evidence/);

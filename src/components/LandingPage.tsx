@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
-import { ArrowRight, ArrowUpRight, CheckCircle2, FileSearch, Film, Image, Link2, MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, CheckCircle2, FileSearch, Film, Image, Link2, LockKeyhole, MessageSquare, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react';
 import { TrustSecuritySection } from './TrustSecuritySection';
 
 interface LandingPageProps {
@@ -19,13 +19,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   aiConfigured,
   siteConfig = DEFAULT_SITE_CONFIG,
 }) => {
+  const [openFaq, setOpenFaq] = useState<number | null>(null);
+
   // Guarding is handled centrally by the router (App.tsx): signed-out visitors land on
   // /login?next=<tool> and return to the chosen tool after signing in.
   const handleStartScan = (targetTab: ActiveTab = 'app') => {
     onTabChange(targetTab);
   };
 
-
+  const faqs = [
+    {
+      q: siteConfig.faqQ1,
+      a: siteConfig.faqA1,
+    },
+    {
+      q: siteConfig.faqQ2,
+      a: siteConfig.faqA2,
+    },
+    {
+      q: siteConfig.faqQ3,
+      a: siteConfig.faqA3,
+    },
+    {
+      q: siteConfig.faqQ4,
+      a: siteConfig.faqA4,
+    },
+  ];
 
   useEffect(() => {
     const pages: Partial<Record<ActiveTab, { title: string; description: string }>> = {
