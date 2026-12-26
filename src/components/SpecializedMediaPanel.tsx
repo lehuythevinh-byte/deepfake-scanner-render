@@ -59,7 +59,12 @@ function fileKindIsValid(file: File, kind: MediaKind): boolean {
   return Boolean(audioTypes[ext]?.includes(file.type.toLowerCase()) || (audioTypes[ext] && file.type === ''));
 }
 
-export const SpecializedMediaPanel: React.FC = () => {
+interface SpecializedMediaPanelProps {
+  /** Hide the legacy PDF surface while keeping its implementation available. */
+  showDocument?: boolean;
+}
+
+export const SpecializedMediaPanel: React.FC<SpecializedMediaPanelProps> = ({ showDocument = true }) => {
   const [kind, setKind] = useState<MediaKind>('audio');
   const [file, setFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
@@ -76,13 +81,13 @@ export const SpecializedMediaPanel: React.FC = () => {
   useEffect(() => {
     mountedRef.current = true;
     const savedJob = window.sessionStorage.getItem('dfscan_stage6_pdf_job') || '';
-    if (savedJob) {
+    if (savedJob && showDocument) {
       setJobId(savedJob);
       setKind('document');
       void pollDocument(savedJob);
     }
     return () => { mountedRef.current = false; };
-  }, []);
+  }, [showDocument]);
 
   const pollDocument = async (id: string) => {
     setBusy(true);
@@ -234,17 +239,17 @@ export const SpecializedMediaPanel: React.FC = () => {
   };
 
   return (
-    <section className="mt-6 rounded-2xl border border-cyan-400/20 bg-[#101c32]/80 p-4 sm:p-5 space-y-4" aria-labelledby="stage6-title">
+    <section className="df-media-audio-panel mt-6 rounded-2xl border border-cyan-400/20 bg-[#101c32]/80 p-4 sm:p-5 space-y-4" aria-labelledby="media-audio-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-300">ĐỢT 6 · DETECTOR CHUYÊN DỤNG</div>
-          <h2 id="stage6-title" className="mt-1 text-base font-bold text-white">Âm thanh & tài liệu</h2>
-          <p className="mt-1 text-xs text-slate-400">Quét giả giọng và rà soát PDF theo từng lớp bằng chứng.</p>
+          <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-300">{showDocument ? 'DETECTOR CHUYÊN DỤNG' : 'PHÂN TÍCH ĐA PHƯƠNG TIỆN'}</div>
+          <h2 id="media-audio-title" className="mt-1 text-base font-bold text-white">{showDocument ? 'Âm thanh & tài liệu' : 'Phân tích âm thanh'}</h2>
+          <p className="mt-1 text-xs text-slate-400">{showDocument ? 'Quét giả giọng và rà soát tài liệu theo từng lớp bằng chứng.' : 'Âm thanh được xử lý ngay trong khu vực phân tích đa phương tiện; detector đánh giá theo từng đoạn, không suy đoán danh tính người nói.'}</p>
         </div>
         <span className="rounded-full border border-white/10 bg-slate-950/30 px-3 py-1 text-[10px] text-slate-300">Không lưu tệp gốc</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      {showDocument && <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => chooseKind('audio')} disabled={busy}
           className={`rounded-xl border px-3 py-3 text-left transition ${kind === 'audio' ? 'border-cyan-300 bg-cyan-400/10 text-white' : 'border-slate-700 bg-slate-900/40 text-slate-400'}`}>
           <span className="block text-sm font-semibold">Âm thanh</span>
@@ -255,11 +260,11 @@ export const SpecializedMediaPanel: React.FC = () => {
           <span className="block text-sm font-semibold">Tài liệu PDF</span>
           <span className="mt-1 block text-[10px] opacity-75">Kiểm tra cấu trúc + nội dung + ảnh nhúng</span>
         </button>
-      </div>
+      </div>}
 
       <div className="rounded-xl border border-dashed border-slate-600 bg-slate-950/30 p-4">
         <input ref={inputRef} type="file" className="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-400/15 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-cyan-100"
-          accept={kind === 'audio' ? '.mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*' : 'application/pdf,.pdf'}
+          accept={kind === 'audio' || !showDocument ? '.mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*' : 'application/pdf,.pdf'}
           disabled={busy} onChange={(event) => chooseFile(event.target.files?.[0])} />
         {file && <p className="mt-2 text-[11px] text-slate-300">{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</p>}
         <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
@@ -306,7 +311,7 @@ export const SpecializedMediaPanel: React.FC = () => {
               <p className="text-[10px] text-slate-500">Nhãn “real” không chứng minh danh tính người nói, nguồn ghi âm hay nội dung là thật. Điểm detector không phải xác suất pháp lý.</p>
             </div>
           )}
-          {kind === 'document' && documentEvidence && (
+          {showDocument && kind === 'document' && documentEvidence && (
             <div className="space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="rounded-lg bg-slate-900 p-3"><div className="text-[10px] text-slate-500">Số trang ước lượng</div><div className="mt-1 text-sm font-bold text-white">{documentEvidence.structure?.pageCountEstimate ?? '—'}</div></div>

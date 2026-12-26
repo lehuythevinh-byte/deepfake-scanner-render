@@ -1136,3 +1136,40 @@ body:has(.df-modal-backdrop) { overflow: hidden; }
 
 .df-evidence-image-frame > button span { line-height:1.2; }
 .df-evidence-image-frame > button:focus-visible span { opacity:1; }
+
+
+/* ===== Integrated media selector and restrained motion details ===== */
+.df-media-subnav {
+  background:
+    radial-gradient(ellipse 55% 120% at 100% 0%, rgba(85,221,242,.08), transparent 70%),
+    rgba(13,27,46,.82);
+}
+.df-media-subnav-button {
+  display:inline-flex;align-items:center;justify-content:center;gap:.5rem;
+  min-height:40px;padding:.65rem .9rem;border:1px solid rgba(148,180,214,.18);
+  border-radius:.8rem;background:rgba(7,17,31,.58);color:#a9b9cc;
+  font-size:11px;font-weight:700;
+  transition:background .22s ease,border-color .22s ease,color .22s ease,transform .22s ease,box-shadow .22s ease;
+}
+.df-media-subnav-button:hover {transform:translateY(-1px);border-color:rgba(85,221,242,.36);color:#e8faff;}
+.df-media-subnav-button.is-active {
+  border-color:rgba(85,221,242,.58);background:rgba(85,221,242,.12);
+  color:#b8f4fb;box-shadow:0 0 24px rgba(85,221,242,.08),inset 0 1px 0 rgba(255,255,255,.04);
+}
+.df-media-audio-panel {animation:df-media-enter .34s ease both;}
+.df-scan-mode-card {position:relative;overflow:hidden;isolation:isolate;}
+.df-scan-mode-card::after {
+  content:"";position:absolute;inset:-80% auto -80% -55%;width:32%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.055),transparent);
+  transform:rotate(22deg) translateX(-180%);pointer-events:none;z-index:-1;
+  transition:transform .75s ease;
+}
+.df-scan-mode-card:hover::after {transform:rotate(22deg) translateX(520%);}
+.df-brand-mark {animation:df-brand-float 7.5s ease-in-out infinite;}
+@keyframes df-brand-float {0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes df-media-enter {from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce) {
+  .df-brand-mark,.df-media-audio-panel {animation:none!important;}
+  .df-media-subnav-button,.df-media-subnav-button:hover {transition:none!important;transform:none!important;}
+  .df-scan-mode-card::after {display:none!important;}
+}

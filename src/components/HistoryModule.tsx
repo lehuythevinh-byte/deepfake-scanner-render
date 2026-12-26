@@ -259,7 +259,7 @@ export const HistoryModule: React.FC<HistoryModuleProps> = ({ user, onTabChange 
       case 'audio':
         return 'Âm thanh';
       case 'document':
-        return 'Tài liệu PDF';
+        return 'Tệp đã phân tích';
       default:
         return mode;
     }

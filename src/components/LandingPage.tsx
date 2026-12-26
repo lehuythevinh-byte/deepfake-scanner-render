@@ -99,7 +99,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </button>
               </div>
               <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-slate-400">
-                <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Ảnh và video</span>
+                <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Ảnh, video & âm thanh</span>
                 <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Tin nhắn đáng ngờ</span>
                 <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Kiến thức an toàn số</span>
               </div>
@@ -141,7 +141,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="df-console-inputs">
                       <div className="df-console-input-row">
                         <span className="df-input-icon"><Image className="w-4 h-4" /></span>
-                        <span className="min-w-0"><strong>Ảnh & video</strong><small>Phân tích tín hiệu hình ảnh</small></span>
+                        <span className="min-w-0"><strong>Ảnh & video</strong><small>Ảnh, video & âm thanh</small></span>
                         <span className="df-input-arrow"><ArrowUpRight className="w-4 h-4" /></span>
                       </div>
                       <div className="df-console-input-row">
@@ -173,7 +173,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="df-hero-bottom mt-14">
             <span className="df-hero-bottom-label">MỘT ĐIỂM BẮT ĐẦU CHO AN TOÀN SỐ</span>
             <div className="grid sm:grid-cols-3 gap-3 mt-4">
-              <button type="button" onClick={() => handleStartScan('scanner')} className="df-hero-quicklink"><span className="df-quick-number">01</span><span><strong>Kiểm tra nội dung</strong><small>Ảnh, video, tin nhắn đáng ngờ</small></span><ArrowUpRight className="w-4 h-4" /></button>
+              <button type="button" onClick={() => handleStartScan('scanner')} className="df-hero-quicklink"><span className="df-quick-number">01</span><span><strong>Kiểm tra nội dung</strong><small>Ảnh, video, âm thanh, tin nhắn</small></span><ArrowUpRight className="w-4 h-4" /></button>
               <button type="button" onClick={() => handleStartScan('safebot')} className="df-hero-quicklink"><span className="df-quick-number">02</span><span><strong>Hỏi SafeBot</strong><small>Nhận hướng dẫn xử lý tình huống</small></span><ArrowUpRight className="w-4 h-4" /></button>
               <button type="button" onClick={() => handleStartScan('academy')} className="df-hero-quicklink"><span className="df-quick-number">03</span><span><strong>Học an toàn số</strong><small>Kiến thức và cách tự bảo vệ</small></span><ArrowUpRight className="w-4 h-4" /></button>
             </div>
@@ -291,7 +291,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h3>
           </div>
           <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            Ảnh/video được phân tích bằng Claude và tín hiệu nhận diện của Sightengine khi các dịch vụ tương ứng sẵn sàng; tin nhắn và SafeBot sử dụng Claude. Mỗi mô-đun có nguồn bằng chứng và giới hạn riêng:
+            Ảnh/video được phân tích bằng Claude và tín hiệu chuyên biệt từ Sightengine khi dịch vụ sẵn sàng; âm thanh dùng Resemble Detect theo từng đoạn khi người dùng chủ động chọn; tin nhắn và SafeBot sử dụng Claude. Mỗi bộ phân tích có nguồn bằng chứng và giới hạn riêng:
           </p>
           <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs text-slate-300">
             <li className="p-3 bg-[#0d1626] rounded-xl border border-slate-800">
@@ -339,7 +339,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <h4 className="text-base font-bold text-white mb-1.5">Phân Tích Đa Chiều</h4>
               <p className="text-xs md:text-sm text-slate-400">
-                Hệ thống rà soát dấu hiệu thị giác, kịch bản đòi tiền khẩn cấp, mã OTP và nguy cơ bắt nạt học đường.
+                Hệ thống rà soát dấu hiệu thị giác, kịch bản đòi tiền khẩn cấp, mã OTP và nguy cơ bắt nạt trực tuyến.
               </p>
             </div>
 
@@ -364,7 +364,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30">
-                CẨM NANG HỌC SINH & PHỤ HUYNH
+                CẨM NANG AN TOÀN SỐ
               </div>
               <h3 className="text-xl md:text-2xl font-bold text-white">
                 Quy Tắc 4 Bước Xử Lý Khi Nghi Ngờ Deepfake & Lừa Đảo
