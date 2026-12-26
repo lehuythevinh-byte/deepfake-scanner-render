@@ -37,7 +37,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
     { id: 'video' as SuspiciousType, label: 'Video clip', icon: '🎬', hint: 'Clip TikTok, Facebook Reels, video nhạy cảm' },
     { id: 'voice' as SuspiciousType, label: 'Giọng nói / Cuộc gọi', icon: '🎙️', hint: 'Tin nhắn thoại, cuộc gọi giả giọng nhờ tiền' },
     { id: 'viral_post' as SuspiciousType, label: 'Tin tức lan truyền', icon: '📢', hint: 'Tin sốc, thông báo nghỉ học, đồn thổi' },
-    { id: 'clone_account' as SuspiciousType, label: 'Tài khoản mạo danh', icon: '👤', hint: 'Nick mới tạo giống bạn bè, thầy cô' },
+    { id: 'clone_account' as SuspiciousType, label: 'Tài khoản mạo danh', icon: '👤', hint: 'Tài khoản mới tạo, dùng ảnh và tên gần giống người quen' },
   ];
 
   // Specific checklist tailored to the media type
@@ -102,7 +102,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       {
         id: 'vid_peer_pressure',
         question: 'Em có đang bị các bạn trong nhóm chat hối thúc phải "share mạnh" không?',
-        explanation: 'Hiệu ứng đám đông thường khiến học sinh chia sẻ thông tin mà chưa kịp suy nghĩ.',
+        explanation: 'Áp lực đám đông có thể khiến người dùng chia sẻ thông tin trước khi xác minh.',
         riskSignificance: 'important',
       },
     ],
@@ -115,7 +115,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       },
       {
         id: 'voice_sim_call',
-        question: 'Em đã gọi điện thoại trực tiếp qua SIM viễn thông (bấm số trong danh bạ) để nói chuyện chưa?',
+        question: 'Bạn đã gọi lại bằng số điện thoại đã lưu trong danh bạ để xác minh chưa?',
         explanation: 'Gọi SIM trực tiếp là cách nhanh nhất và an toàn nhất để phá vỡ mọi thủ đoạn giả giọng AI.',
         riskSignificance: 'critical',
       },
@@ -135,8 +135,8 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
     viral_post: [
       {
         id: 'post_official_portal',
-        question: 'Thông báo này có xuất hiện trên Cổng thông tin của Bộ/Sở/Nhà trường không?',
-        explanation: 'Các quyết định nghỉ học, thay đổi lịch thi luôn được đăng tải bằng văn bản có dấu đỏ.',
+        question: 'Thông báo này có xuất hiện trên website hoặc kênh chính thức của cơ quan phát hành không?',
+        explanation: 'Thông báo quan trọng cần được đối chiếu với kênh chính thức, văn bản gốc và thời điểm phát hành.',
         riskSignificance: 'critical',
       },
       {
@@ -147,8 +147,8 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       },
       {
         id: 'post_reputable_press',
-        question: 'Em đã thử tìm kiếm từ khóa trên các báo điện tử uy tín (VTV, Tuổi Trẻ, Thanh Niên) chưa?',
-        explanation: 'Kỹ năng Lateral Reading: Nếu các báo lớn không đưa tin, sự việc đó 99% là tin bịa đặt.',
+        question: 'Bạn đã đối chiếu từ khóa trên nhiều nguồn tin độc lập và uy tín chưa?',
+        explanation: 'Không thấy bài viết trên một nguồn tin không chứng minh sự việc là giả; hãy kiểm tra thêm nguồn gốc, thời điểm và xác nhận chính thức.',
         riskSignificance: 'critical',
       },
       {
@@ -173,7 +173,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       },
       {
         id: 'clone_direct_check',
-        question: 'Em đã gặp trực tiếp người bạn đó ngoài đời hoặc gọi điện thoại hỏi xem có phải nick của bạn không?',
+        question: 'Bạn đã liên hệ qua một kênh độc lập đã xác thực để hỏi người đó có thực hiện yêu cầu này không?',
         explanation: 'Xác minh trực tiếp ngoài đời thực sẽ làm lộ ngay tài khoản mạo danh.',
         riskSignificance: 'critical',
       },
@@ -215,7 +215,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       return {
         level: 'danger',
         title: 'CẢNH BÁO: DẤU HIỆU LỪA ĐẢO HOẶC TỐNG TIỀN NGUY HIỂM',
-        message: 'Có yêu cầu tiền bạc, chuyển khoản, đe dọa hoặc hỏi mã OTP. Tuyệt đối KHÔNG thực hiện giao dịch, KHÔNG gửi mật khẩu. Hãy thông báo ngay cho bố mẹ hoặc thầy cô!',
+        message: 'Có yêu cầu tiền bạc, chuyển khoản, đe dọa hoặc hỏi mã OTP. Không thực hiện giao dịch, không gửi mật khẩu và hãy liên hệ người thân đáng tin cậy hoặc cơ quan chức năng khi cần.',
         action: 'Chuyển sang mục Ứng phó khẩn cấp',
         nextTab: 'emergency' as ActiveTab,
       };
@@ -243,7 +243,7 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
       return {
         level: 'safe',
         title: 'ĐÃ HOÀN THÀNH BẢNG KIỂM CHỨNG KỸ NĂNG',
-        message: 'Em đã thực hiện đầy đủ các bước rà soát thông tin. Hãy tiếp tục duy trì thói quen kiểm chứng nguồn trước khi tin hoặc tương tác trên mạng xã hội.',
+        message: 'Bạn đã hoàn tất các bước rà soát. Hãy tiếp tục kiểm chứng nguồn trước khi tin hoặc chia sẻ nội dung.',
         action: 'Thực hành tình huống mạng xã hội',
         nextTab: 'simulator' as ActiveTab,
       };
@@ -269,14 +269,14 @@ export const EvidenceLabModule: React.FC<EvidenceLabModuleProps> = ({ onTabChang
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Evidence Lab: Kiểm Chứng Thông Tin Không Phụ Thuộc AI</h1>
         <p className="text-xs sm:text-sm text-slate-300 mt-2 max-w-3xl leading-relaxed">
-          AI chỉ là công cụ hỗ trợ xác suất. Kỹ năng quan trọng nhất của học sinh THCS trong kỷ nguyên số là phương pháp kiểm chứng nguồn tin độc lập và tư duy phản biện.
+          AI chỉ là công cụ hỗ trợ. Kỹ năng quan trọng là kiểm chứng nguồn độc lập, đối chiếu bằng chứng và giữ tư duy phản biện.
         </p>
       </div>
 
       {/* Step 1: Choose suspicious media type */}
       <div className="space-y-3">
         <label className="text-xs font-bold text-white uppercase tracking-wider block">
-          Bước 1: Em đang nghi ngờ loại nội dung nào trên mạng xã hội?
+          Bước 1: Bạn đang nghi ngờ loại nội dung số nào?
         </label>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {mediaTypes.map((item) => (

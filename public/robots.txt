@@ -1,11 +1,16 @@
 User-agent: *
 Allow: /
 Allow: /guides/
+Allow: /features
+Allow: /how-it-works
+Allow: /safety-guide
+Allow: /link-scanner.html
 Disallow: /api/
 Disallow: /app
 Disallow: /account
 Disallow: /admin
 Disallow: /login
 Disallow: /register
+Disallow: /academy
 
 Sitemap: https://deepfake-scanner-safety-center.onrender.com/sitemap.xml

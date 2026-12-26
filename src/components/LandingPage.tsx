@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActiveTab, AuthUser } from '../types';
 import { DEFAULT_SITE_CONFIG, SiteConfig } from '../lib/siteConfig';
-import { Activity, ArrowRight, ArrowUpRight, CheckCircle2, Image, Link2, LockKeyhole, MessageSquare, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, CheckCircle2, FileSearch, Film, Image, Link2, LockKeyhole, MessageSquare, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react';
+import { TrustSecuritySection } from './TrustSecuritySection';
 
 interface LandingPageProps {
+  activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   currentUser: AuthUser | null;
   aiConfigured: boolean | null;
@@ -11,6 +13,7 @@ interface LandingPageProps {
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
+  activeTab,
   onTabChange,
   currentUser,
   aiConfigured,
@@ -22,13 +25,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   // /login?next=<tool> and return to the chosen tool after signing in.
   const handleStartScan = (targetTab: ActiveTab = 'app') => {
     onTabChange(targetTab);
-  };
-
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }
   };
 
   const faqs = [
@@ -49,6 +45,149 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       a: siteConfig.faqA4,
     },
   ];
+
+  useEffect(() => {
+    const pages: Partial<Record<ActiveTab, { title: string; description: string }>> = {
+      home: { title: 'Deepfake Scanner | Premium AI Security Platform', description: 'Phân tích ảnh, video và dấu hiệu giả mạo; kiểm tra danh tiếng liên kết và đối chiếu bằng chứng trước khi tin tưởng hoặc chia sẻ.' },
+      landing: { title: 'Deepfake Scanner | Premium AI Security Platform', description: 'Phân tích ảnh, video và dấu hiệu giả mạo; kiểm tra danh tiếng liên kết và đối chiếu bằng chứng trước khi tin tưởng hoặc chia sẻ.' },
+      features: { title: 'Tính năng AI Security | Deepfake Scanner', description: 'Khám phá phân tích ảnh AI, video Deepfake, URL Reputation, Evidence Lab và SafeBot của Deepfake Scanner.' },
+      'how-it-works': { title: 'Cách hoạt động | Deepfake Scanner', description: 'Tìm hiểu quy trình tải tệp có sự đồng ý, phân tích đa engine, đối chiếu bằng chứng và đọc kết quả có giới hạn.' },
+      'safety-guide': { title: 'Cẩm nang kiểm chứng an toàn số | Deepfake Scanner', description: 'Các bước kiểm chứng nguồn, bảo vệ tài khoản, xử lý liên kết đáng ngờ và ứng phó khi gặp nội dung giả mạo.' },
+    };
+    const metadata = pages[activeTab] || pages.home!;
+    document.title = metadata.title;
+    const update = (selector: string, attribute: string, value: string, tagName: string, attrs: Record<string, string>) => {
+      let element = document.head.querySelector(selector) as HTMLMetaElement | HTMLLinkElement | null;
+      if (!element) {
+        element = document.createElement(tagName) as HTMLMetaElement | HTMLLinkElement;
+        Object.entries(attrs).forEach(([key, attrValue]) => element!.setAttribute(key, attrValue));
+        document.head.appendChild(element);
+      }
+      element.setAttribute(attribute, value);
+    };
+    update('meta[name="description"]', 'content', metadata.description, 'meta', { name: 'description' });
+    update('meta[property="og:title"]', 'content', metadata.title, 'meta', { property: 'og:title' });
+    update('meta[property="og:description"]', 'content', metadata.description, 'meta', { property: 'og:description' });
+    update('meta[name="twitter:title"]', 'content', metadata.title, 'meta', { name: 'twitter:title' });
+    update('meta[name="twitter:description"]', 'content', metadata.description, 'meta', { name: 'twitter:description' });
+    update('meta[property="og:url"]', 'content', window.location.origin + window.location.pathname, 'meta', { property: 'og:url' });
+    update('link[rel="canonical"]', 'href', window.location.origin + window.location.pathname, 'link', { rel: 'canonical' });
+  }, [activeTab]);
+
+  if (activeTab !== 'home' && activeTab !== 'landing') {
+    const isFeatures = activeTab === 'features';
+    const isProcess = activeTab === 'how-it-works';
+    const isGuide = activeTab === 'safety-guide';
+    return (
+      <main className="df-public-route-page mx-auto w-full max-w-7xl px-4 pb-20 pt-10 sm:px-6 lg:px-8">
+        <section className="df-route-hero mb-10 overflow-hidden rounded-[28px] border border-white/[.09] p-6 sm:p-9 lg:p-12">
+          <div className="max-w-3xl">
+            <div className="df-route-eyebrow">{isFeatures ? 'CAPABILITIES' : isProcess ? 'HOW IT WORKS' : 'SAFETY PLAYBOOK'}</div>
+            <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-[-.035em] text-white sm:text-4xl lg:text-5xl">
+              {isFeatures ? 'Một nền tảng. Năm lớp công cụ an toàn số.' : isProcess ? 'Từ dữ liệu đầu vào đến báo cáo có căn cứ.' : 'Dừng lại. Kiểm chứng. Bảo vệ.'}
+            </h1>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
+              {isFeatures ? 'Đi thẳng vào các công cụ đang có trong sản phẩm. Mỗi chức năng được kết nối tới luồng xử lý thực tế, không phải bản demo giả lập.' : isProcess ? 'Các bước bên dưới mô tả luồng xử lý hiện tại. Provider có thể không khả dụng ở từng lượt; hệ thống phải giữ riêng trạng thái lỗi và không biến lỗi thành kết luận an toàn.' : 'Một checklist ngắn để xử lý nội dung số đáng ngờ, kể cả khi chưa có đủ dữ liệu để kết luận.'}
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button onClick={() => handleStartScan('scanner')} className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 text-xs font-extrabold text-[#07111F] shadow-lg shadow-cyan-500/10 transition hover:-translate-y-0.5 hover:bg-cyan-200">
+                Bắt đầu quét AI <ArrowRight className="h-4 w-4" />
+              </button>
+              <a href="/link-scanner.html" className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[.035] px-5 py-3 text-xs font-semibold text-slate-100 transition hover:border-cyan-300/35 hover:bg-white/[.06]">
+                Kiểm tra liên kết <Link2 className="h-4 w-4" />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {isFeatures && (
+          <>
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Các công cụ AI Security">
+              <button onClick={() => handleStartScan('scanner')} className="df-route-feature-card text-left">
+                <span className="df-route-feature-icon"><Image className="h-5 w-5" /></span>
+                <span className="df-route-feature-tag">IMAGE ANALYSIS</span>
+                <strong>AI Image Analysis</strong>
+                <span>Phân tích ảnh PNG, JPEG và WEBP để tìm dấu hiệu AI tạo sinh, Face Swap, chỉnh sửa cục bộ và vùng cần kiểm chứng.</span>
+                <em>Mở AI Scanner <ArrowRight className="h-3.5 w-3.5" /></em>
+              </button>
+              <button onClick={() => handleStartScan('scanner')} className="df-route-feature-card text-left">
+                <span className="df-route-feature-icon"><Film className="h-5 w-5" /></span>
+                <span className="df-route-feature-tag">VIDEO ANALYSIS</span>
+                <strong>AI Video Analysis</strong>
+                <span>Phân tích video MP4/WEBM theo khung hình có timestamp và hiển thị timeline khi detector trả bằng chứng.</span>
+                <em>Mở AI Scanner <ArrowRight className="h-3.5 w-3.5" /></em>
+              </button>
+              <a href="/link-scanner.html" className="df-route-feature-card">
+                <span className="df-route-feature-icon is-blue"><Link2 className="h-5 w-5" /></span>
+                <span className="df-route-feature-tag">URL REPUTATION</span>
+                <strong>URL Reputation Scanner</strong>
+                <span>Phân tích cấu trúc URL, DNS và nguồn VirusTotal / Google Web Risk theo sự đồng ý và điều kiện cấu hình.</span>
+                <em>Mở công cụ URL <ArrowRight className="h-3.5 w-3.5" /></em>
+              </a>
+              <button onClick={() => handleStartScan('evidence-lab')} className="df-route-feature-card text-left">
+                <span className="df-route-feature-icon is-violet"><FileSearch className="h-5 w-5" /></span>
+                <span className="df-route-feature-tag">EVIDENCE LAB</span>
+                <strong>Evidence Lab</strong>
+                <span>Đối chiếu nguồn độc lập, checklist xác minh và xem các bằng chứng được trả về trong báo cáo.</span>
+                <em>Mở Evidence Lab <ArrowRight className="h-3.5 w-3.5" /></em>
+              </button>
+              <button onClick={() => handleStartScan('safebot')} className="df-route-feature-card text-left">
+                <span className="df-route-feature-icon is-green"><MessageSquare className="h-5 w-5" /></span>
+                <span className="df-route-feature-tag">AI ASSISTANT</span>
+                <strong>SafeBot AI</strong>
+                <span>Trợ lý Claude hỗ trợ giải thích rủi ro, gợi ý bước xử lý và tham chiếu báo cáo khi bạn chủ động chọn.</span>
+                <em>Trò chuyện với SafeBot <ArrowRight className="h-3.5 w-3.5" /></em>
+              </button>
+            </section>
+            <p className="mt-6 text-xs leading-relaxed text-slate-500">Âm thanh được tích hợp trong cùng khu vực phân tích đa phương tiện của AI Scanner và sử dụng detector chuyên dụng; không phải trang/công cụ riêng.</p>
+            <div className="mt-8"><TrustSecuritySection /></div>
+          </>
+        )}
+
+        {isProcess && (
+          <section className="grid gap-4 md:grid-cols-2" aria-label="Quy trình phân tích">
+            {[
+              ['01', 'Chọn nội dung & xác nhận', 'Chọn ảnh, video hoặc âm thanh trong khu vực đa phương tiện. Xem định dạng, giới hạn dung lượng và đồng ý trước khi gửi dữ liệu cần thiết đến máy chủ/provider.'],
+              ['02', 'Chuẩn bị dữ liệu', 'Ảnh được kiểm tra định dạng và tối ưu phía trình duyệt; video được lấy khung hình có timestamp theo giới hạn xử lý. Công cụ không tự mở URL hoặc tải nội dung trang đích.'],
+              ['03', 'Phân tích từng engine', 'Claude và Sightengine cung cấp các lớp phân tích ảnh/video khi được cấu hình; âm thanh dùng Resemble Detect. Trạng thái từng provider được giữ riêng.'],
+              ['04', 'Đối chiếu & đọc báo cáo', 'Evidence Lab tổng hợp tín hiệu, bằng chứng, giới hạn và hướng dẫn. “Không có kết quả khớp” hoặc provider lỗi không được hiểu là nội dung an toàn.'],
+            ].map(([number, title, description]) => (
+              <article key={number} className="df-route-step-card">
+                <span>{number}</span><h2>{title}</h2><p>{description}</p>
+              </article>
+            ))}
+            <div className="md:col-span-2"><TrustSecuritySection /></div>
+          </section>
+        )}
+
+        {isGuide && (
+          <>
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Bốn bước ứng phó">
+              {[
+                ['DỪNG LẠI', 'Không chuyển tiền, không bấm liên kết lạ và không đọc mã OTP. Đừng phản hồi dưới áp lực thời gian.'],
+                ['KIỂM CHỨNG', 'Gọi lại bằng số điện thoại đã lưu hoặc mở website chính thức bằng cách tự nhập địa chỉ. Đối chiếu nguồn độc lập.'],
+                ['BẢO VỆ', 'Đổi mật khẩu bị lộ, thu hồi phiên đáng ngờ, bật xác thực nhiều yếu tố và lưu lại bằng chứng cần thiết.'],
+                ['TÌM HỖ TRỢ', 'Báo cáo tài khoản/nội dung cho nền tảng, ngân hàng hoặc cơ quan chức năng phù hợp; tìm hỗ trợ khẩn cấp khi có đe dọa.'],
+              ].map(([title, description], index) => (
+                <article key={title} className="df-route-step-card">
+                  <span>0{index + 1}</span><h2>{title}</h2><p>{description}</p>
+                </article>
+              ))}
+            </section>
+            <section className="mt-8 rounded-2xl border border-white/10 bg-[#0B1728] p-5 sm:p-7">
+              <div className="df-route-eyebrow">READING ROOM</div>
+              <h2 className="mt-2 text-xl font-bold text-white">Hướng dẫn chuyên sâu</h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <a className="df-guide-link" href="/guides/nhan-biet-deepfake.html">Nhận biết video Deepfake <ArrowRight className="h-4 w-4" /></a>
+                <a className="df-guide-link" href="/guides/kiem-tra-tin-nhan-lua-dao.html">Kiểm tra tin nhắn lừa đảo <ArrowRight className="h-4 w-4" /></a>
+                <a className="df-guide-link" href="/guides/xu-ly-khi-bi-mao-danh-bang-deepfake.html">Xử lý khi bị mạo danh <ArrowRight className="h-4 w-4" /></a>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    );
+  }
 
   return (
     <div className="space-y-16 pb-16">
@@ -73,7 +212,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="df-hero-kicker"><Sparkles className="w-3.5 h-3.5" />{siteConfig.heroEyebrow}</span>
                 <span className={"df-ai-state " + (aiConfigured === true ? 'is-ready' : aiConfigured === false ? 'is-manual' : 'is-checking')}>
                   <span className="df-ai-state-dot" />
-                  {aiConfigured === true ? 'AI ĐÃ KẾT NỐI' : aiConfigured === false ? 'CHẾ ĐỘ KIỂM CHỨNG' : 'ĐANG KIỂM TRA AI'}
+                  {aiConfigured === true ? 'API ĐÃ CẤU HÌNH' : aiConfigured === false ? 'API CHƯA CẤU HÌNH' : 'ĐANG KIỂM TRA API'}
                 </span>
               </div>
               <h1 id="hero-title" className="text-4xl sm:text-5xl xl:text-[4.25rem] font-extrabold text-white tracking-[-0.045em] leading-[1.08] text-balance">
@@ -90,13 +229,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {currentUser ? 'Mở AI Scanner' : siteConfig.primaryCtaLabel}
                   <ArrowRight className="w-5 h-5" />
                 </button>
-                <button
-                  onClick={() => scrollToSection('features')}
-                  className="df-secondary-cta w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl text-slate-100 font-semibold text-sm sm:text-base border border-white/15 hover:border-white/35 hover:bg-white/[0.06] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-                >
-                  {siteConfig.secondaryCtaLabel}
-                  <ArrowUpRight className="w-4 h-4" />
-                </button>
+                <a href="/link-scanner.html" className="df-secondary-cta w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl text-slate-100 font-semibold text-sm sm:text-base border border-white/15 hover:border-white/35 hover:bg-white/[0.06] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300">
+                  Kiểm tra liên kết <Link2 className="w-4 h-4" />
+                </a>
               </div>
               <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-slate-400">
                 <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-300" />Ảnh, video & âm thanh</span>
@@ -175,7 +310,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="grid sm:grid-cols-3 gap-3 mt-4">
               <button type="button" onClick={() => handleStartScan('scanner')} className="df-hero-quicklink"><span className="df-quick-number">01</span><span><strong>Kiểm tra nội dung</strong><small>Ảnh, video, âm thanh, tin nhắn</small></span><ArrowUpRight className="w-4 h-4" /></button>
               <button type="button" onClick={() => handleStartScan('safebot')} className="df-hero-quicklink"><span className="df-quick-number">02</span><span><strong>Hỏi SafeBot</strong><small>Nhận hướng dẫn xử lý tình huống</small></span><ArrowUpRight className="w-4 h-4" /></button>
-              <button type="button" onClick={() => handleStartScan('academy')} className="df-hero-quicklink"><span className="df-quick-number">03</span><span><strong>Học an toàn số</strong><small>Kiến thức và cách tự bảo vệ</small></span><ArrowUpRight className="w-4 h-4" /></button>
+              <button type="button" onClick={() => handleStartScan('safety-guide')} className="df-hero-quicklink"><span className="df-quick-number">03</span><span><strong>Đọc hướng dẫn</strong><small>Kiểm chứng và xử lý rủi ro</small></span><ArrowUpRight className="w-4 h-4" /></button>
             </div>
           </div>
         </div>
@@ -220,65 +355,38 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {/* Card 1: Deepfake & Video Scanner */}
-          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-blue-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-4 group-hover:scale-105 transition-transform">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">{siteConfig.feature1Title}</h3>
-              <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-                {siteConfig.feature1Description}
-              </p>
-            </div>
-            <button
-              onClick={() => handleStartScan('scanner')}
-              className="mt-6 text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer"
-            >
-              {siteConfig.feature1ActionLabel}
-            </button>
-          </div>
-
-          {/* Card 2: Message and link safety */}
-          <div className="df-feature-card group flex flex-col justify-between rounded-3xl border border-slate-800 bg-[#142036] p-6 transition-all hover:border-cyan-400/50">
-            <div>
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10 text-cyan-300 transition-transform group-hover:scale-105">
-                <Link2 className="h-6 w-6" />
-              </div>
-              <h3 className="mb-2 text-lg font-bold text-white">{siteConfig.feature2Title}</h3>
-              <p className="text-xs leading-relaxed text-slate-400 md:text-sm">{siteConfig.feature2Description}</p>
-            </div>
-            <button onClick={() => handleStartScan('scanner')} className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-cyan-300 transition-colors hover:text-cyan-100">
-              {siteConfig.feature2ActionLabel}<ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Card 3: SafeBot AI */}
-          <div className="df-feature-card bg-[#142036] border border-slate-800 hover:border-purple-500/40 rounded-3xl p-6 transition-all group flex flex-col justify-between">
-            <div>
-              <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-4 group-hover:scale-105 transition-transform">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">{siteConfig.feature3Title}</h3>
-              <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-                {siteConfig.feature3Description}
-              </p>
-            </div>
-            <button
-              onClick={() => handleStartScan('safebot')}
-              className="mt-6 text-xs font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 cursor-pointer"
-            >
-              {siteConfig.feature3ActionLabel}
-            </button>
-          </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <button onClick={() => handleStartScan('scanner')} className="df-feature-card df-feature-card-premium text-left">
+            <span className="df-route-feature-icon"><Image className="h-5 w-5" /></span><span className="df-route-feature-tag">IMAGE ANALYSIS</span>
+            <h3>{siteConfig.feature1Title}</h3><p>{siteConfig.feature1Description}</p>
+            <span className="df-feature-card-action">{siteConfig.feature1ActionLabel} <ArrowRight className="h-4 w-4" /></span>
+          </button>
+          <button onClick={() => handleStartScan('scanner')} className="df-feature-card df-feature-card-premium text-left">
+            <span className="df-route-feature-icon"><Film className="h-5 w-5" /></span><span className="df-route-feature-tag">VIDEO ANALYSIS</span>
+            <h3>AI Video Analysis</h3><p>Phân tích khung hình có timestamp và timeline bất thường khi detector trả dữ liệu.</p>
+            <span className="df-feature-card-action">Mở AI Scanner <ArrowRight className="h-4 w-4" /></span>
+          </button>
+          <a href="/link-scanner.html" className="df-feature-card df-feature-card-premium">
+            <span className="df-route-feature-icon is-blue"><Link2 className="h-5 w-5" /></span><span className="df-route-feature-tag">URL REPUTATION</span>
+            <h3>{siteConfig.feature2Title}</h3><p>{siteConfig.feature2Description}</p>
+            <span className="df-feature-card-action">{siteConfig.feature2ActionLabel} <ArrowRight className="h-4 w-4" /></span>
+          </a>
+          <button onClick={() => handleStartScan('evidence-lab')} className="df-feature-card df-feature-card-premium text-left">
+            <span className="df-route-feature-icon is-violet"><FileSearch className="h-5 w-5" /></span><span className="df-route-feature-tag">EVIDENCE LAB</span>
+            <h3>Evidence Lab</h3><p>Checklist kiểm chứng nguồn độc lập và xem xét bằng chứng được trả về trong báo cáo.</p>
+            <span className="df-feature-card-action">Mở Evidence Lab <ArrowRight className="h-4 w-4" /></span>
+          </button>
+          <button onClick={() => handleStartScan('safebot')} className="df-feature-card df-feature-card-premium text-left">
+            <span className="df-route-feature-icon is-green"><MessageSquare className="h-5 w-5" /></span><span className="df-route-feature-tag">AI ASSISTANT</span>
+            <h3>{siteConfig.feature3Title}</h3><p>{siteConfig.feature3Description}</p>
+            <span className="df-feature-card-action">{siteConfig.feature3ActionLabel} <ArrowRight className="h-4 w-4" /></span>
+          </button>
         </div>
+        <p className="mt-5 text-[11px] leading-relaxed text-slate-500">Âm thanh được tích hợp trong cùng khu vực phân tích đa phương tiện của AI Scanner và sử dụng detector chuyên dụng; không phải trang/công cụ riêng.</p>
       </section>
       )}
+
+      <TrustSecuritySection />
 
       {/* 5.2 Section: Giới hạn của AI & Tính trung thực khoa học */}
       {siteConfig.showAiLimitations && (
@@ -374,7 +482,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
             <button
-              onClick={() => onTabChange('academy')}
+              onClick={() => onTabChange('safety-guide')}
               className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs md:text-sm font-semibold rounded-xl transition whitespace-nowrap cursor-pointer"
             >
               Xem Cẩm Nang Chi Tiết →

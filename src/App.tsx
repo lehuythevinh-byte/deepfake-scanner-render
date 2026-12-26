@@ -6,7 +6,6 @@ const LandingPage = React.lazy(() => import('./components/LandingPage').then((mo
 const UserDashboard = React.lazy(() => import('./components/UserDashboard').then((module) => ({ default: module.UserDashboard })));
 const ScannerModule = React.lazy(() => import('./components/ScannerModule').then((module) => ({ default: module.ScannerModule })));
 const EvidenceLabModule = React.lazy(() => import('./components/EvidenceLabModule').then((module) => ({ default: module.EvidenceLabModule })));
-const AcademyModule = React.lazy(() => import('./components/AcademyModule').then((module) => ({ default: module.AcademyModule })));
 const SimulatorModule = React.lazy(() => import('./components/SimulatorModule').then((module) => ({ default: module.SimulatorModule })));
 const SafeBotModule = React.lazy(() => import('./components/SafeBotModule').then((module) => ({ default: module.SafeBotModule })));
 const EmergencyModule = React.lazy(() => import('./components/EmergencyModule').then((module) => ({ default: module.EmergencyModule })));
@@ -24,6 +23,7 @@ function resolveInitialTab(): ActiveTab {
   const fromPath = pathToTab(window.location.pathname);
   if (fromPath) return fromPath;
   const hash = window.location.hash.replace('#', '').toLowerCase();
+  if (hash === 'academy') return 'safety-guide';
   if (hash && VALID_HASH_TABS.has(hash)) return hash as ActiveTab;
   return 'home';
 }
@@ -235,6 +235,7 @@ export default function App() {
         {/* Landing and overview routes */}
         {(activeTab === 'home' || activeTab === 'landing' || activeTab === 'features' || activeTab === 'how-it-works' || activeTab === 'safety-guide') && (
           <LandingPage
+            activeTab={activeTab}
             onTabChange={handleTabChange}
             currentUser={currentUser}
             aiConfigured={aiConfigured}
@@ -265,11 +266,6 @@ export default function App() {
         {/* Forensic Evidence Lab */}
         {activeTab === 'evidence-lab' && (
           <EvidenceLabModule onTabChange={handleTabChange} />
-        )}
-
-        {/* Academy & STEM Knowledge Base */}
-        {activeTab === 'academy' && (
-          <AcademyModule onTabChange={handleTabChange} />
         )}
 
         {/* Interactive Scenario Simulator */}
