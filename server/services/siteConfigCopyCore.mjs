@@ -44,7 +44,10 @@ const LEGACY_COPY_REPLACEMENTS = Object.freeze({
     'Kết hợp trí tuệ nhân tạo Gemini đa phương thức và quy tắc an toàn thông tin chuyên sâu.',
     'Kết hợp phân tích của Claude (Anthropic) với tín hiệu nhận diện chuyên biệt từ Sightengine cho ảnh/video khi dịch vụ tương ứng sẵn sàng.',
   ],
-  feature3Title: ['SafeBot — Trợ Lý An Toàn 24/7', 'SafeBot — Trợ lý an toàn số'],
+  feature3Title: [
+    ['SafeBot — Trợ Lý An Toàn 24/7', 'SafeBot AI'],
+    ['SafeBot — Trợ lý an toàn số', 'SafeBot AI'],
+  ],
   feature3Description: [
     'Tư vấn tâm lý, hướng dẫn bình tĩnh khi gặp tin nhắn đe dọa, tống tiền bằng ảnh ghép và hướng dẫn liên hệ cha mẹ, thầy cô đúng cách.',
     'Hỗ trợ phân tích tình huống an toàn số, đề xuất các bước xử lý và hướng dẫn tìm người đáng tin cậy. Không thay thế chuyên gia tâm lý hoặc dịch vụ khẩn cấp.',
@@ -73,8 +76,14 @@ const LEGACY_COPY_REPLACEMENTS = Object.freeze({
 export function normalizeLegacySiteConfig(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const normalized = { ...value };
-  for (const [key, [legacyText, currentText]] of Object.entries(LEGACY_COPY_REPLACEMENTS)) {
-    if (normalized[key] === legacyText) normalized[key] = currentText;
+  for (const [key, replacements] of Object.entries(LEGACY_COPY_REPLACEMENTS)) {
+    const pairs = Array.isArray(replacements[0]) ? replacements : [replacements];
+    for (const [legacyText, currentText] of pairs) {
+      if (normalized[key] === legacyText) {
+        normalized[key] = currentText;
+        break;
+      }
+    }
   }
   return normalized;
 }
