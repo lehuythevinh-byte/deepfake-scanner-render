@@ -83,7 +83,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {isFeatures && (
           <>
-            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Các công cụ AI Security">
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Các công cụ hiện có">
               <button onClick={() => handleStartScan('scanner')} className="df-route-feature-card text-left">
                 <span className="df-route-feature-icon"><Image className="h-5 w-5" /></span>
                 <span className="df-route-feature-tag">PHÂN TÍCH ẢNH</span>
@@ -120,7 +120,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <em>Trò chuyện với SafeBot <ArrowRight className="h-3.5 w-3.5" /></em>
               </button>
             </section>
-            <p className="mt-6 text-xs leading-relaxed text-slate-500">Âm thanh được tích hợp trong cùng khu vực phân tích đa phương tiện của AI Scanner và sử dụng detector chuyên dụng; không phải trang/công cụ riêng.</p>
+            <p className="mt-6 text-xs leading-relaxed text-slate-500">Âm thanh được tích hợp trong cùng khu vực phân tích ảnh, video và âm thanh và sử dụng detector chuyên dụng; không phải trang/công cụ riêng.</p>
             <div className="mt-8"><TrustSecuritySection /></div>
           </>
         )}
@@ -128,10 +128,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {isProcess && (
           <section className="grid gap-4 md:grid-cols-2" aria-label="Quy trình phân tích">
             {[
-              ['01', 'Chọn nội dung & xác nhận', 'Chọn ảnh, video hoặc âm thanh trong khu vực đa phương tiện. Xem định dạng, giới hạn dung lượng và đồng ý trước khi gửi dữ liệu cần thiết đến máy chủ/provider.'],
+              ['01', 'Chọn nội dung & xác nhận', 'Chọn ảnh, video hoặc âm thanh trong khu vực đa phương tiện. Xem định dạng, giới hạn dung lượng và đồng ý trước khi gửi dữ liệu cần thiết đến máy chủ và nhà cung cấp dịch vụ phân tích.'],
               ['02', 'Chuẩn bị dữ liệu', 'Ảnh được kiểm tra định dạng và tối ưu phía trình duyệt; video được lấy khung hình kèm mốc thời gian theo giới hạn xử lý. Công cụ không tự mở URL hoặc tải nội dung trang đích.'],
-              ['03', 'Phân tích từng engine', 'Claude và Sightengine cung cấp các lớp phân tích ảnh/video khi được cấu hình; âm thanh dùng Resemble Detect. Trạng thái từng provider được giữ riêng.'],
-              ['04', 'Đối chiếu & đọc báo cáo', 'Evidence Lab tổng hợp tín hiệu, bằng chứng, giới hạn và hướng dẫn. “Không có kết quả khớp” hoặc provider lỗi không được hiểu là nội dung an toàn.'],
+              ['03', 'Phân tích qua từng hệ thống', 'Claude và Sightengine cung cấp các lớp phân tích ảnh/video khi được cấu hình; âm thanh dùng Resemble Detect. Trạng thái của từng dịch vụ được hiển thị riêng.'],
+              ['04', 'Đối chiếu & đọc báo cáo', 'Evidence Lab tổng hợp tín hiệu, bằng chứng, giới hạn và hướng dẫn. “Không có dữ liệu phù hợp” hoặc dịch vụ gặp lỗi không được hiểu là nội dung an toàn.'],
             ].map(([number, title, description]) => (
               <article key={number} className="df-route-step-card">
                 <span>{number}</span><h2>{title}</h2><p>{description}</p>
@@ -307,7 +307,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <p className="df-home-section-kicker">QUYỀN RIÊNG TƯ</p>
             <h2 id="df-home-privacy-title">Bạn chủ động kiểm soát dữ liệu được gửi đi.</h2>
             <p>
-              Nội dung chỉ được gửi tới dịch vụ phân tích tương ứng khi bạn chủ động thực hiện thao tác. Lịch sử có thể lưu thông tin tài khoản, metadata và tóm tắt kết quả; tránh tải lên tệp hoặc đường dẫn chứa thông tin riêng tư mà bạn không có quyền chia sẻ.
+              Nội dung chỉ được gửi tới dịch vụ phân tích tương ứng khi bạn chủ động thực hiện thao tác. Lịch sử có thể lưu thông tin tài khoản, thông tin kỹ thuật và tóm tắt kết quả; tránh tải lên tệp hoặc đường dẫn chứa thông tin riêng tư mà bạn không có quyền chia sẻ.
             </p>
             {publicCopy.showAiLimitations && (
               <p className="df-home-privacy-note">Trạng thái “đã cấu hình” không bảo đảm mọi yêu cầu đều thành công. Kết quả không phát hiện tín hiệu cũng không chứng minh nội dung là thật.</p>

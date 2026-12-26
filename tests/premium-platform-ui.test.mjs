@@ -65,6 +65,17 @@ test('legacy saved homepage defaults are normalized only for public display', as
   assert.ok(config.includes("previous: 'Hiểu rõ bằng chứng. Bảo vệ chính mình.'"));
   assert.ok(config.includes("current: 'An tâm trong thế giới AI.'"));
 });
+test('public process copy avoids unnecessary English technical terms', async () => {
+  const landing = await readText('src/components/LandingPage.tsx');
+  assert.ok(landing.includes('máy chủ và nhà cung cấp dịch vụ phân tích'));
+  assert.ok(landing.includes('Phân tích qua từng hệ thống'));
+  assert.ok(landing.includes('Trạng thái của từng dịch vụ được hiển thị riêng.'));
+  assert.ok(landing.includes('thông tin kỹ thuật và tóm tắt kết quả'));
+  assert.ok(!landing.includes('máy chủ/provider'));
+  assert.ok(!landing.includes('Phân tích từng engine'));
+  assert.ok(!landing.includes('metadata và tóm tắt kết quả'));
+});
+
 test('responsive navigation explicitly keeps desktop and mobile controls mutually exclusive', async () => {
   const header = await readText('src/components/Header.tsx');
   const css = await readText('src/index.css');
